@@ -20,7 +20,7 @@ const harness: ScenarioHarness = {
   shared: setup(),
   async startReactor(input) {
     const { runner, control, instances } = this.shared;
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     await control.start(name, input);
     const run = runner.get(name)!;
     const instance = (await instances.list()).find((row) => row.executionName === name);
@@ -28,7 +28,7 @@ const harness: ScenarioHarness = {
   },
   async startTwice(input) {
     const { control, instances } = setup();
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     const first = await control.start(name, input);
     const second = await control.start(name, input);
     return { firstStarted: first.started, secondStarted: second.started, instanceCount: (await instances.list()).length };
@@ -38,7 +38,7 @@ const harness: ScenarioHarness = {
   },
   async startWaitingAndList(input) {
     const { control } = setup({ suspendWaitsFromMs: 60_000 });
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     await control.start(name, input);
     const running = await control.list({ status: "running" });
     const instanceId = (await control.instanceFor(name))!;
@@ -47,7 +47,7 @@ const harness: ScenarioHarness = {
   },
   async interruptAndResume(input) {
     const { runner, control, calls, instances } = setup();
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     // Interrupt after the first action's step has been saved.
     await control.start(name, input, { interruptAfterOps: 5 });
     await runner.resume(name);

@@ -16,6 +16,7 @@ export function toRunContext(
 ): RunContext {
   const retryStrategy = opts.retryStrategy ?? DEFAULT_RETRY_STRATEGY;
   return {
+    runId: ctx.executionContext.durableExecutionArn,
     step: (name, fn) => ctx.step(name, fn, { retryStrategy }),
     wait: (name, durationMs) => ctx.wait(name, { seconds: Math.max(1, Math.ceil(durationMs / 1000)) }),
   };

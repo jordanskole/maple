@@ -11,7 +11,7 @@ import { toRunContext } from "../run-context.js";
 export function createReactorHandler(deps: () => Promise<{ instances: InstanceStore; actions: ActionHandlers }>) {
   return withDurableExecution(async (input: ReactorInput, ctx: DurableContext): Promise<ReactorResult> => {
     const { instances, actions } = await deps();
-    const executionName = reactorExecutionName(input.version.id, input.event.id);
+    const executionName = reactorExecutionName(input.definition.id, input.event.id);
     return runReactor(toRunContext(ctx), input, { instances, actions, executionName });
   });
 }

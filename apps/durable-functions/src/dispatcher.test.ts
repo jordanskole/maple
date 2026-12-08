@@ -10,6 +10,7 @@ import type { AutomationRef, DispatcherInput } from "./run/types.js";
 const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
   id: automation.definitionId,
   name: automation.name,
+  enabledAt: "2026-01-01T00:00:00.000Z",
   version: {
     id: automation.versionId,
     version: 1,
@@ -30,6 +31,31 @@ describe("matchEvents", () => {
     const matches = matchEvents([ref(NOTES), ref(WAIT_SHORT, "Other.Thing.Happened")], [event]);
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({ householdId: TEST_HOUSEHOLD_ID, definition: { id: NOTES.definitionId }, event });
+  });
+});
+
+describe("matching only events after the automation was enabled", () => {
+  it("skips events that happened before enabledAt", () => {
+    const automation = { ...ref(NOTES), enabledAt: "2026-12-08T10:00:00.000Z" };
+    const before = makeEvent({ occurredAt: "2026-12-08T09:59:59.999Z" });
+    const after = makeEvent({ occurredAt: "2026-12-08T10:00:00.000Z" });
+    expect(matchEvents([automation], [before, after]).map((match) => match.event.id)).toEqual([after.id]);
+  });
+});
+
+describe("naming reactor runs", () => {
+  it("names a run by automation and event, so a new version of the automation does not re-run an event", async () => {
+    const event = makeEvent();
+    const names: string[] = [];
+    const control = { start: async (name: string) => (names.push(name), { started: true }) };
+    const v1 = ref(NOTES);
+    const v2 = { ...v1, version: { ...v1.version, id: "01a252f3-3501-7000-8000-0000000000ff", version: 2 } };
+    const runner = new InMemoryRunner();
+    for (const [n, definition] of [v1, v2].entries()) {
+      await runner.run(`d${n}`, (ctx) => runDispatcher(ctx, { householdId: TEST_HOUSEHOLD_ID, definitions: [definition], events: [event] }, { control }));
+    }
+    expect(names).toHaveLength(2);
+    expect(names[0]).toBe(names[1]);
   });
 });
 

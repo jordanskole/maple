@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { RunContext } from "../../run/types.js";
 
 type Op = { name: string; result?: unknown; error?: string; pendingWaitMs?: number };
@@ -12,7 +13,7 @@ export type InMemoryRun<T = unknown> = {
   ops: string[];
 };
 
-type Record_<T> = InMemoryRun<T> & { log: Op[]; fn: (ctx: RunContext) => Promise<T> };
+type Record_<T> = InMemoryRun<T> & { id: string; log: Op[]; fn: (ctx: RunContext) => Promise<T> };
 
 /** Returned instead of a result when an invocation ends without ending the run. */
 const NEVER = new Promise<never>(() => {});
@@ -54,7 +55,7 @@ export class InMemoryRunner {
     opts: { interruptAfterOps?: number } = {},
   ): Promise<InMemoryRun<T>> {
     if (!this.runs.has(name)) {
-      this.runs.set(name, { status: "RUNNING", ops: [], log: [], fn: fn as Record_<unknown>["fn"] });
+      this.runs.set(name, { id: `${name}/${randomUUID()}`, status: "RUNNING", ops: [], log: [], fn: fn as Record_<unknown>["fn"] });
       await this.invoke(name, { interruptAfterOps: opts.interruptAfterOps });
     }
     return this.get(name) as InMemoryRun<T>;
@@ -95,6 +96,7 @@ export class InMemoryRunner {
     };
 
     const ctx: RunContext = {
+      runId: run.id,
       step: async <T>(opName: string, fn: () => Promise<T>): Promise<T> => {
         const saved = replay(opName);
         position += 1;

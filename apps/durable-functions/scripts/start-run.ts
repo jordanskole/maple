@@ -11,6 +11,6 @@ const automation = TEST_AUTOMATIONS.find((a) => a.name === name);
 if (!automation) throw new Error(`--automation must be one of: ${TEST_AUTOMATIONS.map((a) => a.name).join(", ")}`);
 const { ReactorFunctionName } = await stackOutputs();
 const input = reactorInputFor(automation);
-const executionName = reactorExecutionName(input.version.id, input.event.id);
+const executionName = reactorExecutionName(input.definition.id, input.event.id);
 const result = await startNamedExecution(new LambdaClient({ region: REGION }), ReactorFunctionName, executionName, input);
 console.log(`${result.started ? "Started" : "Already running"}: ${executionName} (${automation.name})`);

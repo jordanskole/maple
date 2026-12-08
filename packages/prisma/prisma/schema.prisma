@@ -22,9 +22,9 @@ enum Role {
 }
 
 model Household {
-  id          String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name        String
-  createdAt   DateTime               @default(now())
+  id                  String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name                String
+  createdAt           DateTime               @default(now())
   members             Member[]
   automations         AutomationDefinition[]
   automationInstances AutomationInstance[]
@@ -57,15 +57,19 @@ model IdentityLink {
 }
 
 model AutomationDefinition {
-  id                String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  householdId       String              @db.Uuid
-  household         Household           @relation(fields: [householdId], references: [id])
+  id                String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId       String               @db.Uuid
+  household         Household            @relation(fields: [householdId], references: [id])
   name              String
-  enabled           Boolean             @default(false)
-  createdByMemberId String              @db.Uuid
-  createdBy         Member              @relation(fields: [createdByMemberId], references: [id])
-  createdAt         DateTime            @default(now())
+  enabled           Boolean              @default(false)
+  // When the automation was last enabled. It runs only on events that happened
+  // at or after this time, so enabling it never fires it on older events.
+  enabledAt         DateTime?
+  createdByMemberId String               @db.Uuid
+  createdBy         Member               @relation(fields: [createdByMemberId], references: [id])
+  createdAt         DateTime             @default(now())
   versions          AutomationVersion[]
+  instances         AutomationInstance[]
 }
 
 // Immutable once written: a new version is a new row. `config` is validated
@@ -86,18 +90,29 @@ model AutomationVersion {
 // step (Prior Art's pattern). One row per version and triggering event, so a
 // redelivered event cannot create a second run.
 model AutomationInstance {
-  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  versionId      String            @db.Uuid
-  version        AutomationVersion @relation(fields: [versionId], references: [id])
-  householdId    String            @db.Uuid
-  household      Household         @relation(fields: [householdId], references: [id])
+  id             String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  // One instance per automation and event: a new version of the automation joins
+  // the existing instance instead of running the event again.
+  definitionId   String               @db.Uuid
+  definition     AutomationDefinition @relation(fields: [definitionId], references: [id])
+  // The version the run was pinned to when it started.
+  versionId      String               @db.Uuid
+  version        AutomationVersion    @relation(fields: [versionId], references: [id])
+  householdId    String               @db.Uuid
+  household      Household            @relation(fields: [householdId], references: [id])
   triggerEventId String
+  // Always an XState persisted snapshot, or {} before the machine first runs.
   snapshot       Json
   status         String
+  // Why the run failed, when it did.
+  error          String?
   executionName  String
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  // The run that created this row and owns it; any other run for the same
+  // automation and event stops without doing anything.
+  runId          String
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
-  @@unique([versionId, triggerEventId])
+  @@unique([definitionId, triggerEventId])
   @@index([status])
 }

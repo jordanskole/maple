@@ -12,27 +12,36 @@ function isEmpty(snapshot: unknown): boolean {
 /** The AutomationInstance table, through Prisma. */
 export function createPrismaInstanceStore(prisma: PrismaClient): InstanceStore {
   return {
-    async loadOrCreate({ versionId, householdId, triggerEventId, executionName }) {
+    async loadOrCreate({ definitionId, versionId, householdId, triggerEventId, executionName, runId }) {
+      // The unique key on (definitionId, triggerEventId) makes the first run to insert
+      // the row its owner; every later run reads the row back with someone else's runId.
       const row = await prisma.automationInstance.upsert({
-        where: { versionId_triggerEventId: { versionId, triggerEventId } },
-        create: { versionId, householdId, triggerEventId, executionName, snapshot: EMPTY_SNAPSHOT, status: "running" },
+        where: { definitionId_triggerEventId: { definitionId, triggerEventId } },
+        create: { definitionId, versionId, householdId, triggerEventId, executionName, runId, snapshot: EMPTY_SNAPSHOT, status: "running" },
         update: {},
       });
       return {
         id: row.id,
         snapshot: isEmpty(row.snapshot) ? null : row.snapshot,
         status: AutomationInstanceStatusSchema.parse(row.status),
+        owner: row.runId === runId,
       };
     },
-    async save(id, snapshot, status) {
+    async save(id, snapshot, status, error = null) {
       await prisma.automationInstance.update({
         where: { id },
-        data: { snapshot: snapshot as Prisma.InputJsonValue, status },
+        data: { snapshot: (snapshot ?? EMPTY_SNAPSHOT) as Prisma.InputJsonValue, status, error },
       });
     },
     async get(id) {
       const row = await prisma.automationInstance.findUnique({ where: { id } });
-      return row ? { status: AutomationInstanceStatusSchema.parse(row.status), snapshot: row.snapshot } : null;
+      return row
+        ? {
+            status: AutomationInstanceStatusSchema.parse(row.status),
+            snapshot: isEmpty(row.snapshot) ? null : row.snapshot,
+            error: row.error,
+          }
+        : null;
     },
     async list(status) {
       const rows = await prisma.automationInstance.findMany({

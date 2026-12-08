@@ -28,7 +28,7 @@ const harness: ScenarioHarness = {
   name: "local runner",
   async startReactor(input) {
     const execution = await runnerFor().run({ payload: input });
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     const status = execution.getStatus() === "SUCCEEDED" ? "SUCCEEDED" : "FAILED";
     return {
       executionName: name,
@@ -48,7 +48,7 @@ const harness: ScenarioHarness = {
     await runner.pauseExecution();
     await runner.resumeExecution();
     await execution;
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     const row = (await instances.list()).find((r) => r.executionName === name);
     return { status: row?.status ?? "missing", logNoteCalls: counting.calls.logNote ?? 0 };
   },
@@ -64,7 +64,7 @@ describe("scenarios on the AWS SDK's local runner", () => {
     const second = await runnerFor(counting.actions).run({ payload: input });
     expect(second.getStatus()).toBe("SUCCEEDED");
     expect(counting.calls.logNote).toBe(2);
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     expect((await instances.list()).filter((row) => row.executionName === name)).toHaveLength(1);
   });
 

@@ -30,6 +30,7 @@ try {
         householdId: PLACEHOLDER_HOUSEHOLD.id,
         name: automation.name,
         enabled: true,
+        enabledAt: new Date(),
         createdByMemberId: author.id,
         versions: { create: { id: automation.versionId, version: 1, config: automation.config as Prisma.InputJsonValue } },
       },

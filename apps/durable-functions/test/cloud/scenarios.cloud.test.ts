@@ -66,7 +66,7 @@ const harness: ScenarioHarness = {
       config: { invocationType: InvocationType.Event },
     });
     const execution = await runner.run({ payload: input });
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     const status = execution.getStatus() === "SUCCEEDED" ? "SUCCEEDED" : "FAILED";
     return {
       executionName: name,
@@ -76,7 +76,7 @@ const harness: ScenarioHarness = {
     };
   },
   async startTwice(input) {
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     const first = await control.start(name, input);
     await waitFor(() => executionArn(name));
     const second = await control.start(name, input);
@@ -88,7 +88,7 @@ const harness: ScenarioHarness = {
     return control.getSnapshot(instanceId);
   },
   async startWaitingAndList(input) {
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     await control.start(name, input);
     const arn = await waitFor(() => executionArn(name));
     toStop.push(arn);
@@ -105,7 +105,7 @@ describe("scenarios on the deployed reactor", () => {
   it("reports the operation count of a two-action run", async () => {
     const { NOTES, reactorInputFor } = await import("../fixtures.js");
     const input = reactorInputFor(NOTES);
-    const name = reactorExecutionName(input.version.id, input.event.id);
+    const name = reactorExecutionName(input.definition.id, input.event.id);
     await control.start(name, input);
     await waitFor(async () => ((await prisma.automationInstance.findFirst({ where: { executionName: name, status: "done" } })) ? true : undefined));
     const arn = (await executionArn(name))!;

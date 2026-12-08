@@ -3,13 +3,18 @@ import type { StoredEvent } from "@maple/schema";
 import { reactorExecutionName } from "./run/execution-name.js";
 import type { AutomationRef, DispatcherInput, ReactorInput, RunContext, RunControl } from "./run/types.js";
 
-/** Each event paired with every automation whose trigger is exactly its type. Pure. */
+/**
+ * Each event paired with every automation whose trigger is exactly its type and
+ * that was enabled at or before the event happened. Pure.
+ */
 export function matchEvents(definitions: AutomationRef[], events: StoredEvent[]): ReactorInput[] {
   const matches: ReactorInput[] = [];
   for (const definition of definitions) {
     const eventType = (definition.version.config as Partial<AutomationConfig> | null)?.trigger?.eventType;
+    const enabledAt = Date.parse(definition.enabledAt);
     for (const event of events) {
       if (event.type !== eventType) continue;
+      if (Date.parse(event.occurredAt) < enabledAt) continue;
       matches.push({
         householdId: event.householdId,
         definition: { id: definition.id, name: definition.name },
@@ -34,7 +39,7 @@ export async function runDispatcher(
   let started = 0;
   let skipped = 0;
   for (const match of matchEvents(input.definitions, input.events)) {
-    const name = reactorExecutionName(match.version.id, match.event.id);
+    const name = reactorExecutionName(match.definition.id, match.event.id);
     const result = await ctx.step(`start-${name}`, () => deps.control.start(name, match));
     if (result.started) started += 1;
     else skipped += 1;

@@ -9,7 +9,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres
   const definitionIds: string[] = [];
 
   afterAll(async () => {
-    await prisma.automationInstance.deleteMany({ where: { version: { definitionId: { in: definitionIds } } } });
+    await prisma.automationInstance.deleteMany({ where: { definitionId: { in: definitionIds } } });
     await prisma.automationVersion.deleteMany({ where: { definitionId: { in: definitionIds } } });
     await prisma.automationDefinition.deleteMany({ where: { id: { in: definitionIds } } });
     await prisma.$disconnect();
@@ -23,14 +23,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres
         householdId: PLACEHOLDER_HOUSEHOLD.id,
         name: "instance store test",
         createdByMemberId: parent.id,
-        versions: { create: { version: 1, config: {} } },
+        versions: { create: [{ version: 1, config: {} }, { version: 2, config: {} }] },
       },
       include: { versions: true },
     });
     definitionIds.push(definition.id);
     return {
       store: createPrismaInstanceStore(prisma),
-      versionId: definition.versions[0]!.id,
+      definitionId: definition.id,
+      versionId: definition.versions.find((v) => v.version === 1)!.id,
+      nextVersionId: definition.versions.find((v) => v.version === 2)!.id,
       householdId: PLACEHOLDER_HOUSEHOLD.id,
     };
   });

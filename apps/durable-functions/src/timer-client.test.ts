@@ -10,6 +10,7 @@ const definition = (householdId: string) => ({
   householdId,
   id: NOTES.definitionId,
   name: NOTES.name,
+  enabledAt: "2026-01-01T00:00:00.000Z",
   version: { id: NOTES.versionId, version: 1, config: NOTES.config },
 });
 

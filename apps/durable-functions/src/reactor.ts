@@ -32,12 +32,17 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
 
   const instance = await ctx.step("load-instance", () =>
     instances.loadOrCreate({
+      definitionId: input.definition.id,
       versionId: input.version.id,
       householdId: input.householdId,
       triggerEventId: input.event.id,
       executionName,
+      runId: ctx.runId,
     }),
   );
+  // Another run already owns this automation and event (a redelivery, or a start
+  // that raced): stop before running anything, so no action runs twice.
+  if (!instance.owner) return { instanceId: instance.id, status: instance.status, duplicate: true };
 
   const validation = await ctx.step<Validation>("validate-config", async () => {
     const result = validateAutomationConfig(input.version.config);
@@ -45,7 +50,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
   });
   if (!validation.ok) {
     await ctx.step("save-snapshot-invalid", async () => {
-      await instances.save(instance.id, { invalidConfig: validation.issues }, "failed");
+      await instances.save(instance.id, null, "failed", `Invalid automation config: ${validation.issues.join("; ")}`);
       return null;
     });
     // Fail the run, as an action failure does, so it is listed as failed.
@@ -53,9 +58,9 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
   }
   const { config } = validation;
 
-  const save = (name: string, result: RunMachineResult) =>
+  const save = (name: string, result: RunMachineResult, error: string | null = null) =>
     ctx.step(name, async () => {
-      await instances.save(instance.id, result.snapshot, result.status);
+      await instances.save(instance.id, result.snapshot, result.status, error);
       return null;
     });
 
@@ -97,7 +102,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
         event: failure === null ? { type: "action.completed" } : { type: "action.failed", error: failure },
       }),
     );
-    await save(`save-snapshot-${n}`, machine);
+    await save(`save-snapshot-${n}`, machine, failure);
 
     if (failure !== null) throw new Error(`Action ${n} (${type}) failed: ${failure}`);
   }

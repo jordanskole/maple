@@ -37,5 +37,54 @@ describe("runReactor", () => {
     expect(calls).toBe(0);
     const [row] = await instances.list();
     expect(row?.status).toBe("failed");
+    // The error has its own field; the snapshot column only ever holds an XState snapshot.
+    expect(await instances.get(row!.id)).toMatchObject({ snapshot: null, error: expect.stringContaining('Unknown action type "nope"') });
+  });
+
+  it("records an action's failure in the error field", async () => {
+    const runner = new InMemoryRunner();
+    const instances = createMemoryInstanceStore();
+    const input = reactorInputFor({ ...NOTES, config: { ...NOTES.config, actions: [{ order: 0, action: { type: "failAlways", message: "boom" } }] } });
+    await runner.run("r3", (ctx) => runReactor(ctx, input, { instances, actions: defaultActionHandlers, executionName: "r3" }));
+    const [row] = await instances.list();
+    expect(await instances.get(row!.id)).toMatchObject({ status: "failed", error: "boom" });
+  });
+
+  describe("a second run for the same automation and event", () => {
+    function counting() {
+      let calls = 0;
+      const actions: ActionHandlers = { ...defaultActionHandlers, logNote: async () => ({ call: (calls += 1) }) };
+      return { actions, calls: () => calls };
+    }
+
+    it("does nothing once the first run has finished", async () => {
+      const instances = createMemoryInstanceStore();
+      const { actions, calls } = counting();
+      const input = reactorInputFor(NOTES);
+      const run = (runner: InMemoryRunner) =>
+        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name" }));
+      await run(new InMemoryRunner());
+      const second = await run(new InMemoryRunner());
+      expect(second.status).toBe("SUCCEEDED");
+      expect(second.result).toMatchObject({ status: "done", duplicate: true });
+      expect(calls()).toBe(2);
+      expect(instances.size()).toBe(1);
+    });
+
+    it("does not repeat the action the first run is part-way through", async () => {
+      const instances = createMemoryInstanceStore();
+      const { actions, calls } = counting();
+      const input = reactorInputFor(NOTES);
+      const go = (runner: InMemoryRunner, opts = {}) =>
+        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name" }), opts);
+      // The first run stops after saving its trigger snapshot (it sits in action_0).
+      const first = new InMemoryRunner();
+      await go(first, { interruptAfterOps: 4 });
+      const second = await go(new InMemoryRunner());
+      expect(second.result).toMatchObject({ duplicate: true });
+      expect(calls()).toBe(0);
+      await first.resume("same-name");
+      expect(calls()).toBe(2);
+    });
   });
 });

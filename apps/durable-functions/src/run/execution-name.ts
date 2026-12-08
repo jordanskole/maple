@@ -5,12 +5,13 @@ const MAX_NAME_LENGTH = 64;
 const REACTOR_PREFIX = "reactor-";
 
 /**
- * One reactor run per automation version and triggering event. Two UUIDs do not
- * fit in 64 characters, so the name carries a hash of them; the readable ids are
- * on the AutomationInstance row.
+ * One reactor run per automation and triggering event, whatever its version, so
+ * editing an automation never runs an event again. Two UUIDs do not fit in 64
+ * characters, so the name carries a hash of them; the readable ids are on the
+ * AutomationInstance row.
  */
-export function reactorExecutionName(versionId: string, eventId: string): string {
-  const hash = createHash("sha256").update(`${versionId}:${eventId}`).digest("hex");
+export function reactorExecutionName(definitionId: string, eventId: string): string {
+  const hash = createHash("sha256").update(`${definitionId}:${eventId}`).digest("hex");
   return `${REACTOR_PREFIX}${hash.slice(0, MAX_NAME_LENGTH - REACTOR_PREFIX.length)}`;
 }
 
