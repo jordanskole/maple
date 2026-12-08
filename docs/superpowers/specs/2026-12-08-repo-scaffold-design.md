@@ -133,7 +133,7 @@ Prior Art's shape, reimplemented:
 - **No `Message` table.** Under the storage rule, chat messages are empirical data, and where they live is still open (ADR 0004). Messages stay in the browser this pass.
 - An initial migration and a seed that inserts the placeholder household, and its members.
 - The package exports a client factory that reads `DATABASE_URL`. Nothing imports it yet.
-- `docker-compose.yml`: `postgres:17` on host port **54329** (to avoid clashing with any local 5432), with a named volume.
+- `docker-compose.yml`: `postgres:18` (for the built-in `uuidv7()`; changed from 17 after review) on host port **54329** (to avoid clashing with any local 5432), with a named volume.
 
 ### `apps/web` (`@maple/web`)
 

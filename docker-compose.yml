@@ -3,7 +3,7 @@ name: maple
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     ports:
       - "54329:5432"
     environment:
@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: maple
       POSTGRES_DB: maple
     volumes:
-      - maple-pg:/var/lib/postgresql/data
+      - maple-pg:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U maple -d maple"]
       interval: 2s

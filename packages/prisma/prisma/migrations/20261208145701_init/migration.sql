@@ -3,7 +3,7 @@ CREATE TYPE "Role" AS ENUM ('parent', 'kid');
 
 -- CreateTable
 CREATE TABLE "Household" (
-    "id" UUID NOT NULL,
+    "id" UUID NOT NULL DEFAULT uuidv7(),
     "name" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -12,7 +12,7 @@ CREATE TABLE "Household" (
 
 -- CreateTable
 CREATE TABLE "Member" (
-    "id" UUID NOT NULL,
+    "id" UUID NOT NULL DEFAULT uuidv7(),
     "householdId" UUID NOT NULL,
     "displayName" TEXT NOT NULL,
     "role" "Role" NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE "Member" (
 
 -- CreateTable
 CREATE TABLE "IdentityLink" (
-    "id" UUID NOT NULL,
+    "id" UUID NOT NULL DEFAULT uuidv7(),
     "provider" TEXT NOT NULL,
     "providerUserId" TEXT NOT NULL,
     "memberId" UUID NOT NULL,
@@ -34,7 +34,7 @@ CREATE TABLE "IdentityLink" (
 
 -- CreateTable
 CREATE TABLE "AutomationDefinition" (
-    "id" UUID NOT NULL,
+    "id" UUID NOT NULL DEFAULT uuidv7(),
     "householdId" UUID NOT NULL,
     "name" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
@@ -46,7 +46,7 @@ CREATE TABLE "AutomationDefinition" (
 
 -- CreateTable
 CREATE TABLE "AutomationVersion" (
-    "id" UUID NOT NULL,
+    "id" UUID NOT NULL DEFAULT uuidv7(),
     "definitionId" UUID NOT NULL,
     "version" INTEGER NOT NULL,
     "config" JSONB NOT NULL,
