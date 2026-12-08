@@ -25,4 +25,6 @@ opened: 2026-12-07
 
 **Confirmed 2026-12-08 (Jordan, see decisions.md):** after reading the durable functions docs, Jordan confirmed them as the run substrate. The scaffold worker is reimplementing Prior Art's XState schemas and durable-functions app on that basis (`delegations/2026-12-08-worker-scaffold-bankql-style.md`).
 
-**Status:** substrate decided; stays open until the in-project deploy test passes and Jordan confirms the definition format.
+**Proven 2026-12-08 (per worker `worker-durable-functions`; `delegations/2026-12-08-worker-durable-functions-app.md`):** every item on ADR 0001's pass list passed in this project, including a 3-hour wait resuming on its original version across a redeploy. The runner is a one-to-one port of Prior Art's (timer, dispatcher, reactor; snapshot saved to a table after every step). The definition format was approved in the scaffold spec (a thin trigger plus ordered actions).
+
+**Status:** the substrate question is answered. Left open here for the follow-up: await (with callback and timeout, which the approval step needs and which is untested), condition and retry in the format; what starts runs so the database can sleep (the timer ships disabled); and the open risks listed in the delegation file.
