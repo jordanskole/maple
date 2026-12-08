@@ -28,7 +28,7 @@ describe("createEventRegistry", () => {
     expect(() => createEventRegistry([a, b])).toThrow(/Mail\.Dates\.Extracted/);
   });
 
-  it("ships only the test trigger", () => {
-    expect([...eventRegistry.keys()]).toEqual(["Maple.Test.Triggered"]);
+  it("ships no events until the first box registers its own", () => {
+    expect([...eventRegistry.keys()]).toEqual([]);
   });
 });

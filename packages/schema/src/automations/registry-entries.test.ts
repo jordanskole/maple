@@ -2,28 +2,25 @@ import { describe, expect, it } from "vitest";
 import { validateAutomationConfig } from "./definition.js";
 import { actionRegistry, eventRegistry } from "./registry-entries.js";
 
-const trigger = { eventType: "Maple.Test.Triggered" };
-
 describe("shipped registry entries", () => {
-  it("accept a wait then a logNote", () => {
+  it("ship only Prior Art's wait: no test events or stub actions reach the builder", () => {
+    expect([...eventRegistry.keys()]).toEqual([]);
+    expect([...actionRegistry.keys()]).toEqual(["wait"]);
+  });
+
+  it("reject the runner's test-only entries", () => {
     const result = validateAutomationConfig({
-      trigger,
-      actions: [
-        { order: 0, action: { type: "wait", durationMs: 1000 } },
-        { order: 1, action: { type: "logNote", text: "hi" } },
-      ],
+      trigger: { eventType: "Maple.Test.Triggered" },
+      actions: [{ order: 0, action: { type: "failAlways", message: "x" } }],
     });
-    expect(result.ok).toBe(true);
+    expect(result).toEqual({
+      ok: false,
+      issues: ['Unknown trigger event type "Maple.Test.Triggered"', 'Unknown action type "failAlways"'],
+    });
   });
 
-  it("reject a wait of zero", () => {
-    const result = validateAutomationConfig({ trigger, actions: [{ order: 0, action: { type: "wait", durationMs: 0 } }] });
-    expect(result.ok).toBe(false);
-  });
-
-  it("mark the test event and the stubs as test only", () => {
-    expect(eventRegistry.get("Maple.Test.Triggered")?.description).toMatch(/^Test only:/);
-    expect(actionRegistry.get("logNote")?.description).toMatch(/^Test only:/);
-    expect(actionRegistry.get("failAlways")?.description).toMatch(/^Test only:/);
+  it("give wait a positive duration", () => {
+    expect(actionRegistry.get("wait")?.params.safeParse({ durationMs: 1000 }).success).toBe(true);
+    expect(actionRegistry.get("wait")?.params.safeParse({ durationMs: 0 }).success).toBe(false);
   });
 });

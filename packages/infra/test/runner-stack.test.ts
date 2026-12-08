@@ -50,6 +50,13 @@ describe("RunnerStack", () => {
     template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "rate(10 minutes)", State: "DISABLED" });
   });
 
+  it("leaves the runner's test-only events and actions out unless deployed with testEntries", () => {
+    const withFlag = (testEntries: boolean) =>
+      Template.fromStack(new RunnerStack(new App(), "Test", { env, timerEnabled: false, testEntries }));
+    withFlag(false).resourcePropertiesCountIs("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ RUNNER_TEST_ENTRIES: "off" }) } }, 1);
+    withFlag(true).resourcePropertiesCountIs("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ RUNNER_TEST_ENTRIES: "on" }) } }, 1);
+  });
+
   it("tells the timer client the interval its rule fires on", () => {
     template.hasResourceProperties("AWS::Lambda::Function", {
       Environment: { Variables: Match.objectLike({ TIMER_INTERVAL_MINUTES: "10", DISPATCHER_FUNCTION: Match.anyValue() }) },

@@ -1,10 +1,11 @@
-import { getActionForState, validateAutomationConfig, type AutomationConfig } from "@maple/schema";
+import { getActionForState, validateAutomationConfig, type AutomationConfig, type Registries } from "@maple/schema";
 import type { ActionHandlers } from "./actions/handlers.js";
 import type { InstanceStore } from "./instances/store.js";
 import { runMachine, type RunMachineResult } from "./machine/run-machine.js";
 import type { ReactorInput, ReactorResult, RunContext } from "./run/types.js";
 
-export type ReactorDeps = { instances: InstanceStore; actions: ActionHandlers; executionName: string };
+/** `registries` decide which events and actions a config may use (see runnerRegistries). */
+export type ReactorDeps = { instances: InstanceStore; actions: ActionHandlers; registries: Registries; executionName: string };
 
 type Validation = { ok: true; config: AutomationConfig } | { ok: false; issues: string[] };
 
@@ -28,7 +29,7 @@ function messageOf(error: unknown): string {
  * Each phase is a named step, so a resumed run replays them from their saved results.
  */
 export async function runReactor(ctx: RunContext, input: ReactorInput, deps: ReactorDeps): Promise<ReactorResult> {
-  const { instances, actions, executionName } = deps;
+  const { instances, actions, registries, executionName } = deps;
 
   const instance = await ctx.step("load-instance", () =>
     instances.loadOrCreate({
@@ -45,7 +46,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
   if (!instance.owner) return { instanceId: instance.id, status: instance.status, duplicate: true };
 
   const validation = await ctx.step<Validation>("validate-config", async () => {
-    const result = validateAutomationConfig(input.version.config);
+    const result = validateAutomationConfig(input.version.config, registries);
     return result.ok ? { ok: true, config: result.config } : { ok: false, issues: result.issues };
   });
   if (!validation.ok) {

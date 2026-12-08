@@ -17,7 +17,7 @@ describe("createActionRegistry", () => {
     expect(() => createActionRegistry([bad])).toThrow(/SendEmail/);
   });
 
-  it("ships wait, logNote and failAlways", () => {
-    expect([...actionRegistry.keys()].sort()).toEqual(["failAlways", "logNote", "wait"]);
+  it("ships only wait", () => {
+    expect([...actionRegistry.keys()]).toEqual(["wait"]);
   });
 });

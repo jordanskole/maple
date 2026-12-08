@@ -16,8 +16,11 @@ export const LIVE_ALIAS = "live";
 const handlers = path.resolve(import.meta.dirname, "../../../apps/durable-functions/src/adapters/aws-durable/handlers");
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
-/** `build` labels the functions; changing it publishes new versions without a code change. */
-export type RunnerStackProps = StackProps & { timerEnabled: boolean; build?: string };
+/**
+ * `build` labels the functions; changing it publishes new versions without a code change.
+ * `testEntries` lets the reactor run the test event and stub actions (deploy tests only).
+ */
+export type RunnerStackProps = StackProps & { timerEnabled: boolean; build?: string; testEntries?: boolean };
 
 /** The automation runner: timer client → dispatcher → reactor, on Lambda durable functions. */
 export class RunnerStack extends Stack {
@@ -87,7 +90,7 @@ export class RunnerStack extends Stack {
         resources: [target.functionArn, `${target.functionArn}:*`],
       });
 
-    const reactor = fn("Reactor", "reactor.ts", true, {});
+    const reactor = fn("Reactor", "reactor.ts", true, { RUNNER_TEST_ENTRIES: props.testEntries ? "on" : "off" });
     const reactorLive = new lambda.Alias(this, "ReactorLive", { aliasName: LIVE_ALIAS, version: reactor.currentVersion });
 
     const dispatcher = fn("Dispatcher", "dispatcher.ts", true, { REACTOR_FUNCTION: reactor.functionName });

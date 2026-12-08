@@ -4,6 +4,7 @@ import { InMemoryRunner } from "./adapters/in-memory/run-context.js";
 import { defaultActionHandlers, type ActionHandlers } from "./actions/handlers.js";
 import { createMemoryInstanceStore } from "./instances/memory-store.js";
 import { runReactor } from "./reactor.js";
+import { runnerRegistries, TEST_REGISTRIES } from "./test-entries.js";
 
 describe("runReactor", () => {
   it("retries an action that throws once, then finishes, advancing the machine once", async () => {
@@ -19,7 +20,7 @@ describe("runReactor", () => {
     const runner = new InMemoryRunner();
     const instances = createMemoryInstanceStore();
     const input = reactorInputFor({ ...NOTES, config: { ...NOTES.config, actions: [NOTES.config.actions[0]!] } });
-    const run = await runner.run("r1", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "r1" }));
+    const run = await runner.run("r1", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "r1", registries: TEST_REGISTRIES }));
     expect(run.status).toBe("SUCCEEDED");
     expect(calls).toBe(2);
     expect(run.ops.filter((op) => op === "run-machine-0")).toHaveLength(1);
@@ -37,7 +38,7 @@ describe("runReactor", () => {
     };
     const runner = new InMemoryRunner();
     const input = reactorInputFor(NOTES);
-    await runner.run("r-key", (ctx) => runReactor(ctx, input, { instances: createMemoryInstanceStore(), actions, executionName: "reactor-abc" }));
+    await runner.run("r-key", (ctx) => runReactor(ctx, input, { instances: createMemoryInstanceStore(), actions, executionName: "reactor-abc", registries: TEST_REGISTRIES }));
     expect(keys).toEqual(["reactor-abc:action-0-logNote", "reactor-abc:action-0-logNote", "reactor-abc:action-1-logNote"]);
   });
 
@@ -47,7 +48,7 @@ describe("runReactor", () => {
     const runner = new InMemoryRunner();
     const instances = createMemoryInstanceStore();
     const input = reactorInputFor({ ...NOTES, config: { ...NOTES.config, actions: [{ order: 0, action: { type: "nope" } }] } });
-    const run = await runner.run("r2", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "r2" }));
+    const run = await runner.run("r2", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "r2", registries: TEST_REGISTRIES }));
     expect(run.status).toBe("FAILED");
     expect(run.error).toContain('Invalid automation config: Unknown action type "nope"');
     expect(calls).toBe(0);
@@ -57,11 +58,26 @@ describe("runReactor", () => {
     expect(await instances.get(row!.id)).toMatchObject({ snapshot: null, error: expect.stringContaining('Unknown action type "nope"') });
   });
 
+  it("rejects the test-only actions when the test entries are off", async () => {
+    const runner = new InMemoryRunner();
+    const instances = createMemoryInstanceStore();
+    const run = await runner.run("r-prod", (ctx) =>
+      runReactor(ctx, reactorInputFor(NOTES), {
+        instances,
+        actions: defaultActionHandlers,
+        executionName: "r-prod",
+        registries: runnerRegistries({ testEntries: false }),
+      }),
+    );
+    expect(run.status).toBe("FAILED");
+    expect(run.error).toContain('Unknown action type "logNote"');
+  });
+
   it("records an action's failure in the error field", async () => {
     const runner = new InMemoryRunner();
     const instances = createMemoryInstanceStore();
     const input = reactorInputFor({ ...NOTES, config: { ...NOTES.config, actions: [{ order: 0, action: { type: "failAlways", message: "boom" } }] } });
-    await runner.run("r3", (ctx) => runReactor(ctx, input, { instances, actions: defaultActionHandlers, executionName: "r3" }));
+    await runner.run("r3", (ctx) => runReactor(ctx, input, { instances, actions: defaultActionHandlers, executionName: "r3", registries: TEST_REGISTRIES }));
     const [row] = await instances.list();
     expect(await instances.get(row!.id)).toMatchObject({ status: "failed", error: "boom" });
   });
@@ -78,7 +94,7 @@ describe("runReactor", () => {
       const { actions, calls } = counting();
       const input = reactorInputFor(NOTES);
       const run = (runner: InMemoryRunner) =>
-        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name" }));
+        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name", registries: TEST_REGISTRIES }));
       await run(new InMemoryRunner());
       const second = await run(new InMemoryRunner());
       expect(second.status).toBe("SUCCEEDED");
@@ -92,7 +108,7 @@ describe("runReactor", () => {
       const { actions, calls } = counting();
       const input = reactorInputFor(NOTES);
       const go = (runner: InMemoryRunner, opts = {}) =>
-        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name" }), opts);
+        runner.run("same-name", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "same-name", registries: TEST_REGISTRIES }), opts);
       // The first run stops after saving its trigger snapshot (it sits in action_0).
       const first = new InMemoryRunner();
       await go(first, { interruptAfterOps: 4 });

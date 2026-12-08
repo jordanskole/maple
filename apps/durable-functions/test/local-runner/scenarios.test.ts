@@ -1,3 +1,4 @@
+import { TEST_REGISTRIES } from "../../src/test-entries.js";
 import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createReactorHandler } from "../../src/adapters/aws-durable/handlers/reactor.js";
@@ -16,7 +17,7 @@ const instances = createMemoryInstanceStore();
 
 function runnerFor(actions = countingActions().actions) {
   return new LocalDurableTestRunner<ReactorInput>({
-    handlerFunction: createReactorHandler(async () => ({ instances, actions })),
+    handlerFunction: createReactorHandler(async () => ({ instances, actions, registries: TEST_REGISTRIES })),
   });
 }
 
