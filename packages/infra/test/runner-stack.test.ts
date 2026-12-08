@@ -81,7 +81,7 @@ describe("RunnerStack", () => {
     for (const group of Object.values(groups)) expect(group.Properties.RetentionInDays).toBe(7);
   });
 
-  it("keeps events private, encrypted and for 30 days", () => {
+  it("keeps events private and encrypted", () => {
     template.hasResourceProperties("AWS::S3::Bucket", {
       PublicAccessBlockConfiguration: {
         BlockPublicAcls: true,
@@ -89,8 +89,15 @@ describe("RunnerStack", () => {
         IgnorePublicAcls: true,
         RestrictPublicBuckets: true,
       },
-      LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 30, Status: "Enabled" })] },
     });
+  });
+
+  it("keeps the event store of record: no expiry, retained on delete, never emptied", () => {
+    const [bucket] = Object.values(template.findResources("AWS::S3::Bucket"));
+    expect(bucket?.Properties?.LifecycleConfiguration).toBeUndefined();
+    expect(bucket?.DeletionPolicy).toBe("Retain");
+    expect(bucket?.UpdateReplacePolicy).toBe("Retain");
+    template.resourceCountIs("Custom::S3AutoDeleteObjects", 0);
   });
 
   it("reads the database URL from the SSM parameter, never from the template", () => {

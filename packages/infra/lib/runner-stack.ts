@@ -27,13 +27,13 @@ export class RunnerStack extends Stack {
   constructor(scope: Construct, id: string, props: RunnerStackProps) {
     super(scope, id, props);
 
+    // The event store of record: events live nowhere else, so they never expire and
+    // the bucket outlives the stack (a destroy, or a change to its logical id).
     const bucket = new s3.Bucket(this, "Events", {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
-      lifecycleRules: [{ expiration: Duration.days(30) }],
-      removalPolicy: RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
+      removalPolicy: RemovalPolicy.RETAIN,
     });
 
     const parameterArn = this.formatArn({
@@ -64,8 +64,9 @@ export class RunnerStack extends Stack {
         memorySize: 512,
         timeout: Duration.minutes(1),
         logGroup,
-        // Durable runs are bound to the version they started on: never delete an old version on redeploy.
-        currentVersionOptions: { removalPolicy: RemovalPolicy.RETAIN },
+        // Durable runs are bound to the version they started on: never delete an old
+        // version on redeploy. CloudFormation stops tracking it; it stays until removed by hand.
+        ...(durable ? { currentVersionOptions: { removalPolicy: RemovalPolicy.RETAIN } } : {}),
         environment: { DATABASE_URL_PARAMETER, RUNNER_BUILD: props.build ?? "1", ...environment },
         bundling: {
           format: OutputFormat.ESM,
