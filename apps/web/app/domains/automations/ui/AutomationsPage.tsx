@@ -1,7 +1,7 @@
 import { Button, EmptyState, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
-import { LuWorkflow } from "react-icons/lu";
+import { IconTopologyStar3 } from "@tabler/icons-react";
 import { RequirePermission, useSession } from "~/domains/identity";
 import { useAutomations } from "../hooks/useAutomations";
 
@@ -35,7 +35,7 @@ function AutomationsList() {
         <EmptyState.Root>
           <EmptyState.Content>
             <EmptyState.Indicator>
-              <LuWorkflow />
+              <IconTopologyStar3 />
             </EmptyState.Indicator>
             <EmptyState.Title>No automations yet</EmptyState.Title>
             <EmptyState.Description>

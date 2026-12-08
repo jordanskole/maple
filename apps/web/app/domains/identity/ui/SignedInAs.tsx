@@ -1,5 +1,5 @@
 import { Button, Menu, Portal } from "@chakra-ui/react";
-import { LuChevronDown } from "react-icons/lu";
+import { IconChevronDown } from "@tabler/icons-react";
 import { useSession } from "../hooks/useSession";
 
 export default function SignedInAs() {
@@ -11,7 +11,7 @@ export default function SignedInAs() {
       <Menu.Trigger asChild>
         <Button variant="ghost" size="sm">
           {member.displayName}
-          <LuChevronDown />
+          <IconChevronDown />
         </Button>
       </Menu.Trigger>
       <Portal>

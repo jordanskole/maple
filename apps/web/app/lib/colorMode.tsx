@@ -1,6 +1,6 @@
 import { IconButton } from "@chakra-ui/react";
 import { ThemeProvider } from "next-themes";
-import { LuMoon, LuSun } from "react-icons/lu";
+import { IconMoon, IconSun } from "@tabler/icons-react";
 import { useColorMode } from "./useColorMode";
 
 export function ColorModeProvider({ children }: { children: React.ReactNode }) {
@@ -15,7 +15,7 @@ export function ColorModeButton() {
   const { colorMode, toggleColorMode } = useColorMode();
   return (
     <IconButton aria-label="Toggle color mode" variant="ghost" size="sm" onClick={toggleColorMode}>
-      {colorMode === "dark" ? <LuSun /> : <LuMoon />}
+      {colorMode === "dark" ? <IconSun /> : <IconMoon />}
     </IconButton>
   );
 }

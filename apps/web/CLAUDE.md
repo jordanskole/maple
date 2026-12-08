@@ -31,4 +31,5 @@ To add a page: create `routes/_layout.<name>.tsx`, compose domain components in 
 - Keep style props minimal; rely on Chakra defaults and semantic tokens (`fg.muted`, `bg.subtle`).
 - `<Stack direction="row">` / `<Stack direction="column">`, not `HStack` / `VStack`.
 - One component per file, `export default function ComponentName()`.
+- **Icons: Tabler only**, from `@tabler/icons-react` (`import { IconMessage } from "@tabler/icons-react"`). Do not add another icon set (no `react-icons`, no Lucide).
 - Gate pages with `RequirePermission` and controls with `useSession().can(...)`, always with catalog permissions from `@maple/schema`.

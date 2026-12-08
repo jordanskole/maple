@@ -1,6 +1,6 @@
 import { Box, Flex, Heading, IconButton, Stack } from "@chakra-ui/react";
 import { useState } from "react";
-import { LuMenu } from "react-icons/lu";
+import { IconMenu2 } from "@tabler/icons-react";
 import { SignedInAs } from "~/domains/identity";
 import { Sidebar } from "~/domains/menu";
 import { ColorModeButton } from "~/lib/colorMode";
@@ -17,7 +17,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           size="sm"
           onClick={() => setSidebarOpen((open) => !open)}
         >
-          <LuMenu />
+          <IconMenu2 />
         </IconButton>
         <Heading size="md" flex="1">
           Maple
