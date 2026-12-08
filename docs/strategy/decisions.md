@@ -131,6 +131,31 @@
 - **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `01-aws-lambda-durable-functions`)
 - **Resolves:** open-questions/git-history-before-push.md
 
+## 2026-12-08 — After the scaffold: the durable-functions app comes next, before Matrix
+- **Why:** Jordan merged the scaffold and chose durable functions over Matrix as the next pass. It is decided but undeployed, so it carries the main open risk, and its wait-for-callback is what makes approval steps real. Matrix for the family chat stays undecided (`open-questions/chat-interface.md`). Delegated to worker `worker-durable-functions` (`delegations/2026-12-08-worker-durable-functions-app.md`); the first deploy needs Jordan's yes in the worker's session.
+- **Decided by:** Jordan (chief-of-staff recommended)
+
+## 2026-12-08 — Durable-functions spec approved: a one-to-one port of Prior Art's runner; CDK in TypeScript; Neon is the deployed database
+- **Why:** Jordan approved `docs/superpowers/specs/2026-12-08-durable-functions-design.md` in the worker's session. The runner keeps Prior Art's shape (a timer, a dispatcher per household, a reactor per run that saves the XState snapshot to a table after every step). The AWS side of IaC is CDK in TypeScript. The Neon project now exists (Postgres 18, paid plan, capped Privacy.com card) and is the deployed database; local Postgres is for local work only. Await, condition and retry are out of this pass; only `wait` is ported, so approval steps come later. Not yet reconciled with earlier decisions: events are stored as JSON in S3 (the storage rule says Parquet), and the timer would keep Neon awake if left on (the cost shape says $0 fixed), so it ships disabled.
+- **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `worker-durable-functions`)
+- **Resolves:** the AWS side of open-questions/iac-tool.md
+
+## 2026-12-08 — Try the Matrix homeserver on the Orin first, while the pieces are being fitted together
+- **Why:** Jordan is fine starting the homeserver on the Orin instead of paying for an always-on AWS host straight away. It costs nothing fixed, exercises the box pattern on the Orin, and answers the unverified points in ADR 0008 (appservice registration from config, backup and restore) without creating AWS resources. Architect had ruled the Orin out as the long-term home (less available side; exposing the home network); the small EC2 host stays the proposal for when chat must work away from home or stay up through a home outage. Chief-of-staff reads this as a yes to Matrix as the direction for the family chat; the homeserver choice, server name, account-name form and identity provider are still open (`open-questions/chat-interface.md`).
+- **Decided by:** Jordan
+
+## 2026-12-08 — Matrix first pass: home network only; the server name is the family's root domain
+- **Why:** Jordan's answers for the Orin start. The homeserver is reachable on the home network only in the first pass, with no port opened to the internet. The Matrix server name is the family's real root domain from the start (the name itself is household configuration and stays out of the repo), so accounts and data created now carry over when the server moves. The server name is permanent once accounts exist.
+- **Decided by:** Jordan
+
+## 2026-12-08 — Matrix on the Orin: the real server starts in this pass and its data is kept; people's account names are first names
+- **Why:** Jordan approved `docs/superpowers/specs/2026-12-08-matrix-orin-design.md` in the worker's session. After throwaway trials under a scratch name, the homeserver starts once under the real server name and that data is kept. Jordan's own account is created first, in first-name form, and becomes server admin; that settles the account-name form for people as first names (architect had recommended member ids). Accepted for now: data on the SD card until the NVMe drive is fitted, backups on the Orin itself, and plain HTTP on the home network until TLS is set up. If federation is ever turned on, decide then whether kid accounts may join rooms with other servers. Agent naming is deferred (`open-questions/agent-hatching.md`).
+- **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `worker-matrix-orin`)
+
+## 2026-12-08 — The deployed runner stacks are kept; the timer stays disabled
+- **Why:** The durable-functions pass proved the substrate in this project (every pass-list item in ADR 0001 passed, per the worker). Jordan chose to keep what was deployed, since it costs about nothing at rest. The schedule rule stays disabled because leaving it on would keep the Neon database awake at about $10 to $15 a month, above the card's limit; what starts runs in normal operation is still to be designed.
+- **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `worker-durable-functions`)
+
 ## 2026-12-07 — Spend target: about $50 a month
 - **Why:** Jordan's ceiling for running cost. Designs are sized to fit it, and a spend limit that pauses the project is a reliability risk to design around.
 - **Decided by:** Jordan

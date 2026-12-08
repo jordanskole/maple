@@ -12,3 +12,5 @@ opened: 2026-12-06
 **Update 2026-12-07 (architect):** IoT Greengrass is not available in this project (new AWS experience), so it drops out as an option for the Orin side. Systems Manager is available. The two inbox Family Agent Chat specs do not mention IaC at all; this question still gates build work.
 
 **Architect's recommendation (2026-12-07, `docs/architecture/adr/0002-box-contract-and-deployment.md`; not decided):** AWS CDK in TypeScript, generating each box's queue, role and policy from its manifest. The Orin side is Docker Compose under systemd, enrolled with Systems Manager for rotating credentials and remote commands. CDK bootstrap under this project's service controls is not yet verified.
+
+**Partly decided 2026-12-08 (see decisions.md):** the AWS side is CDK in TypeScript (Jordan, in the durable-functions spec). Stays open for the Orin side (Docker Compose under systemd with Systems Manager is still only a proposal) and until CDK bootstrap is shown to work in this project.
