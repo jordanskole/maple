@@ -16,3 +16,8 @@ coverage
 
 # OS
 .DS_Store
+
+# Tooling
+.tanstack
+*.tsbuildinfo
+packages/prisma/src/generated
