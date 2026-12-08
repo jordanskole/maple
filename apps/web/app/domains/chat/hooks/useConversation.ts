@@ -1,11 +1,14 @@
 import { createMessage, PERMISSIONS, type Message } from "@maple/schema";
-import { useCallback, useState } from "react";
+import { useCallback, useContext } from "react";
 import { useSession } from "~/domains/identity";
+import { ConversationContext } from "./conversationContext";
 
-/** The one family conversation, held in memory. Nobody replies yet. */
+/** The one family conversation. Nobody replies yet. Must be used inside ConversationProvider. */
 export function useConversation(): { messages: Message[]; send: (body: string) => boolean } {
+  const conversation = useContext(ConversationContext);
+  if (conversation === null) throw new Error("useConversation must be used inside ConversationProvider");
   const { session, can } = useSession();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const { messages, append } = conversation;
 
   const send = useCallback(
     (body: string) => {
@@ -17,10 +20,10 @@ export function useConversation(): { messages: Message[]; send: (body: string) =
         sentAt: new Date(),
       });
       if (message === null) return false;
-      setMessages((previous) => [...previous, message]);
+      append(message);
       return true;
     },
-    [can, session.memberId],
+    [can, session.memberId, append],
   );
 
   return { messages, send };

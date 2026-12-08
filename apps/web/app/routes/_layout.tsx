@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { ConversationProvider } from "~/domains/chat";
 import { Layout } from "~/domains/layout";
 
 export const Route = createFileRoute("/_layout")({
@@ -7,8 +8,10 @@ export const Route = createFileRoute("/_layout")({
 
 function LayoutRoute() {
   return (
-    <Layout>
-      <Outlet />
-    </Layout>
+    <ConversationProvider>
+      <Layout>
+        <Outlet />
+      </Layout>
+    </ConversationProvider>
   );
 }
