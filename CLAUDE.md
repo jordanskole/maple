@@ -1,12 +1,10 @@
 <!-- BEGIN AWS Agent Toolkit rules -->
 ## AWS setup for this project
 
-- AWS CLI profile: `skole-family` (always pass `--profile skole-family`), account 380762612668 (paid plan). Bedrock models (Amazon Ergo 1.0 via `us.amazon.ergo-1.0`) run here.
-- The older `jarvis` profile (account 443857692560) has Bedrock quotas of 0 and cannot invoke models; do not use it for Bedrock.
-- The aws-mcp tools use `jarvis` credentials; for `skole-family` use the AWS CLI with `AWS_PROFILE=skole-family`.
-- Run the agent: `AWS_PROFILE=skole-family AWS_REGION=us-east-2 npx tsx src/agent.ts`.
+- The project's AWS CLI profile, account and the profile the aws-mcp tools use are in `CLAUDE.local.md` (gitignored, local to each machine). Always pass that profile (`--profile <profile>` or `AWS_PROFILE=<profile>`). Bedrock models (Amazon Ergo 1.0 via `us.amazon.ergo-1.0`) run there.
+- Run the agent: `AWS_PROFILE=<profile> AWS_REGION=us-east-2 npx tsx src/agent.ts`.
 - Selected Region: `us-east-2`. Agent Toolkit commands use `us-east-1`.
-- Credentials expire after 12 hours; if expired, run `aws login --profile skole-family`.
+- Credentials expire after 12 hours; if expired, run `aws login --profile <profile>`.
 
 # AWS Guidance for the new AWS experience
 
