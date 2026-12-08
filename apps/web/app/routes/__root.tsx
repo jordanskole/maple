@@ -4,6 +4,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { SessionProvider } from "~/domains/identity";
 import { ColorModeProvider } from "~/lib/colorMode";
 import { getIdentityProvider } from "~/lib/identity";
+import ToasterHost from "~/lib/ToasterHost";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +42,7 @@ function RootComponent() {
           <SessionProvider createProvider={getIdentityProvider}>
             <Outlet />
           </SessionProvider>
+          <ToasterHost />
         </QueryClientProvider>
       </ColorModeProvider>
     </ChakraProvider>

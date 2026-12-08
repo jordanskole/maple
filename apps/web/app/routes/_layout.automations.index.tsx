@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { AutomationsPage } from "~/domains/automations";
 
 export const Route = createFileRoute("/_layout/automations/")({
-  component: () => <p>Automations (coming in the next task)</p>,
+  component: AutomationsPage,
 });
