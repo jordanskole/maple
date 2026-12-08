@@ -87,6 +87,7 @@ export default tseslint.config(
       "apps/durable-functions/src/dispatcher.ts",
       "apps/durable-functions/src/adapters/aws-durable/**/*.ts",
     ],
+    ignores: ["**/*.test.ts"],
     ...durableExecution.configs["flat/recommended"],
   },
 );

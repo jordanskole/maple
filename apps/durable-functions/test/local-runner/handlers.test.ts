@@ -1,0 +1,51 @@
+import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { InMemoryRunner } from "../../src/adapters/in-memory/run-context.js";
+import { InMemoryRunControl } from "../../src/adapters/in-memory/run-control.js";
+import { createDispatcherHandler } from "../../src/adapters/aws-durable/handlers/dispatcher.js";
+import { createTimerClientHandler } from "../../src/adapters/aws-durable/handlers/timer-client.js";
+import { defaultActionHandlers } from "../../src/actions/handlers.js";
+import { createMemoryEventStore } from "../../src/events/store.js";
+import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
+import type { DispatcherInput } from "../../src/run/types.js";
+import { makeEvent, NOTES, TEST_HOUSEHOLD_ID } from "../fixtures.js";
+
+beforeAll(() => LocalDurableTestRunner.setupTestEnvironment({ skipTime: true }));
+afterAll(() => LocalDurableTestRunner.teardownTestEnvironment());
+
+const notes = {
+  id: NOTES.definitionId,
+  name: NOTES.name,
+  version: { id: NOTES.versionId, version: 1, config: NOTES.config },
+};
+
+describe("dispatcher handler", () => {
+  it("starts a reactor run for a matching event, as a durable execution", async () => {
+    const instances = createMemoryInstanceStore();
+    const control = new InMemoryRunControl({ runner: new InMemoryRunner(), instances, actions: defaultActionHandlers });
+    const runner = new LocalDurableTestRunner<DispatcherInput>({
+      handlerFunction: createDispatcherHandler(async () => ({ control })),
+    });
+    const execution = await runner.run({
+      payload: { householdId: TEST_HOUSEHOLD_ID, definitions: [notes], events: [makeEvent()] },
+    });
+    expect(execution.getStatus()).toBe("SUCCEEDED");
+    expect(execution.getResult()).toEqual({ started: 1, skipped: 0 });
+    expect(await instances.list("done")).toHaveLength(1);
+  });
+});
+
+describe("timer client handler", () => {
+  it("uses the scheduled time of the EventBridge event", async () => {
+    const events = createMemoryEventStore();
+    await events.put(makeEvent({ occurredAt: "2026-12-08T09:55:00.000Z" }));
+    const startDispatcher = vi.fn(async () => {});
+    const handler = createTimerClientHandler(async () => ({
+      loadDefinitions: async () => [{ householdId: TEST_HOUSEHOLD_ID, ...notes }],
+      events,
+      startDispatcher,
+    }));
+    expect(await handler({ time: "2026-12-08T10:00:00Z" })).toEqual({ households: 1 });
+    expect(startDispatcher).toHaveBeenCalledOnce();
+  });
+});
