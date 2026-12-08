@@ -1,0 +1,105 @@
+import { getActionForState, validateAutomationConfig, type AutomationConfig } from "@maple/schema";
+import type { ActionHandlers } from "./actions/handlers.js";
+import type { InstanceStore } from "./instances/store.js";
+import { runMachine, type RunMachineResult } from "./machine/run-machine.js";
+import type { ReactorInput, ReactorResult, RunContext } from "./run/types.js";
+
+export type ReactorDeps = { instances: InstanceStore; actions: ActionHandlers; executionName: string };
+
+type Validation = { ok: true; config: AutomationConfig } | { ok: false; issues: string[] };
+
+function actionIndex(stateName: string): number {
+  const match = /^action_(\d+)$/.exec(stateName);
+  if (!match) throw new Error(`State "${stateName}" is not an action state`);
+  return Number(match[1]);
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof Error) {
+    const cause = (error as Error & { cause?: unknown }).cause;
+    return cause instanceof Error ? cause.message : error.message;
+  }
+  return String(error);
+}
+
+/**
+ * Prior Art's reactor: walk one automation run from its trigger to the end. The
+ * machine is the progress tracker; the snapshot is saved after every machine step.
+ * Each phase is a named step, so a resumed run replays them from their saved results.
+ */
+export async function runReactor(ctx: RunContext, input: ReactorInput, deps: ReactorDeps): Promise<ReactorResult> {
+  const { instances, actions, executionName } = deps;
+
+  const instance = await ctx.step("load-instance", () =>
+    instances.loadOrCreate({
+      versionId: input.version.id,
+      householdId: input.householdId,
+      triggerEventId: input.event.id,
+      executionName,
+    }),
+  );
+
+  const validation = await ctx.step<Validation>("validate-config", async () => {
+    const result = validateAutomationConfig(input.version.config);
+    return result.ok ? { ok: true, config: result.config } : { ok: false, issues: result.issues };
+  });
+  if (!validation.ok) {
+    await ctx.step("save-snapshot-invalid", async () => {
+      await instances.save(instance.id, { invalidConfig: validation.issues }, "failed");
+      return null;
+    });
+    return { instanceId: instance.id, status: "failed" };
+  }
+  const { config } = validation;
+
+  const save = (name: string, result: RunMachineResult) =>
+    ctx.step(name, async () => {
+      await instances.save(instance.id, result.snapshot, result.status);
+      return null;
+    });
+
+  let machine = await ctx.step("run-machine-trigger", async () =>
+    runMachine({
+      config,
+      snapshot: instance.snapshot,
+      event: { type: "trigger.received", event: { type: input.event.type, id: input.event.id, payload: input.event.payload } },
+    }),
+  );
+  await save("save-snapshot-trigger", machine);
+
+  while (machine.status === "running") {
+    const n = actionIndex(machine.stateName);
+    const action = getActionForState(machine.stateName, config);
+    if (!action) throw new Error(`No action for state "${machine.stateName}"`);
+    const { type, ...params } = action;
+
+    let failure: string | null = null;
+    if (type === "wait") {
+      await ctx.wait(`wait-${n}`, Number(params.durationMs));
+    } else {
+      try {
+        await ctx.step(`action-${n}-${type}`, async () => {
+          const handler = actions[type];
+          if (!handler) throw new Error(`No handler for action type "${type}"`);
+          return (await handler(params, { event: input.event })) ?? null;
+        });
+      } catch (error) {
+        failure = messageOf(error);
+      }
+    }
+
+    const snapshot = machine.snapshot;
+    machine = await ctx.step(`run-machine-${n}`, async () =>
+      runMachine({
+        config,
+        snapshot,
+        event: failure === null ? { type: "action.completed" } : { type: "action.failed", error: failure },
+      }),
+    );
+    await save(`save-snapshot-${n}`, machine);
+
+    if (failure !== null) throw new Error(`Action ${n} (${type}) failed: ${failure}`);
+  }
+
+  return { instanceId: instance.id, status: machine.status };
+}
