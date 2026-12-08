@@ -38,6 +38,7 @@ npm run test
 | Workspace | Package | What it is |
 | --- | --- | --- |
 | `apps/web` | `@maple/web` | TanStack Start in SPA mode, Chakra UI v3, domain-driven folders |
+| `apps/matrix` | (none) | The Matrix homeserver box: continuwuity in Docker Compose under systemd, config and scripts only |
 | `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat shapes |
 | `packages/identity` | `@maple/identity` | The identity-provider interface and a local dev stand-in |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |
