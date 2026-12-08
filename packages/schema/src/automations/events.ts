@@ -27,6 +27,3 @@ export function createEventRegistry(defs: readonly EventDef[]): EventRegistry {
   }
   return registry;
 }
-
-/** Every event any box may publish. Empty until the first box registers its events. */
-export const eventRegistry: EventRegistry = createEventRegistry([]);

@@ -21,7 +21,9 @@ Planned extension: await (wait for an event such as an approval), condition and 
 
 ## Registries
 
-`eventRegistry` and `actionRegistry` ship **empty on purpose**: nothing is defined yet. Register events and actions by adding `defineEvent`/`defineAction` entries to the arrays passed to `createEventRegistry`/`createActionRegistry`. Duplicate types throw. Tests build their own registries (`test-fixtures.ts`) and pass them to `validateAutomationConfig`; never register test entries in the shipped registries.
+`eventRegistry` and `actionRegistry` live in `registry-entries.ts`. They hold only what the durable runner's scenarios need: the `Maple.Test.Triggered` event, Prior Art's `wait` action, and two stubs (`logNote`, `failAlways`). Entries whose description starts with "Test only:" are removed when real boxes register theirs. Register events and actions by adding `defineEvent`/`defineAction` entries there. Duplicate types throw. Unit tests build their own registries (`test-fixtures.ts`) and pass them to `validateAutomationConfig`.
+
+The machine has a `failed` final state, reached from any action state on `{ type: "action.failed", error }`; the error is kept in `context.error`.
 
 ## The machine
 

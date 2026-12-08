@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { actionRegistry, type ActionRegistry } from "./actions.js";
-import { EVENT_TYPE_PATTERN, eventRegistry, type EventRegistry } from "./events.js";
+import type { ActionRegistry } from "./actions.js";
+import { EVENT_TYPE_PATTERN, type EventRegistry } from "./events.js";
+import { actionRegistry, eventRegistry } from "./registry-entries.js";
 
 /**
  * An automation: one trigger event and the actions that follow it, in `order`.

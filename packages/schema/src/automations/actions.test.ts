@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { actionRegistry, createActionRegistry, defineAction } from "./actions.js";
+import { createActionRegistry, defineAction } from "./actions.js";
+import { actionRegistry } from "./registry-entries.js";
 
 const params = z.object({});
 
@@ -16,7 +17,7 @@ describe("createActionRegistry", () => {
     expect(() => createActionRegistry([bad])).toThrow(/SendEmail/);
   });
 
-  it("ships empty", () => {
-    expect(actionRegistry.size).toBe(0);
+  it("ships wait, logNote and failAlways", () => {
+    expect([...actionRegistry.keys()].sort()).toEqual(["failAlways", "logNote", "wait"]);
   });
 });
