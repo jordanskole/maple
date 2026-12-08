@@ -50,6 +50,12 @@ describe("RunnerStack", () => {
     template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "rate(10 minutes)", State: "DISABLED" });
   });
 
+  it("tells the timer client the interval its rule fires on", () => {
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ TIMER_INTERVAL_MINUTES: "10", DISPATCHER_FUNCTION: Match.anyValue() }) },
+    });
+  });
+
   it("enables the timer rule when asked", () => {
     synth(true).hasResourceProperties("AWS::Events::Rule", { State: "ENABLED" });
   });

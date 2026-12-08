@@ -11,6 +11,7 @@ export const ENV = {
   eventsBucket: "EVENTS_BUCKET",
   reactorFunction: "REACTOR_FUNCTION",
   dispatcherFunction: "DISPATCHER_FUNCTION",
+  timerIntervalMinutes: "TIMER_INTERVAL_MINUTES",
 } as const;
 
 export function requireEnv(name: string): string {

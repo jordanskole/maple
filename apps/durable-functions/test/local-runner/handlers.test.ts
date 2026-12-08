@@ -45,7 +45,8 @@ describe("timer client handler", () => {
       loadDefinitions: async () => [{ householdId: TEST_HOUSEHOLD_ID, ...notes }],
       events,
       startDispatcher,
-    }));
+      cursor: { read: async () => null, write: async () => {} },
+    }), () => 10);
     expect(await handler({ time: "2026-12-08T10:00:00Z" })).toEqual({ households: 1 });
     expect(startDispatcher).toHaveBeenCalledOnce();
   });

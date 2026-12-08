@@ -98,7 +98,10 @@ export class RunnerStack extends Stack {
     reactorLive.grantInvoke(dispatcher);
     dispatcher.addToRolePolicy(listExecutions(reactor));
 
+    // The timer client reads its interval from here, so the rule and the lookback math cannot drift apart.
+    const timerIntervalMinutes = 10;
     const timer = fn("TimerClient", "timer-client.ts", false, {
+      TIMER_INTERVAL_MINUTES: String(timerIntervalMinutes),
       DISPATCHER_FUNCTION: dispatcher.functionName,
       EVENTS_BUCKET: bucket.bucketName,
     });
@@ -107,7 +110,7 @@ export class RunnerStack extends Stack {
     timer.addToRolePolicy(listExecutions(dispatcher));
 
     new events.Rule(this, "Timer", {
-      schedule: events.Schedule.rate(Duration.minutes(10)),
+      schedule: events.Schedule.rate(Duration.minutes(timerIntervalMinutes)),
       enabled: props.timerEnabled,
       targets: [new targets.LambdaFunction(timer)],
     });
