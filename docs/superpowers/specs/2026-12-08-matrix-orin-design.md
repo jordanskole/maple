@@ -49,7 +49,7 @@ Report each as passed, failed or not tested:
 | Transport | Plain HTTP on the home network. Test-account passwords cross the Wi-Fi in the clear; acceptable for throwaway accounts only. | Agreed in conversation |
 | When the kept data starts | Getting the startup registration right, and any wipe-and-retry, happens under a **throwaway server name** in a separate scratch folder on the Orin. Then one first start under the real name; that data folder is kept from then on and never wiped. The restore test's second copy runs under the real name (a backup restores only under its own name), in its own folder on another port, and is deleted afterwards. | Jordan |
 | Appservice names | **Throwaway:** id, sender account and reserved prefix are obvious test names (e.g. `test-bot`, prefix `_test_`). They stay in the kept database as dead entries. Real agent naming is a later, separate decision ("hatching an agent", which Jordan wants to be fun for the kids). | Jordan |
-| First account and server admin | Jordan's real account, **`jordan`**, is created first on the real server name, before any test account, so it becomes the server admin. Its initial password is generated into the Orin's `.env` and Jordan changes it after. Test accounts come after it. | Jordan |
+| First account and server admin | Jordan's real account (first-name form; the name comes from the Orin's `.env`, not the repo) is created first on the real server name, before any test account, so it becomes the server admin. Its initial password is generated into the Orin's `.env` and Jordan changes it after. Test accounts come after it. | Jordan |
 | Who does what on the Orin | Jordan runs the `sudo` setup script and the reboot. After setup the builder deploys, runs Docker and reads logs over SSH, generates passwords into the Orin's `.env` and reads them from there to run items 3 and 4 itself. | Builder's call, from Jordan's answers |
 
 ### What the Orin looks like today (checked 2026-12-08, read only)
@@ -130,7 +130,7 @@ The data folder is under `/srv`, so Jordan's move of everything to the NVMe driv
 
 ### Accounts
 
-Created by admin command through the same startup or command-line route, with generated passwords that live only in the Orin's `.env`. Order: `jordan` first (the server admin), then `test-a` and `test-b`. Test names are obvious test names, never first names. No other real account is created in this pass.
+Created by admin command through the same startup or command-line route, with generated passwords that live only in the Orin's `.env`. Order: Jordan's account first (the server admin), then `test-a` and `test-b`. Test names are obvious test names, never first names. No other real account is created in this pass.
 
 ## Left to the builder
 
