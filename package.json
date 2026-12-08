@@ -15,7 +15,7 @@
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:migrate": "npm run migrate --workspace=@maple/prisma",
-    "db:seed": "npm run seed --workspace=@maple/prisma"
+    "db:seed": "turbo run build --filter=@maple/schema --output-logs=errors-only && npm run seed --workspace=@maple/prisma"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
