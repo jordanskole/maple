@@ -30,12 +30,9 @@ export async function startNamedExecution(
   executionName: string,
   payload: unknown,
 ): Promise<{ started: boolean }> {
+  // Lambda rejects a name filter combined with a qualifier, so this looks across every version.
   const existing = await lambda.send(
-    new ListDurableExecutionsByFunctionCommand({
-      FunctionName: functionName,
-      Qualifier: LIVE_ALIAS,
-      DurableExecutionName: executionName,
-    }),
+    new ListDurableExecutionsByFunctionCommand({ FunctionName: functionName, DurableExecutionName: executionName }),
   );
   if ((existing.DurableExecutions ?? []).length > 0) return { started: false };
   try {

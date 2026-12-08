@@ -36,7 +36,7 @@ async function waitFor<T>(read: () => Promise<T | undefined>, timeoutMs = 120_00
 
 async function executionArn(name: string): Promise<string | undefined> {
   const page = await lambda.send(
-    new ListDurableExecutionsByFunctionCommand({ FunctionName: reactorFunction, Qualifier: LIVE_ALIAS, DurableExecutionName: name }),
+    new ListDurableExecutionsByFunctionCommand({ FunctionName: reactorFunction, DurableExecutionName: name }),
   );
   return page.DurableExecutions?.[0]?.DurableExecutionArn;
 }

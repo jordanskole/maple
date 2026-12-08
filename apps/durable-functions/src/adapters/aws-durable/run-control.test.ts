@@ -32,6 +32,14 @@ describe("LambdaRunControl.start", () => {
     expect(JSON.parse(new TextDecoder().decode(sent.Payload as Uint8Array))).toEqual(input);
   });
 
+  it("looks the name up across all versions (Lambda rejects a name filter with a qualifier)", async () => {
+    lambda.on(ListDurableExecutionsByFunctionCommand).resolves({ DurableExecutions: [] });
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    await control().start("reactor-abc", reactorInputFor(NOTES));
+    const lookup = lambda.commandCalls(ListDurableExecutionsByFunctionCommand)[0]!.args[0].input;
+    expect(lookup).toEqual({ FunctionName: "maple-reactor", DurableExecutionName: "reactor-abc" });
+  });
+
   it("does not invoke when an execution with the name exists", async () => {
     lambda.on(ListDurableExecutionsByFunctionCommand).resolves({
       DurableExecutions: [
