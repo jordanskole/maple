@@ -37,6 +37,15 @@ describe("RunnerStack", () => {
     template.resourcePropertiesCountIs("AWS::Lambda::Alias", { Name: "live" }, 2);
   });
 
+  it("keeps old versions on redeploy, so waiting runs finish on the version they started on", () => {
+    const versions = template.findResources("AWS::Lambda::Version");
+    expect(Object.keys(versions)).toHaveLength(2);
+    for (const version of Object.values(versions)) {
+      expect(version.DeletionPolicy).toBe("Retain");
+      expect(version.UpdateReplacePolicy).toBe("Retain");
+    }
+  });
+
   it("creates the 10-minute timer rule disabled by default", () => {
     template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "rate(10 minutes)", State: "DISABLED" });
   });

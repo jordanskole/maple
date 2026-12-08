@@ -61,6 +61,8 @@ export class RunnerStack extends Stack {
         memorySize: 512,
         timeout: Duration.minutes(1),
         logGroup,
+        // Durable runs are bound to the version they started on: never delete an old version on redeploy.
+        currentVersionOptions: { removalPolicy: RemovalPolicy.RETAIN },
         environment: { DATABASE_URL_PARAMETER, RUNNER_BUILD: props.build ?? "1", ...environment },
         bundling: {
           format: OutputFormat.ESM,
