@@ -65,9 +65,9 @@ export class LambdaRunControl implements RunControl {
     let marker: string | undefined;
     do {
       const page = await this.deps.lambda.send(
+        // Lambda cannot filter executions by alias; list every version's runs.
         new ListDurableExecutionsByFunctionCommand({
           FunctionName: this.deps.reactorFunction,
-          Qualifier: LIVE_ALIAS,
           Statuses: filter.status ? TO_LAMBDA[filter.status] : undefined,
           Marker: marker,
         }),

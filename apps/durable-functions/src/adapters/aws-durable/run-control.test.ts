@@ -81,7 +81,7 @@ describe("LambdaRunControl.list", () => {
       { executionName: "r2", status: "running", startedAt: started.toISOString() },
     ]);
     const calls = lambda.commandCalls(ListDurableExecutionsByFunctionCommand);
-    expect(calls[0]!.args[0].input).toMatchObject({ FunctionName: "maple-reactor", Qualifier: "live", Statuses: ["RUNNING", "PAUSING", "PAUSED"] });
+    expect(calls[0]!.args[0].input).toEqual({ FunctionName: "maple-reactor", Statuses: ["RUNNING", "PAUSING", "PAUSED"], Marker: undefined });
     expect(calls[1]!.args[0].input.Marker).toBe("m1");
   });
 });

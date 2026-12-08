@@ -62,7 +62,8 @@ const harness: ScenarioHarness = {
     const runner = new CloudDurableTestRunner({
       functionName: `${reactorFunction}:${LIVE_ALIAS}`,
       client: lambda,
-      config: { invocationType: InvocationType.RequestResponse },
+      // Durable functions with a timeout over 30 minutes can only be invoked asynchronously.
+      config: { invocationType: InvocationType.Event },
     });
     const execution = await runner.run({ payload: input });
     const name = reactorExecutionName(input.version.id, input.event.id);
