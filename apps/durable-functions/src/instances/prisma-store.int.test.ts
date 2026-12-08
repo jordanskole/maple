@@ -1,0 +1,37 @@
+import { createPrismaClient } from "@maple/prisma";
+import { PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
+import { afterAll, describe } from "vitest";
+import { createPrismaInstanceStore } from "./prisma-store.js";
+import { instanceStoreContract } from "./store-contract.js";
+
+describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres)", () => {
+  const prisma = createPrismaClient();
+  const definitionIds: string[] = [];
+
+  afterAll(async () => {
+    await prisma.automationInstance.deleteMany({ where: { version: { definitionId: { in: definitionIds } } } });
+    await prisma.automationVersion.deleteMany({ where: { definitionId: { in: definitionIds } } });
+    await prisma.automationDefinition.deleteMany({ where: { id: { in: definitionIds } } });
+    await prisma.$disconnect();
+  });
+
+  instanceStoreContract(async () => {
+    const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent");
+    if (!parent) throw new Error("placeholder household has no parent");
+    const definition = await prisma.automationDefinition.create({
+      data: {
+        householdId: PLACEHOLDER_HOUSEHOLD.id,
+        name: "instance store test",
+        createdByMemberId: parent.id,
+        versions: { create: { version: 1, config: {} } },
+      },
+      include: { versions: true },
+    });
+    definitionIds.push(definition.id);
+    return {
+      store: createPrismaInstanceStore(prisma),
+      versionId: definition.versions[0]!.id,
+      householdId: PLACEHOLDER_HOUSEHOLD.id,
+    };
+  });
+});

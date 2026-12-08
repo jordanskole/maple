@@ -154,7 +154,7 @@ eslint.config.js                  modify: import restriction + durable plugin
   `createMemoryInstanceStore(): InstanceStore`, `createPrismaInstanceStore(prisma: PrismaClient): InstanceStore`. `loadOrCreate` returns the existing row on the unique key (snapshot `null` when stored `{}`).
 
 - [ ] **Step 1: Write failing tests**
-  - `execution-name.test.ts`: `reactorExecutionName(v, e)` equals `` `reactor-${v}-${e}` `` for two UUIDs and matches `/^[A-Za-z0-9-]+$/`; `dispatcherExecutionName(h, new Date("2026-12-08T10:00:00Z"))` equals `` `dispatch-${h}-1765188000` ``.
+  - `execution-name.test.ts`: `reactorExecutionName(v, e)` equals `` `reactor-${v}-${e}` `` for two UUIDs and matches `/^[A-Za-z0-9-]+$/`; `dispatcherExecutionName(h, new Date("2026-12-08T10:00:00Z"))` equals `` `dispatch-${h}-1796724000` ``.
   - `memory-store.test.ts`: `loadOrCreate` twice with the same key returns the same id; `save` then `get` returns the saved snapshot/status; `list("running")` filters.
   - `prisma-store.int.test.ts` (runs against `DATABASE_URL`; skipped with `describe.skipIf(!process.env.DATABASE_URL)`): same three assertions on the Docker Postgres, inserting a definition+version for the placeholder household first and deleting them after.
 - [ ] **Step 2:** `npm test --workspace=@maple/durable-functions` → FAIL.
