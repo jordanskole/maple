@@ -1,0 +1,35 @@
+{
+  "name": "@maple/durable-functions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "seed:test-automations": "tsx scripts/seed-test-automations.ts",
+    "event:put": "tsx scripts/put-event.ts",
+    "run:start": "tsx scripts/start-run.ts",
+    "deploy:secrets": "tsx scripts/put-secrets.ts",
+    "test:cloud": "vitest run -c test/cloud/vitest.cloud.config.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1186.0",
+    "@aws-sdk/client-lambda": "^3.1186.0",
+    "@aws-sdk/client-s3": "^3.1186.0",
+    "@aws-sdk/client-ssm": "^3.1186.0",
+    "@aws/durable-execution-sdk-js": "^3.2.0",
+    "@maple/prisma": "*",
+    "@maple/schema": "*",
+    "uuid": "^14.0.3",
+    "xstate": "^5.33.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@aws/durable-execution-sdk-js-testing": "^1.4.0",
+    "aws-sdk-client-mock": "^4.1.0",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.15"
+  }
+}

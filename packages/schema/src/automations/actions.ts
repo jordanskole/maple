@@ -30,6 +30,3 @@ export function createActionRegistry(defs: readonly ActionDef[]): ActionRegistry
   }
   return registry;
 }
-
-/** Every action an automation may use. Empty until the first box registers its actions. */
-export const actionRegistry: ActionRegistry = createActionRegistry([]);

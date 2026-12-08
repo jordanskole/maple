@@ -18,6 +18,7 @@
     "db:seed": "turbo run build --filter=@maple/schema --output-logs=errors-only && npm run seed --workspace=@maple/prisma"
   },
   "devDependencies": {
+    "@aws/durable-execution-sdk-js-eslint-plugin": "^2.0.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",

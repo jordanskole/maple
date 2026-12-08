@@ -8,7 +8,7 @@
 | --- | --- |
 | `identity/`: scopes, the permission catalog, roles | UI gating (`RequirePermission`, `useSession().can`), and the API's checks later |
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
-| `automations/`: event and action registries, `AutomationConfigSchema`, the XState factory | The builder canvas's pickers and Save check; the runner later |
+| `automations/`: event and action registries, `AutomationConfigSchema`, the XState factory | The builder canvas's pickers and Save check; the runner (`apps/durable-functions`) |
 | `chat/`: the message shape | The chat screen |
 
 ## Rules that are hard to change later
@@ -22,9 +22,11 @@
 
 ```
 apps/web            @maple/web       TanStack Start (SPA), Chakra UI v3, domain-driven folders
+apps/durable-functions @maple/durable-functions  the automation runner (Lambda durable functions behind RunContext/RunControl)
 packages/schema     @maple/schema    the source of truth (above)
 packages/identity   @maple/identity  the identity-provider seam and the dev stand-in
-packages/prisma     @maple/prisma    config tables on Postgres (local: Docker)
+packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)
+packages/infra      @maple/infra     AWS CDK in TypeScript
 ```
 
 In `apps/web`, read `app/domains/CLAUDE.md` before adding code: a domain imports only from `~/lib`, `@maple/*`, and other domains' `index.ts`.
