@@ -14,3 +14,15 @@ The automation runner: Prior Art's three layers (timer client → per-household 
 - `npm test --workspace=@maple/durable-functions`: unit tests, the in-memory and local-runner scenarios, and the Prisma store against the local Docker Postgres (`npm run db:up`; skipped when `DATABASE_URL` is unset).
 - The same scenarios (`test/scenarios/`) run on the in-memory adapter (`test/in-memory/`) and on the SDK's `LocalDurableTestRunner` with `skipTime` (`test/local-runner/`). The local runner does not deduplicate execution names, so scenario (d) runs only where names are deduplicated (in memory, and the deployed function).
 - The durable SDK's ESLint plugin applies to `src/reactor.ts`, `src/dispatcher.ts` and `src/adapters/aws-durable/**`: the code that replays.
+
+## Scripts (repo-root `.env`; never print its values)
+
+| Script | What it does | Touches AWS? |
+| --- | --- | --- |
+| `seed:test-automations -- --target local\|neon` | Upserts the placeholder household and the test automations (fixed ids, enabled, version 1) | No |
+| `deploy:secrets` | Writes `NEON_DATABASE_URL_POOLED` to the SecureString parameter `/maple/runner/database-url` | Yes |
+| `event:put -- [--household <id>] [--note <text>]` | Puts one `Maple.Test.Triggered` event in the deployed events bucket | Yes |
+| `run:start -- --automation "<test automation name>"` | Starts one reactor run on the deployed function | Yes |
+| `test:cloud` | The shared scenarios plus an operation count, against the deployed `MapleRunner` stack | Yes |
+
+The cloud suite is never part of `npm test`. It needs `AWS_PROFILE` set to the project's profile and the stack deployed.

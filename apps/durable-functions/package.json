@@ -7,9 +7,15 @@
     "build": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "seed:test-automations": "tsx scripts/seed-test-automations.ts",
+    "event:put": "tsx scripts/put-event.ts",
+    "run:start": "tsx scripts/start-run.ts",
+    "deploy:secrets": "tsx scripts/put-secrets.ts",
+    "test:cloud": "vitest run -c test/cloud/vitest.cloud.config.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1186.0",
     "@aws-sdk/client-lambda": "^3.1186.0",
     "@aws-sdk/client-s3": "^3.1186.0",
     "@aws-sdk/client-ssm": "^3.1186.0",

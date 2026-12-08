@@ -65,7 +65,7 @@ export class RunnerStack extends Stack {
           format: OutputFormat.ESM,
           target: "node24",
           mainFields: ["module", "main"],
-          banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+          banner: "import { createRequire as __mapleCreateRequire } from 'node:module'; const require = __mapleCreateRequire(import.meta.url);",
           externalModules: [],
         },
         ...(durable
