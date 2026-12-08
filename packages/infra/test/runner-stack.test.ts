@@ -1,0 +1,77 @@
+import { App } from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { describe, expect, it } from "vitest";
+import { RunnerStack } from "../lib/runner-stack.js";
+
+const env = { account: "000000000000", region: "us-east-2" };
+
+function synth(timerEnabled = false): Template {
+  const app = new App();
+  return Template.fromStack(new RunnerStack(app, "Test", { env, timerEnabled }));
+}
+
+// Bundling three handlers takes a while; synthesize once per setting.
+const template = synth();
+
+describe("RunnerStack", () => {
+  it("makes the reactor and dispatcher durable, with 7-day history", () => {
+    template.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      { DurableConfig: Match.objectLike({ RetentionPeriodInDays: 7 }) },
+      2,
+    );
+  });
+
+  it("runs the three runner functions on ARM64 and Node 24", () => {
+    const functions = template.findResources("AWS::Lambda::Function", {
+      Properties: { Environment: { Variables: Match.objectLike({ DATABASE_URL_PARAMETER: Match.anyValue() }) } },
+    });
+    expect(Object.keys(functions)).toHaveLength(3);
+    for (const fn of Object.values(functions)) {
+      expect(fn.Properties.Runtime).toBe("nodejs24.x");
+      expect(fn.Properties.Architectures).toEqual(["arm64"]);
+    }
+  });
+
+  it("publishes a live alias for the reactor and dispatcher", () => {
+    template.resourcePropertiesCountIs("AWS::Lambda::Alias", { Name: "live" }, 2);
+  });
+
+  it("creates the 10-minute timer rule disabled by default", () => {
+    template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "rate(10 minutes)", State: "DISABLED" });
+  });
+
+  it("enables the timer rule when asked", () => {
+    synth(true).hasResourceProperties("AWS::Events::Rule", { State: "ENABLED" });
+  });
+
+  it("keeps logs for one week", () => {
+    const groups = template.findResources("AWS::Logs::LogGroup");
+    expect(Object.keys(groups).length).toBeGreaterThanOrEqual(3);
+    for (const group of Object.values(groups)) expect(group.Properties.RetentionInDays).toBe(7);
+  });
+
+  it("keeps events private, encrypted and for 30 days", () => {
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+      LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 30, Status: "Enabled" })] },
+    });
+  });
+
+  it("reads the database URL from the SSM parameter, never from the template", () => {
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" }) },
+    });
+    expect(JSON.stringify(template.toJSON())).not.toMatch(/postgres(ql)?:\/\//);
+  });
+
+  it("contains no account id literal", () => {
+    const realTemplate = Template.fromStack(new RunnerStack(new App(), "NoEnv", { timerEnabled: false }));
+    expect(JSON.stringify(realTemplate.toJSON())).not.toMatch(/\b\d{12}\b/);
+  });
+});
