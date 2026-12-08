@@ -16,7 +16,7 @@ Done means: `npm run dev` starts a UI on localhost that shows
 ## Goals
 
 1. A Turborepo + npm-workspaces monorepo shaped like bankql (`/Users/jordan/code/bankql`).
-2. `packages/schema` as the single source of truth, holding a clean-slate reimplementation of Hub's identity/permissions schema and its XState automation schema.
+2. `packages/schema` as the single source of truth, holding a clean-slate reimplementation of Prior Art's identity/permissions schema and its XState automation schema.
 3. `apps/web`: TanStack Start in SPA mode, Chakra UI v3, domain-driven folders as in bankql.
 4. `packages/prisma`: a Prisma schema for the config tables, migrated against a local Postgres in Docker.
 5. `packages/identity`: the identity-provider interface and a local dev stand-in.
@@ -35,7 +35,7 @@ Done means: `npm run dev` starts a UI on localhost that shows
 
 ## Anti-goals (failure even if it works)
 
-- Any file copied from Hub (a former employer's codebase), or any customer, tenant, host or claim name from it. Shapes and patterns are reimplemented from scratch.
+- Any file copied from Prior Art (a former employer's codebase), or any customer, tenant, host or claim name from it. Shapes and patterns are reimplemented from scratch.
 - Anything created or changed in AWS or Neon.
 - Secrets in git, or the kids' real names or birthdates anywhere in the repo. Seed data uses placeholder people ("Parent A", "Kid 1").
 - Code that keys anything on a provider's user id instead of the member id.
@@ -48,13 +48,13 @@ Done means: `npm run dev` starts a UI on localhost that shows
 - Node 24 per `.nvmrc`, like bankql (the machine runs 26, which satisfies `>=24`).
 - **TypeScript 6.0.x, not 7.** The root `package.json` currently pins `typescript@^7.0.2`, but `typescript-eslint` supports only `<6.1`. The workspace moves to TypeScript 6.0.3.
 - **Prisma 7.10.x.** npm's `latest` tag for Prisma is currently a release candidate (8.0.0-rc), so pin the last stable release.
-- bankql has neither Prisma nor ESLint, so those two follow Hub's pattern (a `packages/prisma` workspace) and plain defaults respectively.
+- bankql has neither Prisma nor ESLint, so those two follow Prior Art's pattern (a `packages/prisma` workspace) and plain defaults respectively.
 
 ## Approaches
 
 | Approach | Verdict |
 | --- | --- |
-| **bankql's shape: Turborepo, npm workspaces, `apps/*` + `packages/*`, schema package as source of truth** | **Chosen.** Jordan named bankql as the template. It already follows Hub's architecture. |
+| **bankql's shape: Turborepo, npm workspaces, `apps/*` + `packages/*`, schema package as source of truth** | **Chosen.** Jordan named bankql as the template. It already follows Prior Art's architecture. |
 | Generate everything with the TanStack CLI and fit the packages around it | No. The CLI's default layout (`src/`, file-based routes, its own add-ons) differs from bankql's `app/` + `domains/`. The CLI is used to create `apps/web`, which is then reshaped to bankql's layout. |
 | A single package, with folders instead of workspaces | No. The project is a set of boxes, and later boxes need to import `@maple/schema` as a package. |
 
@@ -63,9 +63,9 @@ Jordan agreed there is one sensible way here.
 ## Decisions Jordan made in conversation
 
 1. **Scope hierarchy:** `self < kids < household`. A higher scope includes the lower ones.
-2. **Permission grammar and schema rules follow Hub:** `verb:resource@scope`, a single permission catalog in the schema package, and scoped checks where a higher grant satisfies a lower requirement.
-3. **Event naming follows Hub:** `Product.Subject.Verb` in PascalCase segments, for example `Mail.Dates.Extracted`.
-4. **The automation format follows Hub, thin:** a trigger plus ordered actions. No await, condition or retry yet.
+2. **Permission grammar and schema rules follow Prior Art:** `verb:resource@scope`, a single permission catalog in the schema package, and scoped checks where a higher grant satisfies a lower requirement.
+3. **Event naming follows Prior Art:** `Product.Subject.Verb` in PascalCase segments, for example `Mail.Dates.Extracted`.
+4. **The automation format follows Prior Art, thin:** a trigger plus ordered actions. No await, condition or retry yet.
 5. **Chat:** nobody answers. The screen and its structure only.
 6. **`.agent/` is gitignored.** Strands writes session snapshots (local conversation history) there. Jordan deleted the spike's snapshots; the ignore stays for future runs.
 7. **Domain-driven layout in `apps/web`**, as in bankql.
@@ -98,7 +98,7 @@ Pure TypeScript and Zod (v4, as in bankql). No runtime dependency on React, Pris
 
 **`src/identity/`**
 - `scopes.ts`: `SCOPE_HIERARCHY = ["self", "kids", "household"]`, `parsePermission`, `isScopeAllowed`, and `hasPermission(granted[], required)`. A scoped grant satisfies the same base permission at an equal or lower scope; an unscoped permission must match exactly.
-- `permissions.ts`: the `PERMISSIONS` catalog, written by hand (Hub generated it from Auth0; here the schema is the source and a provider is synced from it later). Each entry has a constant name, the string, and a one-line description. The initial set is only what the two screens need:
+- `permissions.ts`: the `PERMISSIONS` catalog, written by hand (Prior Art generated it from Auth0; here the schema is the source and a provider is synced from it later). Each entry has a constant name, the string, and a one-line description. The initial set is only what the two screens need:
   - `create:message@self`
   - `read:automation@household`, `create:automation@household`
 - `roles.ts`: the roles `parent` and `kid`, mapped to permission sets. A parent gets the `@household` grants and the automation permissions. A kid gets `create:message@self`.
@@ -106,7 +106,7 @@ Pure TypeScript and Zod (v4, as in bankql). No runtime dependency on React, Pris
 - **Member ids** are UUID v7 strings, generated by the database. They are opaque, and nothing derives meaning from them. Provider user ids map to member ids and are never used as keys elsewhere. *(Builder's call on the UUID version; hard to change once records exist.)*
 
 **`src/automations/`**
-Hub's shape, reimplemented:
+Prior Art's shape, reimplemented:
 - `events.ts`: an event registry, **empty**. Provides `defineEvent({ type, description, payload: zodSchema })`, an `EVENT_TYPE_PATTERN` regex enforcing `Product.Subject.Verb`, and `eventRegistry` (empty).
 - `actions.ts`: an action registry, **empty**. Provides `defineAction({ type, description, params: zodSchema, permission })`, where `permission` is the catalog permission a caller needs, and `actionRegistry` (empty).
 - `definition.ts`: `AutomationConfigSchema = { trigger: { eventType }, actions: [{ order, action: { type, ...params } }] }`. Validation checks that the trigger is a registered event type and each action a registered action type with valid params. With empty registries, every config fails validation, which is correct for this pass.
@@ -161,7 +161,7 @@ app/
 - **Domain rules** (from bankql): a domain imports only from `~/lib`, `@maple/*` packages and other domains' explicit public exports. Routes compose domain components and hold no domain logic. One component per file. `export default function Name()`. Chakra v3 compound APIs, `Stack direction=...` instead of `HStack`/`VStack`. Each domain has a `CLAUDE.md`.
 - **Chat screen:** one conversation, no rooms. A message list and a composer. Sending appends a message authored by the signed-in member to in-memory state, shown with their display name. Sending requires `create:message@self`. No replies, no persistence.
 - **Automations list** (`/automations`): fed by `automations/api/listAutomations()`, which returns an empty array for now (the seam where an API call goes later). Shows an empty state, "No automations yet", and an enabled "New automation" button that opens the canvas. Visible only with `read:automation@household`; the button needs `create:automation@household`.
-- **New-automation canvas** (`/automations/new`): built on `@xyflow/react` (React Flow, the library Hub's builder used; reimplemented, not copied). It shows:
+- **New-automation canvas** (`/automations/new`): built on `@xyflow/react` (React Flow, the library Prior Art's builder used; reimplemented, not copied). It shows:
   - a name field,
   - a canvas with a single trigger node ("Choose a trigger") and an add-action affordance after it,
   - a side panel that opens when you pick the trigger node or add an action. It lists the entries from `eventRegistry` or `actionRegistry`. With both empty, it says "No triggers defined yet" or "No actions defined yet",
