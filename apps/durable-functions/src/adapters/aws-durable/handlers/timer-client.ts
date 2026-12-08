@@ -4,7 +4,7 @@ import { createPrismaClient } from "@maple/prisma";
 import { loadEnabledDefinitions } from "../../../definitions/prisma-definitions.js";
 import { createS3EventStore } from "../../../events/s3-store.js";
 import { runTimerClient, type TimerClientDeps } from "../../../timer-client.js";
-import { ENV, loadDatabaseUrl, requireEnv } from "../config.js";
+import { cacheUntilRejected, ENV, loadDatabaseUrl, requireEnv } from "../config.js";
 import { startNamedExecution } from "../run-control.js";
 
 /** Matches the EventBridge rule's rate in the CDK stack. */
@@ -16,11 +16,9 @@ export function createTimerClientHandler(deps: () => Promise<TimerClientDeps>) {
     runTimerClient({ scheduledAt: new Date(event.time), intervalMinutes: TIMER_INTERVAL_MINUTES }, await deps());
 }
 
-let deps: Promise<TimerClientDeps> | undefined;
-
-export const handler = createTimerClientHandler(() => {
-  deps ??= loadDatabaseUrl().then((url) => {
-    const prisma = createPrismaClient(url);
+export const handler = createTimerClientHandler(
+  cacheUntilRejected(async (): Promise<TimerClientDeps> => {
+    const prisma = createPrismaClient(await loadDatabaseUrl());
     const lambda = new LambdaClient({});
     const dispatcherFunction = requireEnv(ENV.dispatcherFunction);
     return {
@@ -30,6 +28,5 @@ export const handler = createTimerClientHandler(() => {
         await startNamedExecution(lambda, dispatcherFunction, name, input);
       },
     };
-  });
-  return deps;
-});
+  }),
+);

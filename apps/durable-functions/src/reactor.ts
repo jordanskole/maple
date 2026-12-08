@@ -48,7 +48,8 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
       await instances.save(instance.id, { invalidConfig: validation.issues }, "failed");
       return null;
     });
-    return { instanceId: instance.id, status: "failed" };
+    // Fail the run, as an action failure does, so it is listed as failed.
+    throw new Error(`Invalid automation config: ${validation.issues.join("; ")}`);
   }
   const { config } = validation;
 

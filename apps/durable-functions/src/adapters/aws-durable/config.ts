@@ -19,29 +19,37 @@ export function requireEnv(name: string): string {
   return value;
 }
 
-let databaseUrl: Promise<string> | undefined;
-
-/** DATABASE_URL if set (local), else the SecureString parameter named by DATABASE_URL_PARAMETER. Once per container. */
-export function loadDatabaseUrl(): Promise<string> {
-  databaseUrl ??= (async () => {
-    const direct = process.env[ENV.databaseUrl];
-    if (direct) return direct;
-    const name = requireEnv(ENV.databaseUrlParameter);
-    const result = await new SSMClient({}).send(new GetParameterCommand({ Name: name, WithDecryption: true }));
-    const value = result.Parameter?.Value;
-    if (!value) throw new Error(`Parameter ${name} has no value`);
-    return value;
-  })();
-  return databaseUrl;
+/**
+ * Load once per container and reuse the result, but forget a failure so the next
+ * invocation tries again (a missing parameter or a throttled call must not stick
+ * to a warm container).
+ */
+export function cacheUntilRejected<T>(load: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | undefined;
+  return () => {
+    cached ??= load().catch((error: unknown) => {
+      cached = undefined;
+      throw error;
+    });
+    return cached;
+  };
 }
 
-let instances: Promise<InstanceStore> | undefined;
+/** DATABASE_URL if set (local), else the SecureString parameter named by DATABASE_URL_PARAMETER. */
+export const loadDatabaseUrl = cacheUntilRejected(async () => {
+  const direct = process.env[ENV.databaseUrl];
+  if (direct) return direct;
+  const name = requireEnv(ENV.databaseUrlParameter);
+  const result = await new SSMClient({}).send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+  const value = result.Parameter?.Value;
+  if (!value) throw new Error(`Parameter ${name} has no value`);
+  return value;
+});
 
-/** The Prisma instance store, created once per container. */
-export function loadInstanceStore(): Promise<InstanceStore> {
-  instances ??= loadDatabaseUrl().then((url) => createPrismaInstanceStore(createPrismaClient(url)));
-  return instances;
-}
+/** The Prisma instance store. */
+export const loadInstanceStore = cacheUntilRejected(async (): Promise<InstanceStore> =>
+  createPrismaInstanceStore(createPrismaClient(await loadDatabaseUrl())),
+);
 
 export async function loadReactorDeps(): Promise<{ instances: InstanceStore; actions: ActionHandlers }> {
   return { instances: await loadInstanceStore(), actions: defaultActionHandlers };

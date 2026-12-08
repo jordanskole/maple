@@ -25,14 +25,15 @@ describe("runReactor", () => {
     expect(run.ops.filter((op) => op === "run-machine-0")).toHaveLength(1);
   });
 
-  it("marks the run failed without running anything when the config no longer validates", async () => {
+  it("fails the run, without running anything, when the config no longer validates", async () => {
     let calls = 0;
     const actions: ActionHandlers = { nope: async () => (calls += 1) };
     const runner = new InMemoryRunner();
     const instances = createMemoryInstanceStore();
     const input = reactorInputFor({ ...NOTES, config: { ...NOTES.config, actions: [{ order: 0, action: { type: "nope" } }] } });
     const run = await runner.run("r2", (ctx) => runReactor(ctx, input, { instances, actions, executionName: "r2" }));
-    expect(run.result).toMatchObject({ status: "failed" });
+    expect(run.status).toBe("FAILED");
+    expect(run.error).toContain('Invalid automation config: Unknown action type "nope"');
     expect(calls).toBe(0);
     const [row] = await instances.list();
     expect(row?.status).toBe("failed");
