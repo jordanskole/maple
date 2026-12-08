@@ -16,7 +16,8 @@ export const LIVE_ALIAS = "live";
 const handlers = path.resolve(import.meta.dirname, "../../../apps/durable-functions/src/adapters/aws-durable/handlers");
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
-export type RunnerStackProps = StackProps & { timerEnabled: boolean };
+/** `build` labels the functions; changing it publishes new versions without a code change. */
+export type RunnerStackProps = StackProps & { timerEnabled: boolean; build?: string };
 
 /** The automation runner: timer client → dispatcher → reactor, on Lambda durable functions. */
 export class RunnerStack extends Stack {
@@ -60,7 +61,7 @@ export class RunnerStack extends Stack {
         memorySize: 512,
         timeout: Duration.minutes(1),
         logGroup,
-        environment: { DATABASE_URL_PARAMETER, ...environment },
+        environment: { DATABASE_URL_PARAMETER, RUNNER_BUILD: props.build ?? "1", ...environment },
         bundling: {
           format: OutputFormat.ESM,
           target: "node24",

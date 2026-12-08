@@ -5,9 +5,9 @@ import { RunnerStack } from "../lib/runner-stack.js";
 
 const env = { account: "000000000000", region: "us-east-2" };
 
-function synth(timerEnabled = false): Template {
+function synth(timerEnabled = false, build?: string): Template {
   const app = new App();
-  return Template.fromStack(new RunnerStack(app, "Test", { env, timerEnabled }));
+  return Template.fromStack(new RunnerStack(app, "Test", { env, timerEnabled, build }));
 }
 
 // Bundling three handlers takes a while; synthesize once per setting.
@@ -43,6 +43,14 @@ describe("RunnerStack", () => {
 
   it("enables the timer rule when asked", () => {
     synth(true).hasResourceProperties("AWS::Events::Rule", { State: "ENABLED" });
+  });
+
+  it("labels each function with the build, so a new label publishes new versions", () => {
+    synth(false, "2").resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      { Environment: { Variables: Match.objectLike({ RUNNER_BUILD: "2" }) } },
+      3,
+    );
   });
 
   it("keeps logs for one week", () => {
