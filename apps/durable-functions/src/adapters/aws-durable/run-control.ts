@@ -61,14 +61,22 @@ export class LambdaRunControl implements RunControl {
   }
 
   async list(filter: { status?: RunStatus } = {}): Promise<RunSummary[]> {
+    // Lambda accepts at most one status per call, so ask once per Lambda status.
+    const statuses: Array<ExecutionStatus | undefined> = filter.status ? TO_LAMBDA[filter.status] : [undefined];
+    const runs: RunSummary[] = [];
+    for (const status of statuses) runs.push(...(await this.listPages(status)));
+    return runs;
+  }
+
+  private async listPages(status: ExecutionStatus | undefined): Promise<RunSummary[]> {
     const runs: RunSummary[] = [];
     let marker: string | undefined;
     do {
+      // Lambda cannot filter executions by alias; list every version's runs.
       const page = await this.deps.lambda.send(
-        // Lambda cannot filter executions by alias; list every version's runs.
         new ListDurableExecutionsByFunctionCommand({
           FunctionName: this.deps.reactorFunction,
-          Statuses: filter.status ? TO_LAMBDA[filter.status] : undefined,
+          Statuses: status ? [status] : undefined,
           Marker: marker,
         }),
       );

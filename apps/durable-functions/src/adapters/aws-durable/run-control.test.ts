@@ -64,24 +64,36 @@ describe("LambdaRunControl.start", () => {
 });
 
 describe("LambdaRunControl.list", () => {
-  it("filters by status and follows pages", async () => {
-    const started = new Date("2026-12-08T10:00:00Z");
+  const started = new Date("2026-12-08T10:00:00Z");
+  const execution = (name: string, status: "RUNNING" | "PAUSED") => ({
+    DurableExecutionArn: name,
+    DurableExecutionName: name,
+    FunctionArn: "f",
+    Status: status,
+    StartTimestamp: started,
+  });
+
+  it("asks for one status per call (Lambda allows only one) and follows pages", async () => {
+    lambda.on(ListDurableExecutionsByFunctionCommand).resolves({ DurableExecutions: [] });
     lambda
-      .on(ListDurableExecutionsByFunctionCommand)
-      .resolvesOnce({
-        DurableExecutions: [{ DurableExecutionArn: "a", DurableExecutionName: "r1", FunctionArn: "f", Status: "RUNNING", StartTimestamp: started }],
-        NextMarker: "m1",
-      })
-      .resolvesOnce({
-        DurableExecutions: [{ DurableExecutionArn: "b", DurableExecutionName: "r2", FunctionArn: "f", Status: "RUNNING", StartTimestamp: started }],
-      });
+      .on(ListDurableExecutionsByFunctionCommand, { Statuses: ["RUNNING"] })
+      .resolvesOnce({ DurableExecutions: [execution("r1", "RUNNING")], NextMarker: "m1" })
+      .resolvesOnce({ DurableExecutions: [execution("r2", "RUNNING")] });
+    lambda.on(ListDurableExecutionsByFunctionCommand, { Statuses: ["PAUSED"] }).resolves({ DurableExecutions: [execution("r3", "PAUSED")] });
+
     const runs = await control().list({ status: "running" });
-    expect(runs).toEqual([
-      { executionName: "r1", status: "running", startedAt: started.toISOString() },
-      { executionName: "r2", status: "running", startedAt: started.toISOString() },
-    ]);
-    const calls = lambda.commandCalls(ListDurableExecutionsByFunctionCommand);
-    expect(calls[0]!.args[0].input).toEqual({ FunctionName: "maple-reactor", Statuses: ["RUNNING", "PAUSING", "PAUSED"], Marker: undefined });
-    expect(calls[1]!.args[0].input.Marker).toBe("m1");
+
+    expect(runs.map((run) => run.executionName)).toEqual(["r1", "r2", "r3"]);
+    expect(runs.every((run) => run.status === "running" && run.startedAt === started.toISOString())).toBe(true);
+    const inputs = lambda.commandCalls(ListDurableExecutionsByFunctionCommand).map((call) => call.args[0].input);
+    expect(inputs.every((input) => input.FunctionName === "maple-reactor" && input.Statuses?.length === 1)).toBe(true);
+    expect(inputs.map((input) => input.Statuses![0])).toEqual(["RUNNING", "RUNNING", "PAUSING", "PAUSED"]);
+    expect(inputs[1]!.Marker).toBe("m1");
+  });
+
+  it("lists every status when no filter is given, in one call series", async () => {
+    lambda.on(ListDurableExecutionsByFunctionCommand).resolves({ DurableExecutions: [execution("r1", "RUNNING")] });
+    expect(await control().list()).toHaveLength(1);
+    expect(lambda.commandCalls(ListDurableExecutionsByFunctionCommand)[0]!.args[0].input.Statuses).toBeUndefined();
   });
 });
