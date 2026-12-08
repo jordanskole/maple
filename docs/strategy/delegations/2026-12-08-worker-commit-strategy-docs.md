@@ -1,5 +1,5 @@
 ---
-status: sent
+status: done
 to: worker-durable-functions
 sent: 2026-12-08
 ---
@@ -23,4 +23,5 @@ Before committing, check the staged diff for anything that should not be public:
 Send back one line: the branch name, the commit id, the number of files, and anything you left out or found.
 
 ## Result
-(none yet)
+- 2026-12-08: committed, not pushed, on branch `strategy-docs-2026-12-08`: one commit, 11 files, `docs/strategy/` only, made in a temporary worktree (removed). The main checkout still shows the same files as uncommitted until it moves to a branch that has the commit.
+- The worker's check found no domain, hostname, account id, profile name, local path or family name. It flagged that the decision log names the card service used to pay for the database; that wording was already in the public history from 2026-12-07.
