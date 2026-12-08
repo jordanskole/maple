@@ -35,42 +35,73 @@ export type AutomationValidation =
   | { ok: true; config: AutomationConfig }
   | { ok: false; issues: string[] };
 
-/** Check the shape, then that the trigger and every action are registered with valid params. Never throws. */
+const TriggerSchema = AutomationConfigSchema.shape.trigger;
+const ActionEntrySchema = z.object({
+  order: z.number().int().min(0),
+  action: z.looseObject({ type: z.string().min(1) }),
+});
+
+function formatIssues(prefix: string, error: z.ZodError): string[] {
+  return error.issues.map((issue) => {
+    const path = [prefix, ...issue.path.map(String)].filter(Boolean).join(".");
+    return path ? `${path}: ${issue.message}` : issue.message;
+  });
+}
+
+/**
+ * Check the shape, then that the trigger and every action are registered with
+ * valid params. Reports every problem it can find, not just the first. Never throws.
+ */
 export function validateAutomationConfig(
   input: unknown,
   registries: Registries = shippedRegistries,
 ): AutomationValidation {
-  const parsed = AutomationConfigSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      issues: parsed.error.issues.map((issue) =>
-        issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message,
-      ),
-    };
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { ok: false, issues: ["An automation config must be an object"] };
   }
-
-  const config = parsed.data;
+  const raw = input as { trigger?: unknown; actions?: unknown };
   const issues: string[] = [];
 
-  if (!registries.events.has(config.trigger.eventType)) {
-    issues.push(`Unknown trigger event type "${config.trigger.eventType}"`);
+  const trigger = TriggerSchema.safeParse(raw.trigger);
+  if (!trigger.success) {
+    issues.push(...formatIssues("trigger", trigger.error));
+  } else if (!registries.events.has(trigger.data.eventType)) {
+    issues.push(`Unknown trigger event type "${trigger.data.eventType}"`);
   }
 
-  for (const { order, action } of config.actions) {
-    const def = registries.actions.get(action.type);
-    if (!def) {
-      issues.push(`Unknown action type "${action.type}"`);
-      continue;
-    }
-    const { type: _type, ...params } = action;
-    const result = def.params.safeParse(params);
-    if (!result.success) {
-      for (const issue of result.error.issues) {
-        issues.push(`Action at order ${order} (${action.type}): ${issue.path.join(".") || "params"}: ${issue.message}`);
+  if (!Array.isArray(raw.actions)) {
+    issues.push("actions: An automation needs a list of actions");
+  } else {
+    if (raw.actions.length === 0) issues.push("actions: An automation needs at least one action");
+
+    const orders: number[] = [];
+    raw.actions.forEach((candidate, index) => {
+      const entry = ActionEntrySchema.safeParse(candidate);
+      if (!entry.success) {
+        issues.push(...formatIssues(`actions.${index}`, entry.error));
+        return;
       }
-    }
+      const { order, action } = entry.data;
+      orders.push(order);
+      const def = registries.actions.get(action.type);
+      if (!def) {
+        issues.push(`Unknown action type "${action.type}"`);
+        return;
+      }
+      const { type: _type, ...params } = action;
+      const result = def.params.safeParse(params);
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          issues.push(`Action at order ${order} (${action.type}): ${issue.path.join(".") || "params"}: ${issue.message}`);
+        }
+      }
+    });
+    if (new Set(orders).size !== orders.length) issues.push("actions: Each action needs a unique order");
   }
 
-  return issues.length === 0 ? { ok: true, config } : { ok: false, issues };
+  if (issues.length > 0) return { ok: false, issues };
+
+  const parsed = AutomationConfigSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, issues: formatIssues("", parsed.error) };
+  return { ok: true, config: parsed.data };
 }

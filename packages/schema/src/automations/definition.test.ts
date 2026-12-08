@@ -51,6 +51,30 @@ describe("validateAutomationConfig", () => {
     expect(issuesOf({ ...valid, trigger: { eventType: "bad" } }).length).toBeGreaterThan(0);
   });
 
+  it("reports every problem in a config with several faults", () => {
+    const issues = issuesOf({
+      trigger: { eventType: "bad" },
+      actions: [
+        { order: 0, action: { type: "nope" } },
+        { order: 0, action: { type: "noteIt" } },
+      ],
+    });
+    expect(issues).toContain("trigger.eventType: Trigger event type must be Product.Subject.Verb");
+    expect(issues).toContain('Unknown action type "nope"');
+    expect(issues).toContain("actions: Each action needs a unique order");
+    expect(issues.some((issue) => issue.startsWith("Action at order 0 (noteIt): text:"))).toBe(true);
+    expect(issues).toHaveLength(4);
+  });
+
+  it("checks registered actions even when the trigger is unknown", () => {
+    const issues = issuesOf({
+      trigger: { eventType: "Other.Thing.Happened" },
+      actions: [{ order: 0, action: { type: "noteIt" } }],
+    });
+    expect(issues).toContain('Unknown trigger event type "Other.Thing.Happened"');
+    expect(issues.some((issue) => issue.startsWith("Action at order 0 (noteIt): text:"))).toBe(true);
+  });
+
   it.each([null, "x", 42, {}])("rejects %j without throwing", (input) => {
     expect(() => validateAutomationConfig(input, fakeRegistries)).not.toThrow();
     expect(issuesOf(input).length).toBeGreaterThan(0);
