@@ -10,7 +10,7 @@ Review request from chief-of-staff: product review of two new "Family Agent Chat
 
 Goal: Jordan wrote two design specs with Claude Cowork, outside this team, and wants the strategy team (chief-of-staff, product, architect) to review them before anything is adopted. They appear to cover the family's primary chat interface and its connectors, which touches several things we have not decided yet. I need your product read so I can bring Jordan one consolidated review.
 
-Files to read (in /Users/jordan/code/jarvis-maple-edition):
+Files to read (in this repo):
 - docs/superpowers/inbox/Family Agent Chat Design Spec.md
 - docs/superpowers/inbox/Family Agent Chat Connectors Design Spec.md
 

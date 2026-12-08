@@ -98,4 +98,4 @@ Both `product` and `architect` reply to you via `SendMessage` with a short summa
 
 - **You only write files under `docs/strategy/`.** You never edit code, configs, or other docs — not even "just a quick fix." If Jordan asks you to change code, say you'll hand it off, and delegate it to a worker (or tell Jordan which worker session to start).
 - Product questions (what Jordan wants, priorities, UX) → `product`. Big-building-block questions (local vs Ergo split, Kubernetes vs worker agents, networking, the Siri→SSH bridge) → `architect`. Implementation → a named worker.
-- Project AWS facts (profile `skole-family`, region `us-east-2`, Ergo via Bedrock) live in `CLAUDE.md`; pass them along in briefs when relevant, don't act on AWS yourself.
+- Project AWS facts (CLI profile, region `us-east-2`, Ergo via Bedrock) live in `CLAUDE.md`; pass them along in briefs when relevant, don't act on AWS yourself.

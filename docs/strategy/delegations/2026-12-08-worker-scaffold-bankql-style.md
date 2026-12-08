@@ -14,7 +14,7 @@ Jordan asked for this to be done with superpowers: start with superpowers:brains
 Turn this repo into the real project skeleton. It is the base every later box and automation lands on, so the layout and the schema shapes matter more than feature depth.
 
 ### What to build
-1. Scaffold the repo like bankql (`/Users/jordan/code/bankql`, which follows the architecture Jordan used on Prior Art): its rules, `packages/schema`, Prisma, and TanStack Start in SPA mode. Follow bankql's conventions unless a logged decision here says otherwise.
+1. Scaffold the repo like bankql (a sibling local repo; path given in the message as sent; it follows the architecture Jordan used on Prior Art): its rules, `packages/schema`, Prisma, and TanStack Start in SPA mode. Follow bankql's conventions unless a logged decision here says otherwise.
 2. Reimplement three things from Prior Art, clean slate. Prior Art's local path and its sibling wiki folder were given in the message as sent (removed here under the 2026-12-08 naming rule):
    - `apps/durable-functions`, but for AWS Lambda durable functions instead of Azure.
    - The identity / IAM abstraction and the permissions schema.
@@ -34,7 +34,7 @@ A UI that runs locally with:
 ### Constraints
 - Decided: XState for the state-machine layer; Lambda durable functions as the run substrate, kept behind an adapter so nothing else imports the durable SDK directly; Prisma on standard Postgres with the host as a connection string in config (Neon in phase 1); config in the database, empirical data as Parquet on S3; Strands + Ergo for agents.
 - Not decided: the identity provider (architect proposes Cognito; Prior Art used Auth0). Keep the provider behind the abstraction and use a local dev stand-in; do not wire a real provider.
-- Local only. Do not create, deploy or change anything in AWS or in Neon (a Neon MCP server with destructive tools is connected; do not use it). If the build needs a database, use a local Postgres and ask Jordan before anything else. AWS facts if you need them for config defaults: profile `skole-family`, Region `us-east-2`, Ergo is `us.amazon.ergo-1.0`.
+- Local only. Do not create, deploy or change anything in AWS or in Neon (a Neon MCP server with destructive tools is connected; do not use it). If the build needs a database, use a local Postgres and ask Jordan before anything else. AWS facts if you need them for config defaults: the CLI profile named in `CLAUDE.md`, Region `us-east-2`, Ergo is `us.amazon.ergo-1.0`.
 - Clean slate means reimplement, not copy. Prior Art is a former employer's codebase and this repo will be open source: no copied files, no customer, tenant or host names, and do not open `.env` or credential files in bankql or Prior Art. Treat both as read-only.
 - No secrets in git. Keep the kids' names and birthdates out of the repo.
 - This directory is not a git repository yet. Agree with Jordan on `git init` and a first commit of the current state before you change anything, so the scaffold is reviewable and reversible.

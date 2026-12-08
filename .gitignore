@@ -16,3 +16,11 @@ coverage
 
 # OS
 .DS_Store
+
+# Tooling
+.tanstack
+*.tsbuildinfo
+packages/prisma/src/generated
+
+# Machine-specific Claude Code notes
+CLAUDE.local.md

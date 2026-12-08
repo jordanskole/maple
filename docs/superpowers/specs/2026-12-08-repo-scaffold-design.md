@@ -15,7 +15,7 @@ Done means: `npm run dev` starts a UI on localhost that shows
 
 ## Goals
 
-1. A Turborepo + npm-workspaces monorepo shaped like bankql (`/Users/jordan/code/bankql`).
+1. A Turborepo + npm-workspaces monorepo shaped like bankql.
 2. `packages/schema` as the single source of truth, holding a clean-slate reimplementation of Prior Art's identity/permissions schema and its XState automation schema.
 3. `apps/web`: TanStack Start in SPA mode, Chakra UI v3, domain-driven folders as in bankql.
 4. `packages/prisma`: a Prisma schema for the config tables, migrated against a local Postgres in Docker.
@@ -133,7 +133,7 @@ Prior Art's shape, reimplemented:
 - **No `Message` table.** Under the storage rule, chat messages are empirical data, and where they live is still open (ADR 0004). Messages stay in the browser this pass.
 - An initial migration and a seed that inserts the placeholder household, and its members.
 - The package exports a client factory that reads `DATABASE_URL`. Nothing imports it yet.
-- `docker-compose.yml`: `postgres:17` on host port **54329** (to avoid clashing with any local 5432), with a named volume.
+- `docker-compose.yml`: `postgres:18` (for the built-in `uuidv7()`; changed from 17 after review) on host port **54329** (to avoid clashing with any local 5432), with a named volume.
 
 ### `apps/web` (`@maple/web`)
 
