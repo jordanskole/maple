@@ -1,0 +1,18 @@
+# Dependencies and builds
+node_modules
+dist
+.output
+.turbo
+coverage
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Strands agent session snapshots (local conversation history)
+.agent/
+
+# OS
+.DS_Store
