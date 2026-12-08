@@ -1,0 +1,79 @@
+// Config and operational state only. Empirical data (events, run history,
+// chat messages) does not live here: there is no Message table on purpose,
+// because where chat messages are stored is still open (ADR 0004).
+//
+// Ids are database-generated UUID v7. The host is a connection string in
+// config; use only standard Postgres features.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  parent
+  kid
+}
+
+model Household {
+  id          String                 @id @default(uuid(7)) @db.Uuid
+  name        String
+  createdAt   DateTime               @default(now())
+  members     Member[]
+  automations AutomationDefinition[]
+}
+
+model Member {
+  id            String                 @id @default(uuid(7)) @db.Uuid
+  householdId   String                 @db.Uuid
+  household     Household              @relation(fields: [householdId], references: [id])
+  displayName   String
+  role          Role
+  createdAt     DateTime               @default(now())
+  identityLinks IdentityLink[]
+  automations   AutomationDefinition[]
+
+  @@unique([householdId, displayName])
+}
+
+// Maps an identity provider's user id to a member. Nothing else may key on
+// the provider's user id. Empty until a real provider is chosen.
+model IdentityLink {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  provider       String
+  providerUserId String
+  memberId       String   @db.Uuid
+  member         Member   @relation(fields: [memberId], references: [id])
+  createdAt      DateTime @default(now())
+
+  @@unique([provider, providerUserId])
+}
+
+model AutomationDefinition {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  householdId       String              @db.Uuid
+  household         Household           @relation(fields: [householdId], references: [id])
+  name              String
+  enabled           Boolean             @default(false)
+  createdByMemberId String              @db.Uuid
+  createdBy         Member              @relation(fields: [createdByMemberId], references: [id])
+  createdAt         DateTime            @default(now())
+  versions          AutomationVersion[]
+}
+
+// Immutable once written: a new version is a new row. `config` is validated
+// with AutomationConfigSchema from @maple/schema before it is stored.
+model AutomationVersion {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  definitionId String               @db.Uuid
+  definition   AutomationDefinition @relation(fields: [definitionId], references: [id])
+  version      Int
+  config       Json
+  createdAt    DateTime             @default(now())
+
+  @@unique([definitionId, version])
+}
