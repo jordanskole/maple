@@ -3,7 +3,7 @@
 An always-on, headless **Jetson Orin** in the house that acts as the family's home assistant and operations hub.
 
 ## Brains
-- **AWS Ergo via Strands** for heavy reasoning (Bedrock, profile `skole-family`, `us-east-2` — see `CLAUDE.md`).
+- **AWS Ergo via Strands** for heavy reasoning (Bedrock, Region `us-east-2`; see `CLAUDE.md`).
 - **Local models on the Orin** for tasks worth keeping local (latency, privacy, cost, offline). The Orin was chosen over a 16GB Pi 5 (~$100 more) to make local inference practical.
 
 ## Shape

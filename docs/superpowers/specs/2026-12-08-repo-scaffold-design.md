@@ -15,7 +15,7 @@ Done means: `npm run dev` starts a UI on localhost that shows
 
 ## Goals
 
-1. A Turborepo + npm-workspaces monorepo shaped like bankql (`/Users/jordan/code/bankql`).
+1. A Turborepo + npm-workspaces monorepo shaped like bankql.
 2. `packages/schema` as the single source of truth, holding a clean-slate reimplementation of Prior Art's identity/permissions schema and its XState automation schema.
 3. `apps/web`: TanStack Start in SPA mode, Chakra UI v3, domain-driven folders as in bankql.
 4. `packages/prisma`: a Prisma schema for the config tables, migrated against a local Postgres in Docker.

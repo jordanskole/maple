@@ -5,7 +5,7 @@
 - **Decided by:** Jordan
 
 ## 2026-12-06 — Strands + AWS Ergo as the primary reasoning stack
-- **Why:** Ergo (`us.amazon.ergo-1.0` on Bedrock, `skole-family` / `us-east-2`) for heavy work; Strands harness already in `src/agent.ts`. Local models complement it.
+- **Why:** Ergo (`us.amazon.ergo-1.0` on Bedrock, Region `us-east-2`) for heavy work; Strands harness already in `src/agent.ts`. Local models complement it.
 - **Decided by:** Jordan
 
 ## 2026-12-06 — Team structure: chief-of-staff + product + architect + named workers
@@ -125,6 +125,11 @@
 ## 2026-12-08 — Scaffold spec approved: scope names, permission grammar, event naming and member ids are fixed
 - **Why:** Jordan approved `docs/superpowers/specs/2026-12-08-repo-scaffold-design.md` in the worker's session. It fixes several items from the hard-to-reverse list: scopes are self < kids < household; permissions are `verb:resource@scope`; events are named `Product.Subject.Verb` (both following Prior Art); member ids are database UUID v7s, with identity-provider ids held only in a link table. The automation definition starts as a thin trigger plus ordered actions; await, condition and retry come in a follow-up. Repo shape: Turborepo with npm workspaces, packages under `@maple/*`. Still open: the identity provider, where chat messages are stored, rung names, Parquet dataset shapes, box manifest fields.
 - **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `01-aws-lambda-durable-functions`)
+
+## 2026-12-08 — Rewrite git history, then push; maple is public with everything, init is a generic starter
+- **Why:** The repo is open source, and the first local commit held wording the naming rule keeps out. Jordan chose to rewrite history before the first push. Per the worker: the cleaned docs became the first commit and later commits were replayed; `jordanskole/maple` (public) has `main` and `scaffold`, with PR #1 scaffold → main open; `jordanskole/init` (public) is a separate generic starter with no docs and no shared history. The local repo was converted to SHA-256 to match GitHub; the pre-rewrite history survives only in a local, git-ignored backup that is never pushed and that Jordan can delete. The strategy docs are now public.
+- **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `01-aws-lambda-durable-functions`)
+- **Resolves:** open-questions/git-history-before-push.md
 
 ## 2026-12-07 — Spend target: about $50 a month
 - **Why:** Jordan's ceiling for running cost. Designs are sized to fit it, and a spend limit that pauses the project is a reliability risk to design around.

@@ -10,15 +10,15 @@ Design request from chief-of-staff: control-plane architecture for jarvis-maple-
 
 Goal: Jordan has reframed the project since your review. It is not one app in one place; it is a set of services ("boxes"), each deployable to AWS or to the Jetson when it has to bridge to on-prem, with shared control-plane services underneath. I need your recommendation on that control plane, with tradeoffs, so Jordan can decide the hard-to-reverse parts before any build. This is a recommendation for Jordan, not a decision.
 
-Read first (all in /Users/jordan/code/jarvis-maple-edition/docs/strategy/):
+Read first (all in `docs/strategy/` in this repo):
 - decisions.md: nine new entries dated 2026-12-07. In short: hearth is ported into this repo and is just one service; boxes deployable to AWS or the Orin; first slice is school mail and calendar with the family-style chat (multi-person from the start, bankql's web chat as the style reference); keep Proton, so Bridge must run somewhere; kid conversations need not stay on the box and parents can read them; no VPN (expose home or host chat on AWS); spend target about $50 a month.
 - vision.md (updated), roadmap.md.
 - open-questions/platform-framing.md: my summaries of the two reference systems Jordan pointed at, and the candidate mapping.
 - open-questions/identity.md, member-vaults.md, state-machine-layer.md (new, yours), plus data-store.md, proton-bridge-host.md, iac-tool.md, approval-model.md, local-vs-cloud-split.md, orchestration-platform.md.
 
-Reference systems (read-only; do not copy files out, do not open .env or credential files; iCloud paths contain tildes and spaces, so quote them):
+Reference systems (read-only; do not copy files out, do not open .env or credential files):
 - Prior Art source: (local path given in the message as sent; removed here under the 2026-12-08 naming rule). Jordan pointed specifically at apps/durable-functions, apps/web/src/domains/automations and packages/schemas. Its repo docs (docs/wiki/Automations.md, the CLAUDE.md files) are the fastest way in. A sibling wiki folder has PDF exports.
-- jarvis-net (the earlier truck mesh network): "/Users/jordan/Library/Mobile Documents/com~apple~CloudDocs/Projects/jarvis-net". Runbooks under .claude/rules/. Relevant ideas: a broker giving each device a short-lived identity and an allowlist per role; the model server as a swappable backend with tool calling in one agent tier.
+- jarvis-net (the earlier truck mesh network): (local path given in the message as sent). Runbooks under .claude/rules/. Relevant ideas: a broker giving each device a short-lived identity and an allowlist per role; the model server as a swappable backend with tool calling in one agent tier.
 - The hearth checkout you already read.
 
 What Jordan has said (treat as direction, confirmed today):
@@ -45,7 +45,7 @@ Constraints:
 - Recommend the thinnest control plane that makes the first slice work across both locations. Say explicitly what you would defer. jarvis-net ended with solid infrastructure and the user-facing agent tier unbuilt; Jordan does not want that repeated.
 - Logged decisions stand: Strands + Ergo on Bedrock, built on AWS, everything IaC, single open-source repo, no secrets in git, Orin as the home hardware. If a recommendation needs one of them changed, say so plainly rather than working around it.
 - Hardware: Jordan said "Jetson Orin super developer kit". I have assumed the Orin Nano Super with 8GB; that is unconfirmed, so state your memory assumptions.
-- AWS facts are in CLAUDE.md (profile skole-family, selected Region us-east-2, Ergo as us.amazon.ergo-1.0). Do not create or change AWS resources. Do not edit code or the inbox specs. The aws-mcp tools failed to load in my session and in yours earlier; say which claims you verified against current docs and which are from memory.
+- AWS facts are in CLAUDE.md (the project's CLI profile, selected Region us-east-2, Ergo as us.amazon.ergo-1.0). Do not create or change AWS resources. Do not edit code or the inbox specs. The aws-mcp tools failed to load in my session and in yours earlier; say which claims you verified against current docs and which are from memory.
 - Product is not involved yet. If a choice depends on a product answer (chat platform, how approval reads in chat), list it as a question instead of assuming.
 - Write ADR drafts or notes under docs/architecture/.
 

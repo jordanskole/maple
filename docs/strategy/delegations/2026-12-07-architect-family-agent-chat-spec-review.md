@@ -10,7 +10,7 @@ Review request from chief-of-staff: architecture review of two new "Family Agent
 
 Goal: Jordan wrote two design specs with Claude Cowork, outside this team, and wants the strategy team (chief-of-staff, product, architect) to review them before anything is adopted. They appear to cover the family's primary chat interface and its connectors, which likely commits us on building blocks we have not decided yet. I need your architecture read so I can bring Jordan one consolidated review.
 
-Files to read (in /Users/jordan/code/jarvis-maple-edition):
+Files to read (in this repo):
 - docs/superpowers/inbox/Family Agent Chat Design Spec.md
 - docs/superpowers/inbox/Family Agent Chat Connectors Design Spec.md
 
@@ -18,7 +18,7 @@ Context to check them against:
 - docs/strategy/vision.md
 - docs/strategy/decisions.md (notably: Jetson Orin at home; Strands + Ergo on Bedrock as the reasoning stack; built on AWS, everything infrastructure-as-code, single open-source repo another household can clone and deploy, no secrets in git)
 - docs/strategy/open-questions/iac-tool.md, local-vs-cloud-split.md, orchestration-platform.md, siri-ssh-bridge.md (yours, all open)
-- CLAUDE.md for the project's AWS facts: CLI profile skole-family, selected Region us-east-2, Ergo via Bedrock as us.amazon.ergo-1.0, and the constraints of the new AWS experience (single Region, some services unavailable).
+- CLAUDE.md for the project's AWS facts: the CLI profile, selected Region us-east-2, Ergo via Bedrock as us.amazon.ergo-1.0, and the constraints of the new AWS experience (single Region, some services unavailable).
 
 What I want you to assess (architecture lens only; product is separately reviewing who it serves, UX, scope and connector priority, so leave those to them):
 1. The building blocks the specs choose: where things run (Orin vs AWS), which AWS services, the agent/orchestration approach, data storage, identity and auth for family members, how connectors hold credentials. Are these sound, and are the services actually available and sensible in this project and Region?
