@@ -25,6 +25,22 @@ describe("runReactor", () => {
     expect(run.ops.filter((op) => op === "run-machine-0")).toHaveLength(1);
   });
 
+  it("gives each action an idempotency key that stays the same when the step is retried", async () => {
+    const keys: string[] = [];
+    const actions: ActionHandlers = {
+      ...defaultActionHandlers,
+      logNote: async (_params, ctx) => {
+        keys.push(ctx.idempotencyKey);
+        if (keys.length === 1) throw new Error("flaky");
+        return null;
+      },
+    };
+    const runner = new InMemoryRunner();
+    const input = reactorInputFor(NOTES);
+    await runner.run("r-key", (ctx) => runReactor(ctx, input, { instances: createMemoryInstanceStore(), actions, executionName: "reactor-abc" }));
+    expect(keys).toEqual(["reactor-abc:action-0-logNote", "reactor-abc:action-0-logNote", "reactor-abc:action-1-logNote"]);
+  });
+
   it("fails the run, without running anything, when the config no longer validates", async () => {
     let calls = 0;
     const actions: ActionHandlers = { nope: async () => (calls += 1) };

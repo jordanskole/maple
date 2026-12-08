@@ -47,7 +47,7 @@ export type RunSummary = { executionName: string; status: RunStatus; startedAt: 
 
 /** What the router and chat may use, outside a run. */
 export interface RunControl {
-  /** Start a reactor run. `started` is false when a run with this name already exists. */
+  /** Start a reactor run. `started: false` means a run with this name already exists; `true` is best effort (see startNamedExecution). */
   start(executionName: string, input: ReactorInput): Promise<{ started: boolean }>;
   list(filter?: { status?: RunStatus }): Promise<RunSummary[]>;
   getSnapshot(instanceId: string): Promise<{ status: AutomationInstanceStatus; snapshot: unknown; error: string | null } | null>;

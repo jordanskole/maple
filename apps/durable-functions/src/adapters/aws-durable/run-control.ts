@@ -23,7 +23,16 @@ function fromLambda(status: ExecutionStatus | undefined): RunStatus {
   return "running";
 }
 
-/** Starts a durable execution of `functionName:live` with a caller-chosen name; false if it exists. */
+/**
+ * Starts a durable execution of `functionName:live` with a caller-chosen name.
+ *
+ * `started` is best effort, not a count to rely on. An asynchronous invoke of a
+ * name that already exists returns 202 and the existing execution, with no
+ * error (seen on the deployed function, 2026-12-08), so only the lookup before it
+ * can report `false`, and a start racing it reports `true`. Nothing runs twice:
+ * Lambda keeps one execution per name, and the reactor's instance claim stops any
+ * second run before it acts.
+ */
 export async function startNamedExecution(
   lambda: LambdaClient,
   functionName: string,
@@ -47,6 +56,7 @@ export async function startNamedExecution(
     );
     return { started: true };
   } catch (error) {
+    // Raised for a synchronous invoke; kept in case Lambda starts raising it for asynchronous ones.
     if (error instanceof DurableExecutionAlreadyStartedException) return { started: false };
     throw error;
   }

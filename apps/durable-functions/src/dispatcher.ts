@@ -31,6 +31,7 @@ export function matchEvents(definitions: AutomationRef[], events: StoredEvent[])
  * per matching automation and event, without waiting for the runs to finish.
  * The execution name makes a repeated start a no-op.
  */
+/** `started` and `skipped` are best effort: see RunControl.start. */
 export async function runDispatcher(
   ctx: RunContext,
   input: DispatcherInput,

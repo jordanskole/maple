@@ -84,10 +84,11 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
       await ctx.wait(`wait-${n}`, Number(params.durationMs));
     } else {
       try {
-        await ctx.step(`action-${n}-${type}`, async () => {
+        const stepName = `action-${n}-${type}`;
+        await ctx.step(stepName, async () => {
           const handler = actions[type];
           if (!handler) throw new Error(`No handler for action type "${type}"`);
-          return (await handler(params, { event: input.event })) ?? null;
+          return (await handler(params, { event: input.event, idempotencyKey: `${executionName}:${stepName}` })) ?? null;
         });
       } catch (error) {
         failure = messageOf(error);
