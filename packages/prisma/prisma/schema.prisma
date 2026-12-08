@@ -1,4 +1,5 @@
-// Config and operational state only. Empirical data (events, run history,
+// Config and operational state only (including the live snapshot of each
+// automation run). Empirical data (events, run history,
 // chat messages) does not live here: there is no Message table on purpose,
 // because where chat messages are stored is still open (ADR 0004).
 //
@@ -24,8 +25,9 @@ model Household {
   id          String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name        String
   createdAt   DateTime               @default(now())
-  members     Member[]
-  automations AutomationDefinition[]
+  members             Member[]
+  automations         AutomationDefinition[]
+  automationInstances AutomationInstance[]
 }
 
 model Member {
@@ -75,6 +77,27 @@ model AutomationVersion {
   version      Int
   config       Json
   createdAt    DateTime             @default(now())
+  instances    AutomationInstance[]
 
   @@unique([definitionId, version])
+}
+
+// One automation run: the live XState snapshot, saved after every machine
+// step (Prior Art's pattern). One row per version and triggering event, so a
+// redelivered event cannot create a second run.
+model AutomationInstance {
+  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  versionId      String            @db.Uuid
+  version        AutomationVersion @relation(fields: [versionId], references: [id])
+  householdId    String            @db.Uuid
+  household      Household         @relation(fields: [householdId], references: [id])
+  triggerEventId String
+  snapshot       Json
+  status         String
+  executionName  String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([versionId, triggerEventId])
+  @@index([status])
 }
