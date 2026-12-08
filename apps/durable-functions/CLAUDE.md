@@ -12,3 +12,5 @@ The automation runner: Prior Art's three layers (timer client → per-household 
 ## Tests
 
 - `npm test --workspace=@maple/durable-functions`: unit tests, the in-memory and local-runner scenarios, and the Prisma store against the local Docker Postgres (`npm run db:up`; skipped when `DATABASE_URL` is unset).
+- The same scenarios (`test/scenarios/`) run on the in-memory adapter (`test/in-memory/`) and on the SDK's `LocalDurableTestRunner` with `skipTime` (`test/local-runner/`). The local runner does not deduplicate execution names, so scenario (d) runs only where names are deduplicated (in memory, and the deployed function).
+- The durable SDK's ESLint plugin applies to `src/reactor.ts`, `src/dispatcher.ts` and `src/adapters/aws-durable/**`: the code that replays.

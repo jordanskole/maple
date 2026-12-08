@@ -1,0 +1,81 @@
+import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createReactorHandler } from "../../src/adapters/aws-durable/handlers/reactor.js";
+import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
+import { reactorExecutionName } from "../../src/run/execution-name.js";
+import type { ReactorInput } from "../../src/run/types.js";
+import { countingActions } from "../counting-actions.js";
+import { NOTES, reactorInputFor } from "../fixtures.js";
+import type { ScenarioHarness } from "../scenarios/harness.js";
+import { defineScenarios } from "../scenarios/scenarios.js";
+
+beforeAll(() => LocalDurableTestRunner.setupTestEnvironment({ skipTime: true }));
+afterAll(() => LocalDurableTestRunner.teardownTestEnvironment());
+
+const instances = createMemoryInstanceStore();
+
+function runnerFor(actions = countingActions().actions) {
+  return new LocalDurableTestRunner<ReactorInput>({
+    handlerFunction: createReactorHandler(async () => ({ instances, actions })),
+  });
+}
+
+async function instanceIdFor(name: string): Promise<string | undefined> {
+  return (await instances.list()).find((row) => row.executionName === name)?.id;
+}
+
+const harness: ScenarioHarness = {
+  name: "local runner",
+  async startReactor(input) {
+    const execution = await runnerFor().run({ payload: input });
+    const name = reactorExecutionName(input.version.id, input.event.id);
+    const status = execution.getStatus() === "SUCCEEDED" ? "SUCCEEDED" : "FAILED";
+    return {
+      executionName: name,
+      status,
+      error: status === "FAILED" ? execution.getError().errorMessage : undefined,
+      instanceId: await instanceIdFor(name),
+    };
+  },
+  async getSnapshot(instanceId) {
+    return instances.get(instanceId);
+  },
+  async interruptAndResume(input) {
+    const counting = countingActions();
+    const runner = runnerFor(counting.actions);
+    const execution = runner.run({ payload: input });
+    await runner.getOperation("action-0-logNote").waitForData();
+    await runner.pauseExecution();
+    await runner.resumeExecution();
+    await execution;
+    const name = reactorExecutionName(input.version.id, input.event.id);
+    const row = (await instances.list()).find((r) => r.executionName === name);
+    return { status: row?.status ?? "missing", logNoteCalls: counting.calls.logNote ?? 0 };
+  },
+};
+
+describe("scenarios on the AWS SDK's local runner", () => {
+  defineScenarios(harness);
+
+  it("a redelivered run reuses its instance and repeats no actions", async () => {
+    const counting = countingActions();
+    const input = reactorInputFor(NOTES);
+    await runnerFor(counting.actions).run({ payload: input });
+    const second = await runnerFor(counting.actions).run({ payload: input });
+    expect(second.getStatus()).toBe("SUCCEEDED");
+    expect(counting.calls.logNote).toBe(2);
+    const name = reactorExecutionName(input.version.id, input.event.id);
+    expect((await instances.list()).filter((row) => row.executionName === name)).toHaveLength(1);
+  });
+
+  it("waits at least one second for a wait under a second", async () => {
+    const input = reactorInputFor({
+      ...NOTES,
+      config: { ...NOTES.config, actions: [{ order: 0, action: { type: "wait", durationMs: 500 } }] },
+    });
+    const runner = runnerFor();
+    const execution = await runner.run({ payload: input });
+    expect(execution.getStatus()).toBe("SUCCEEDED");
+    expect(runner.getOperation("wait-0").getWaitDetails()?.waitSeconds).toBe(1);
+  });
+});

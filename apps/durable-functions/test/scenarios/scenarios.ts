@@ -30,10 +30,13 @@ export function defineScenarios(harness: ScenarioHarness, timeout?: number): voi
     expect(snap(stored)?.context?.error).toContain("failing on purpose");
   }, timeout);
 
-  it(`(d) starts one run for a repeated name [${harness.name}]`, async () => {
-    const result = await harness.startTwice(reactorInputFor(NOTES));
-    expect(result).toEqual({ firstStarted: true, secondStarted: false, instanceCount: 1 });
-  }, timeout);
+  if (harness.startTwice) {
+    const startTwice = harness.startTwice.bind(harness);
+    it(`(d) starts one run for a repeated name [${harness.name}]`, async () => {
+      const result = await startTwice(reactorInputFor(NOTES));
+      expect(result).toEqual({ firstStarted: true, secondStarted: false, instanceCount: 1 });
+    }, timeout);
+  }
 
   if (harness.startWaitingAndList) {
     const startWaitingAndList = harness.startWaitingAndList.bind(harness);

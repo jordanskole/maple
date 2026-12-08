@@ -11,7 +11,8 @@ export type ScenarioRun = {
 export interface ScenarioHarness {
   name: string;
   startReactor(input: ReactorInput): Promise<ScenarioRun>;
-  startTwice(input: ReactorInput): Promise<{ firstStarted: boolean; secondStarted: boolean; instanceCount: number }>;
+  /** Start the same execution name twice (only where the platform deduplicates names). */
+  startTwice?(input: ReactorInput): Promise<{ firstStarted: boolean; secondStarted: boolean; instanceCount: number }>;
   getSnapshot(instanceId: string): Promise<{ status: string; snapshot: unknown } | null>;
   /** Start a run that waits an hour and check it is listed as running. */
   startWaitingAndList?(input: ReactorInput): Promise<{ listed: boolean; status: string }>;
