@@ -1,0 +1,22 @@
+# systemd unit for the Matrix homeserver box. setup-orin.sh installs it and
+# replaces @USER@ with the account that owns /srv/maple/matrix.
+[Unit]
+Description=Maple Matrix homeserver (continuwuity in Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=/srv/maple/matrix
+ExecStartPre=/srv/maple/matrix/render-config.sh /srv/maple/matrix
+# Compose exits when the server exits, so systemd sees it and restarts it.
+ExecStart=/usr/bin/docker compose up --remove-orphans --abort-on-container-exit
+ExecStop=/usr/bin/docker compose down
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

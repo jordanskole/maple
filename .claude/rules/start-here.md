@@ -23,6 +23,7 @@
 ```
 apps/web            @maple/web       TanStack Start (SPA), Chakra UI v3, domain-driven folders
 apps/durable-functions @maple/durable-functions  the automation runner (Lambda durable functions behind RunContext/RunControl)
+apps/matrix         (no package)     the Matrix homeserver box: continuwuity config and scripts, no source of ours
 packages/schema     @maple/schema    the source of truth (above)
 packages/identity   @maple/identity  the identity-provider seam and the dev stand-in
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)

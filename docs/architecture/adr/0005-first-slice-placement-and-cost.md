@@ -122,7 +122,7 @@ They will not all sit in memory at once beside a language model. Because jobs ar
 
 ## How this closes the home-to-cloud risk
 
-- The Orin makes outbound calls only. Nothing at home listens.
+- The Orin makes outbound calls only. Nothing at home listens to the internet. (The first-pass Matrix homeserver in ADR 0008 listens on the home network only.)
 - **The mail collector offers no actions.** The cloud side cannot ask it to read or search a mailbox. It pushes matched school mail and nothing else.
 - The sender list is the sharing rule, as in hearth. **Changing it is an action that needs a parent's approval**, and the collector announces each change in the parents' room.
 - The Orin's role can send events, read its own queue, write mail objects to one prefix and read the Bridge credentials. Nothing else.
@@ -166,7 +166,7 @@ Not verified: two Bridge instances running side by side in containers on the Ori
 
 **Fixed total: $0, or under $2 with a new domain.**
 
-What cannot be $0 fixed: nothing in the recommended shape. The earlier risk of a $15 a month database fallback is gone: the phase-1 database is on Neon, which has no monthly minimum on either plan (ADR 0004). Its worst case on the paid plan, awake all month at the smallest size, is about $19.
+What cannot be $0 fixed: nothing in the recommended shape. (ADR 0008, still proposed, would add the first fixed cost, about $11 a month for a chat server. The figures here change only if it is accepted.) The earlier risk of a $15 a month database fallback is gone: the phase-1 database is on Neon, which has no monthly minimum on either plan (ADR 0004). Its worst case on the paid plan, awake all month at the smallest size, is about $19.
 
 ### Pay-per-use items
 

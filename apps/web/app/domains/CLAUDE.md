@@ -30,3 +30,4 @@ Add `hooks/`, `ui/` and `api/` only as a domain needs them.
 | `identity` | The signed-in member, sign-in picker, permission gating |
 | `chat` | The family conversation |
 | `automations` | The automations list and the builder canvas |
+| `matrix` | The seam to our Matrix homeserver; for now only the dev-only `/dev/matrix` probe |

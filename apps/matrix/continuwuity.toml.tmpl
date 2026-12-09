@@ -1,0 +1,39 @@
+# continuwuity config template. render-config.sh fills the MATRIX_* values
+# from the box's .env and writes generated/continuwuity.toml. Nothing
+# household-specific belongs in this file.
+
+[global]
+server_name = "${MATRIX_SERVER_NAME}"
+
+address = ["0.0.0.0"]
+port = 8008
+
+database_path = "/var/lib/continuwuity"
+database_backup_path = "/var/lib/continuwuity-backups"
+database_backups_to_keep = 2
+
+# Closed server: no sign-up, no other servers, no end-to-end encryption.
+allow_registration = false
+allow_federation = false
+allow_encryption = false
+
+# Online database backup on SIGUSR2 (backup.sh sends it).
+admin_signal_execute = ["server backup-database"]
+
+# Registers the test appservice on every start. Re-registering the same id
+# replaces it, so this is safe to repeat.
+admin_execute = ["""appservices register
+```yaml
+id: test-bot
+url: ${MATRIX_AS_URL}
+as_token: ${MATRIX_AS_TOKEN}
+hs_token: ${MATRIX_HS_TOKEN}
+sender_localpart: test-bot
+rate_limited: false
+namespaces:
+  users:
+    - exclusive: true
+      regex: "@_test_.*"
+  aliases: []
+  rooms: []
+```"""]
