@@ -17,15 +17,19 @@ export default function SignedInAs() {
       <Portal>
         <Menu.Positioner>
           <Menu.Content>
-            <Menu.ItemGroup>
-              <Menu.ItemGroupLabel>Switch to</Menu.ItemGroupLabel>
-              {others.map((choice) => (
-                <Menu.Item key={choice.memberId} value={choice.memberId} onSelect={() => switchTo(choice.memberId)}>
-                  {choice.displayName}
-                </Menu.Item>
-              ))}
-            </Menu.ItemGroup>
-            <Menu.Separator />
+            {others.length > 0 && (
+              <>
+                <Menu.ItemGroup>
+                  <Menu.ItemGroupLabel>Switch to</Menu.ItemGroupLabel>
+                  {others.map((choice) => (
+                    <Menu.Item key={choice.memberId} value={choice.memberId} onSelect={() => switchTo(choice.memberId)}>
+                      {choice.displayName}
+                    </Menu.Item>
+                  ))}
+                </Menu.ItemGroup>
+                <Menu.Separator />
+              </>
+            )}
             <Menu.Item value="sign-out" onSelect={() => signOut()}>
               Sign out
             </Menu.Item>

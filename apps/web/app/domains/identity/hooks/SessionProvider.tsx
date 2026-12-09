@@ -2,6 +2,7 @@ import { Center, Spinner } from "@chakra-ui/react";
 import type { IdentityProvider, SignInChoice } from "@maple/identity";
 import { hasPermission, type Session } from "@maple/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SignInButton from "../ui/SignInButton";
 import SignInPicker from "../ui/SignInPicker";
 import { SessionContext, type SessionContextValue } from "./sessionContext";
 
@@ -69,6 +70,11 @@ export default function SessionProvider({
   }
 
   if (value === null) {
+    // A provider with choices (the dev stand-in) shows the picker; a redirect provider shows a button.
+    // A session whose member is not among the choices also lands here, never on a blank screen.
+    if (state.members.length === 0 || state.session !== null) {
+      return <SignInButton onSignIn={() => void state.provider.signIn()} />;
+    }
     return <SignInPicker choices={state.members} onChoose={signIn} />;
   }
 
