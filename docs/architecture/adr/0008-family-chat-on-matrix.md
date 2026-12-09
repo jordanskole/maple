@@ -116,6 +116,7 @@ These are from memory; my AWS sign-in had expired, so I did not re-check the pri
 
 - One instance in one place. If it fails, chat is down until it restarts. EC2 restarts a failed instance on its own; a bad disk means a restore.
 - **I do not know what this project's spend limit does to a running instance.** If it stops instances as the limit nears, chat goes down with everything else. Worth knowing before relying on it.
+- **Part of the answer is known, and it affects the archive.** ADR 0002 records that as the spend limit nears, the project's controls deny invoking functions. The appservice and the archive are functions. So near the limit the homeserver may keep running while agents go silent and room events are not archived. The homeserver retries delivery to an appservice, but I have not found how long it keeps trying. The archive therefore needs a catch-up: after any outage, the appservice reads each room's history from the homeserver from the last event it archived. The archive is the record only once that catch-up exists.
 - This is a server someone has to keep patched. Everything else in the design is managed for us. It is a real, ongoing cost in attention.
 
 ## 3. Configuration as code
@@ -164,12 +165,12 @@ The homeserver retries if the function fails, so the duplicate check matters. Th
 Because the client is ours, an approval does not have to be a thumbs-up.
 
 1. A run reaches an approval step. It writes a pending-approval row (ADR 0004) and the agent posts an approval request to the room as its own event type, carrying the approval's id. The run suspends.
-2. Our client shows that event as a card with buttons.
+2. Our client shows that event as a card with buttons, and only when the sender is an agent account owned by the appservice. Any room member can send a custom event type, so a request from anyone else is not drawn as a card.
 3. A tap sends a decision event that points at the request.
-4. The appservice receives it. It checks that the sender is a member whose grants allow this approval, and that the approval is still pending. Then it marks it decided, exactly once, and completes the run's callback.
+4. The appservice receives it. It checks that the sender is a member whose grants allow this approval, and that the approval id matches a pending row in its own table. Then it marks it decided, exactly once, and completes the run's callback.
 5. The run resumes.
 
-The decision is trusted because the homeserver vouches for the sender, and the sender signed in through our identity provider. A message typed by a kid, or text inside an email that an agent quotes, cannot approve anything: only a decision event from a permitted member counts. The callback token never goes into the room. This answers the review's concern that emoji approvals were too weak; a stronger check for money can be added at step 4 later.
+The decision is trusted because the homeserver vouches for the sender, and the sender signed in through our identity provider. A message typed by a kid, or text inside an email that an agent quotes, cannot approve anything: only a decision event from a permitted member counts. A forged request card could not approve anything either, because no pending row would match it, but it could mislead a parent into tapping; the sender check in step 2 is what stops that. The callback token never goes into the room. This answers the review's concern that emoji approvals were too weak; a stronger check for money can be added at step 4 later.
 
 ## 4. Repo shape
 
@@ -242,7 +243,7 @@ Both are throwaway. The first pass on the Orin has covered step 2 of spike A, pa
 1. Deploy the host and the pinned continuwuity image through CDK.
 2. Register an appservice from config at startup, with no admin-room step.
 3. Push events to a function URL; post back as an agent account.
-4. Send a custom event type from a browser with the Matrix SDK and receive it in the appservice.
+4. Send a custom event type from a browser with the Matrix SDK and receive it in the appservice. Also send an approval request from an ordinary account and confirm the client does not draw it as a card.
 5. Measure memory at rest and under a burst.
 6. Back up, destroy the instance, restore to a new one, read the history.
 7. Serve the two server-discovery files from the family domain's host with cross-origin headers, and confirm the browser client finds the server through them.

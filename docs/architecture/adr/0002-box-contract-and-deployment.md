@@ -73,7 +73,7 @@ Other devices at home fit this contract without change: any machine that can be 
 
 ### Link between the Orin and AWS
 
-Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN, no tunnel.
+Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN, no tunnel. (The first-pass Matrix homeserver in ADR 0008 listens on the home network only; nothing is opened to the internet.)
 
 | Option for the Orin's credentials | Verdict | Tradeoff |
 | --- | --- | --- |
