@@ -57,7 +57,7 @@ Other devices at home fit this contract without change: any machine that can be 
 
 | Option | Verdict | Tradeoff |
 | --- | --- | --- |
-| **A. One ARM64 container image per box.** On AWS a `function` box runs as a Lambda from that image and a `daemon` box runs on ECS. On the Orin both run under Docker. | **Recommend** | The Orin and AWS Graviton are both ARM64, so one image runs in both places. Lambda keeps AWS-side cost at zero when idle. Two thin entry points per box (Lambda handler, queue poller). |
+| **A. One ARM64 container image per box.** On AWS a `function` box runs as a Lambda from that image and a `daemon` box runs on ECS (ADR 0008 proposes a small EC2 host running Docker Compose instead, the same way as the Orin). On the Orin both run under Docker. | **Recommend** | The Orin and AWS Graviton are both ARM64, so one image runs in both places. Lambda keeps AWS-side cost at zero when idle. Two thin entry points per box (Lambda handler, queue poller). |
 | B. ECS everywhere, with ECS Anywhere on the Orin | Not now; worth a spike later | One CDK construct for both targets and a separate IAM role per box on the Orin. Costs about $7 a month for the external instance, and I have not verified the ECS agent on the Jetson's kernel. Everything on AWS would be always-on containers, which costs more than Lambda. |
 | C. k3s on the Orin, EKS or k3s on AWS | No | A cluster to run for a handful of processes. EKS alone exceeds the spend target. |
 | D. Lambda on AWS, hand-run processes on the Orin | No | This is hearth plus launchd again. No shared definition. |

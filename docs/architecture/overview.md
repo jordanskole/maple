@@ -47,6 +47,7 @@ Coordination lives on AWS, where it costs cents and stays up when the house does
 | Agents | Records with an owner and grants. They run inside boxes through Strands and Ergo. | 0003 |
 | Vault | A path of secrets per member and one for the house. Credentials only. | 0004 |
 | Core store | Config and in-flight state in a small SQL database through Prisma (Postgres hosted on Neon for phase 1, decided 2026-12-07; the host is a connection string and can be replaced). Everything that happened (events, run history, extracted records, model usage) as append-only Parquet on S3, read with DuckDB. A scope on every record. | 0004 |
+| Family chat (proposed) | The Matrix spec, run by us: a continuwuity homeserver on one small EC2 instance, our own web client, and one appservice that carries the agents and turns room events into typed events. Sign-in is delegated to our identity provider. Every room event is archived to our store. The first fixed cost, about $11 a month. | 0008 |
 | Model ladder | Four rungs named by role: `local` (Orin), `small`, `mid`, `top` (Ergo). Agents and boxes name a rung, never a model. Slice one uses `top` and `small`. | 0006 |
 
 ## Data flow: school mail to calendar
@@ -63,6 +64,7 @@ Coordination lives on AWS, where it costs cents and stays up when the house does
 | Boundary | Rule |
 | --- | --- |
 | AWS to Neon | The one link outside AWS. Functions connect over TLS with a connection string held in Parameter Store. One shared database login for phase 1, so any box holding it can read every table. The Orin never holds it. A nightly export to S3 keeps a copy inside the AWS project. |
+| Internet to the homeserver | The only always-on, internet-facing server in the system. One open port (443), no SSH, registration closed, federation off. Accounts come only from our identity provider. |
 | Home to AWS | The Orin makes outbound calls only. Nothing at home listens. The Orin's role can publish events, read its own queue, write mail objects and read its own credentials. |
 | Mailboxes | Stay behind the collector. It offers no actions, so the cloud side cannot ask it to read or search. Changing the sender list needs a parent's approval. |
 | Mail content to models | Read by a model with no tools. Agents that can act see only the validated form. |
@@ -73,7 +75,7 @@ Coordination lives on AWS, where it costs cents and stays up when the house does
 
 ## Open before this picture is real
 
-- The chat platform, and how approval reads in chat (product).
+- The family chat: Matrix as in ADR 0008 is proposed, not decided. The server name and the form of account names are permanent and are Jordan's to choose. Two spikes gate it: the homeserver on a small instance, and delegated sign-in.
 - Three spikes: Lambda durable functions in this project, including the two-adapter test; Proton Bridge on the Orin (two instances); DuckDB reading Parquet from S3 in a function. The first also times a connection to Neon from a function.
 - Ergo's terms for under-18 users. Its price is now known: $1.10 and $3.30 per million input and output tokens.
 - Ergo reads text only. Scanned or image attachments are read by the `small` rung in slice one.
