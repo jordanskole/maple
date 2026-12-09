@@ -1,0 +1,85 @@
+import path from "node:path";
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import * as cognito from "aws-cdk-lib/aws-cognito";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import * as logs from "aws-cdk-lib/aws-logs";
+import type { Construct } from "constructs";
+import { DATABASE_URL_PARAMETER, nodeFunctionDefaults, readDatabaseUrlStatements, repoRoot } from "./node-function.js";
+
+const triggerEntry = path.join(repoRoot, "packages/identity/src/aws/pre-token-generation.ts");
+
+/** `webUrls`: the web app's origins (with trailing slash), used as callback and sign-out URLs. */
+export type IdentityStackProps = StackProps & { webUrls: string[] };
+
+/**
+ * Who people are: one Cognito user pool, a hosted sign-in page, the web app's client,
+ * and a trigger that puts the linked member into the ID token.
+ *
+ * The pool's sign-in settings cannot change after creation, and every IdentityLink is
+ * keyed on this pool's `sub`: the pool is retained, never replaced.
+ */
+export class IdentityStack extends Stack {
+  constructor(scope: Construct, id: string, props: IdentityStackProps) {
+    super(scope, id, props);
+
+    const trigger = new NodejsFunction(this, "PreTokenGeneration", {
+      entry: triggerEntry,
+      handler: "handler",
+      ...nodeFunctionDefaults,
+      memorySize: 512,
+      // Cognito waits about 5 seconds for a trigger.
+      timeout: Duration.seconds(5),
+      logGroup: new logs.LogGroup(this, "PreTokenGenerationLogs", {
+        retention: logs.RetentionDays.ONE_WEEK,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      environment: { DATABASE_URL_PARAMETER },
+    });
+    readDatabaseUrlStatements(this).forEach((statement) => trigger.addToRolePolicy(statement));
+
+    const pool = new cognito.UserPool(this, "UserPool", {
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
+      selfSignUpEnabled: false,
+      // Fixed at creation: a changeable username (preferred_username) or an email; the
+      // Cognito username itself is a generated UUID nobody types.
+      signInAliases: { username: true, preferredUsername: true, email: true },
+      signInCaseSensitive: false,
+      accountRecovery: cognito.AccountRecovery.NONE,
+      lambdaTriggers: { preTokenGeneration: trigger },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    const domain = pool.addDomain("Domain", {
+      cognitoDomain: { domainPrefix: `maple-${this.account}` },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+    });
+
+    const client = pool.addClient("Web", {
+      generateSecret: false,
+      authFlows: {},
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.PROFILE],
+        callbackUrls: props.webUrls,
+        logoutUrls: props.webUrls,
+      },
+      enableTokenRevocation: true,
+      refreshTokenRotationGracePeriod: Duration.seconds(10),
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+      preventUserExistenceErrors: true,
+    });
+
+    new cognito.CfnManagedLoginBranding(this, "Branding", {
+      userPoolId: pool.userPoolId,
+      clientId: client.userPoolClientId,
+      useCognitoProvidedValues: true,
+    });
+
+    new CfnOutput(this, "UserPoolId", { value: pool.userPoolId });
+    new CfnOutput(this, "UserPoolClientId", { value: client.userPoolClientId });
+    new CfnOutput(this, "HostedDomainUrl", { value: domain.baseUrl() });
+    new CfnOutput(this, "Issuer", { value: `https://cognito-idp.${this.region}.amazonaws.com/${pool.userPoolId}` });
+  }
+}

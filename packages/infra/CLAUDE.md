@@ -1,6 +1,11 @@
 # @maple/infra
 
-CDK in TypeScript for the AWS side. One stack today, `MapleRunner` (`lib/runner-stack.ts`): the automation runner from `apps/durable-functions`.
+CDK in TypeScript for the AWS side. Two stacks:
+
+- `MapleRunner` (`lib/runner-stack.ts`): the automation runner from `apps/durable-functions`.
+- `MapleIdentity` (`lib/identity-stack.ts`): sign-in. One Cognito user pool (Essentials plan), a prefix domain with managed login, the web app's public PKCE client, and the pre token generation trigger from `@maple/identity` (`src/aws/pre-token-generation.ts`), which puts the linked member into the ID token.
+
+Shared function settings and the database-URL grant live in `lib/node-function.ts`.
 
 - **Region** is the project's selected Region, `us-east-2`, set in `bin/app.ts`. The account comes from the active AWS profile (`CDK_DEFAULT_ACCOUNT`); never write an account id in this package.
 - **The EventBridge timer is created disabled.** `npm run deploy --workspace=@maple/infra -- -c timer=on` enables it; deploy again without the flag to turn it off. It keeps Neon awake while on.
@@ -9,5 +14,8 @@ CDK in TypeScript for the AWS side. One stack today, `MapleRunner` (`lib/runner-
 - **Every function is invoked through its `live` alias**, so a durable run stays on the version it started on.
 - **Kept on delete:** the events bucket (the event store of record; no expiry) and every old reactor and dispatcher version (a waiting run needs its version). `cdk destroy` leaves both behind. Nothing yet deletes old versions once their runs finish: remove them by hand for now.
 - Deleting a durable function waits for its running executions (CloudFormation gives up after an hour): stop long waits before `cdk destroy`.
+- **The user pool is retained and never replaced.** Its sign-in settings (aliases `preferred_username` and `email`, case-insensitive) cannot change after creation, and every `IdentityLink` is keyed on its `sub`. A change that would replace it means recreating every account.
+- **Web URLs:** `http://localhost:3000/` is always a callback and sign-out URL; add deployed origins with `-c webUrls=https://a/,https://b/`.
+- Its outputs (`UserPoolId`, `UserPoolClientId`, `HostedDomainUrl`, `Issuer`) feed `apps/web/.env` and the account scripts in `@maple/identity`.
 - **Use the npm scripts** (`npm run synth|diff|deploy --workspace=@maple/infra -- <cdk args>`), not bare `cdk`: they build `@maple/prisma` and the other workspaces the bundle needs first, so a fresh clone or a schema change never ships a stale Prisma client.
 - `npm test --workspace=@maple/infra` synthesizes and checks the template; it creates nothing. `cdk synth` also creates nothing. `cdk bootstrap` and `cdk deploy` create resources: ask Jordan first.
