@@ -3,7 +3,7 @@
 - **Status:** proposed (2026-12-08). One point is decided by Jordan: the homeserver runs on the Orin first, on the home network only, while the rest is worked out (see "First pass on the Orin").
 - **Answers:** `docs/strategy/open-questions/chat-interface.md` (the parts owned by architect)
 - **Related:** ADR 0001 (runner, approvals), ADR 0002 (box contract), ADR 0003 (identity), ADR 0004 (where chat messages live), ADR 0005 (cost)
-- **Replaces:** the chat findings in `reviews/2026-12-07-family-agent-chat-specs.md`, which were written against a different shape (third-party phone clients and a VPN)
+- **Replaces:** the chat findings in `docs/architecture/reviews/2026-12-07-family-agent-chat-specs.md`, which were written against a different shape (third-party phone clients and a VPN)
 
 ## Context
 
@@ -39,6 +39,7 @@ Jordan chose to run the homeserver on the Orin first, so there is something real
 - **How it fits this ADR.** Section 2 rejects "the Orin, exposed from home". This first pass is not exposed, so the reason for that rejection (an open port or a tunnel at home) does not apply yet. The cost is that chat works only at home.
 - **What it does not settle.** Where the server runs once chat must work away from home, the server name, the form of account names, and delegated sign-in. The recommendation for the long-term home is unchanged: the small EC2 instance.
 - **What to keep throwaway.** The server name and account names are permanent for a given database. Treat the first-pass database as disposable, or choose the real server name before anyone's real history goes in. Moving the same database to AWS later is a backup and restore only if the server name is the same.
+- **No archive yet.** The first pass has no appservice, so nothing is archived and "the archive is the record" does not hold for it. Its history exists only on the homeserver and is disposable. Archiving starts when the appservice exists, and that must be before real family conversations begin.
 - **What it has shown.** The worker reports, from the hardware: the ARM64 image runs and returns after a reboot; an appservice registers from the startup command list with no admin-room step, and re-registering replaces it; two accounts exchange messages from `apps/web`; an online backup restores with history intact; about 94 MiB of memory at idle. I have not repeated these checks myself.
 
 ## 1. Which homeserver

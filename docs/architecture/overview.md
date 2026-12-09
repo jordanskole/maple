@@ -75,7 +75,7 @@ Coordination lives on AWS, where it costs cents and stays up when the house does
 
 ## Open before this picture is real
 
-- The family chat: Matrix as in ADR 0008 is proposed, not decided. The server name and the form of account names are permanent and are Jordan's to choose. Two spikes gate it: the homeserver on a small instance, and delegated sign-in.
+- The family chat: Matrix as in ADR 0008 is proposed, not decided. The server name and the form of account names are permanent and are Jordan's to choose. Two spikes gate it: the homeserver on a small instance, and delegated sign-in. Product still has to decide how an approval reads to the family and how visible parent membership of rooms is to the kids.
 - Three spikes: Lambda durable functions in this project, including the two-adapter test; Proton Bridge on the Orin (two instances); DuckDB reading Parquet from S3 in a function. The first also times a connection to Neon from a function.
 - Ergo's terms for under-18 users. Its price is now known: $1.10 and $3.30 per million input and output tokens.
 - Ergo reads text only. Scanned or image attachments are read by the `small` rung in slice one.
