@@ -1,0 +1,20 @@
+# The Matrix homeserver box. Run from the box folder on the host, after
+# render-config.sh has written generated/continuwuity.toml from .env.
+# Household values live only in .env; see .env.example.
+services:
+  continuwuity:
+    # v26.11.1, pinned by the digest of its multi-arch index (includes linux/arm64).
+    image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1@sha256:85e6ebbd27532cc71c7be3cd41357fb13c03ddf8cffce348eda396caf45e2fc2
+    # No Docker restart policy: the systemd unit (maple-matrix.service) owns
+    # starting and restarting, so config is always rendered first and scratch
+    # or restored copies never come back on their own after a reboot.
+    ports:
+      # IPv4 only: the host has a global IPv6 address, and the server must
+      # not be reachable from outside the house.
+      - "0.0.0.0:${MATRIX_PORT:-8008}:8008"
+    environment:
+      CONTINUWUITY_CONFIG: /etc/continuwuity.toml
+    volumes:
+      - ./generated/continuwuity.toml:/etc/continuwuity.toml:ro
+      - ./data:/var/lib/continuwuity
+      - ./db-backups:/var/lib/continuwuity-backups
