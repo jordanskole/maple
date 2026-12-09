@@ -1,6 +1,6 @@
 ---
 status: done
-to: worker-durable-functions   # briefly redirected to architect, who declined (outside its role); back with the worker the same day
+to: worker-durable-functions
 sent: 2026-12-08
 ---
 # Set up continuous integration on GitHub Actions
@@ -39,7 +39,7 @@ Architect declined: its instructions limit it to `docs/architecture/` and it doe
 
 ## Result
 - 2026-12-08: the worker had already started before the withdrawal reached it: a local branch `ci-checks` in its own worktree with an uncommitted draft workflow, never pushed. Told to resume from that draft.
-- Worker's findings so far: root commands are lint, typecheck, test and build through Turborepo; Node is pinned to 24 while Jordan's machine runs 26, so CI on 24 is untested; no test needs AWS credentials; three database tests need Postgres 18 and skip silently without a database URL; on a fresh clone the seed script fails because the Prisma client is never generated (a real bug, to be fixed in the CI PR).
+- Worker's findings before building: Node is pinned to 24 while Jordan's machine runs 26; no test needs AWS credentials; three database tests need Postgres 18 and skip silently without a database URL; on a fresh clone the seed script failed because the Prisma client was never generated.
 - 2026-12-08 (done, per worker): PR #4 merged into `main` by Jordan.
   - The `checks` job runs on every PR to `main` and every push to `main`: lint, typecheck, test and build on the pinned Node version against a Postgres 18 service; it fails if the three database test files skip; no secrets, no AWS; about 1 to 1.5 minutes; green on every run so far.
   - Added at Jordan's request: an advisory AI review that posts one PR comment, updated on each push; it skips forks, drafts and Dependabot and is not a required check.
