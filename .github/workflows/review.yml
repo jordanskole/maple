@@ -61,16 +61,34 @@ jobs:
           echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
           echo "GIT_CONFIG_NOSYSTEM=1" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/bin"
-          real_git=$(command -v git)
-          cat > "$RUNNER_TEMP/bin/git" <<SHIM
-          #!/usr/bin/env bash
-          for arg in "\$@"; do
-            case "\$arg" in
-              -c|-c*|--config*|--upload-pack*|-u|--receive-pack*|--exec*|--output*|--template*|--ext-diff|--textconv|--open-files-in-pager*|--config-env*)
-                echo "git option refused in CI review: \$arg" >&2; exit 1 ;;
+          echo "#!/usr/bin/env bash" > "$RUNNER_TEMP/bin/git"
+          echo "real_git='$(command -v git)'" >> "$RUNNER_TEMP/bin/git"
+          cat >> "$RUNNER_TEMP/bin/git" <<'SHIM'
+          # Settings that can run a program, load other config or reopen a protocol.
+          risky='^(core\.|protocol\.|alias\.|filter\.|include|url\.|uploadpack\.|receivepack\.|credential|diff\..*\.(textconv|command)|.*(command|program|pager|helper|editor|hookspath|fsmonitor|uploadpack|receivepack|proxy)$)'
+          refuse() { echo "git option refused in CI review: $1" >&2; exit 1; }
+          check_key() {
+            local key value
+            key=$(printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]')
+            value=${1#*=}; [[ $1 == *=* ]] || value=
+            case "$key" in core.quotepath|core.longpaths) return 0 ;; esac
+            [[ $key == credential.helper && -z $value ]] && return 0
+            [[ $key =~ $risky ]] && refuse "$1"
+            return 0
+          }
+          args=("$@")
+          for ((i = 0; i < ${#args[@]}; i++)); do
+            arg=${args[i]}
+            case "$arg" in
+              -c) check_key "${args[i+1]:-}" ;;
+              -c*) check_key "${arg#-c}" ;;
+              --config-env=*) check_key "${arg#--config-env=}" ;;
+              --config-env) check_key "${args[i+1]:-}" ;;
+              --upload-pack*|-u|--receive-pack*|--exec*|--output*|--template*|--ext-diff|--textconv|--open-files-in-pager*)
+                refuse "$arg" ;;
             esac
           done
-          exec "$real_git" "\$@"
+          exec "$real_git" "$@"
           SHIM
           chmod +x "$RUNNER_TEMP/bin/git"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
