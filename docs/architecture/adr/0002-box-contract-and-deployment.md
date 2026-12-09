@@ -84,7 +84,7 @@ Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN,
 ## Recommendation
 
 1. **CDK in TypeScript.**
-2. **A box is a manifest plus one ARM64 image.** Lambda or ECS on AWS, Docker on the Orin.
+2. **A box is a manifest plus one ARM64 image.** Lambda or ECS on AWS, Docker on the Orin. (ADR 0008, still proposed, would replace ECS here with a small host running Docker Compose. This line changes only if that ADR is accepted.)
 3. **The Orin runs Docker Compose under systemd**, enrolled with Systems Manager. No Kubernetes.
 4. **Boxes talk through queues.** The Orin only makes outbound calls.
 5. **`deploy` is one command** that reads household config (account, Region, domain, family members, which boxes are on and where) and does both sides: CDK for AWS, then a Systems Manager command that makes the Orin pull images and apply the generated Compose file.

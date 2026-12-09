@@ -1,7 +1,7 @@
 # ADR 0008: Family chat on the Matrix spec
 
 - **Status:** proposed (2026-12-08). One point is decided by Jordan: the homeserver runs on the Orin first, on the home network only, while the rest is worked out (see "First pass on the Orin").
-- **Answers:** `open-questions/chat-interface.md` (the parts owned by architect)
+- **Answers:** `docs/strategy/open-questions/chat-interface.md` (the parts owned by architect)
 - **Related:** ADR 0001 (runner, approvals), ADR 0002 (box contract), ADR 0003 (identity), ADR 0004 (where chat messages live), ADR 0005 (cost)
 - **Replaces:** the chat findings in `reviews/2026-12-07-family-agent-chat-specs.md`, which were written against a different shape (third-party phone clients and a VPN)
 
@@ -22,7 +22,7 @@ The household is five people (kids are 10, 8 and 5) plus agents. Parents can rea
 | Question | Recommendation |
 | --- | --- |
 | Homeserver | **continuwuity**, with Tuwunel as the close alternative and Synapse as the heavy, safe fallback |
-| Where it runs | **One small EC2 instance on AWS**, with the database on its own disk. Not Fargate with network storage. Not the Orin. |
+| Where it runs | Long term: **one small EC2 instance on AWS**, with the database on its own disk. Not Fargate with network storage, and not the Orin exposed from home. First: the Orin, home network only (decided, see below). |
 | Cost | **About $11 a month, fixed.** This is a plain exception to "$0 fixed". |
 | Logins | **The homeserver delegates sign-in to our identity provider.** Nobody has a Matrix password. |
 | Agents | **One appservice** that owns the agent accounts and turns room events into typed events for the runner |
@@ -124,7 +124,7 @@ These are from memory; my AWS sign-in had expired, so I did not re-check the pri
 continuwuity can hand sign-in to an OpenID Connect provider. Set up that way:
 
 - A member signs in to our identity provider, exactly as for the rest of the app (ADR 0003).
-- The homeserver trusts that sign-in. It creates the Matrix account on first use and takes the account name from a claim we control.
+- The homeserver trusts that sign-in. It creates the Matrix account on first use and takes the account name from a claim we control. That claim carries the member's database id (the UUID v7), which we add to the token ourselves. It is never the provider's own user id (`sub`), because nothing may be keyed on that and the account name is permanent.
 - Open registration is off. No account exists that our identity layer did not issue.
 - **A five-year-old never sees a password, because there is none in Matrix to see.** How a small child signs in to the identity provider at all is the open product question from ADR 0003, and the same answer now covers chat.
 
@@ -146,6 +146,7 @@ What this needs from the identity provider: it must speak standard OpenID Connec
 - The appservice posts as any of its agents with its own token. Agents have no passwords and no sessions of their own.
 - An agent can be in a room only if its owner's grants allow it. The appservice checks before joining.
 - The appservice creates the rooms. That lets it set who is in each room, including the parents in rooms that involve a kid, and it means a kid cannot create a room the parents are not in. How visible that is to the kids is a product question.
+- **That guarantee needs two homeserver settings; it does not follow from the appservice alone.** By default any Matrix account can create a room, start a direct message or send an invite, and a room the appservice is not in is invisible to the parents and to the archive. So the config must turn off room creation for ordinary accounts (`allow_room_creation = false`; continuwuity's docs say appservices and admins can still create rooms) and block invites from non-admin accounts (`block_non_admin_invites = true`). A direct message is a room, so the first setting covers it. Both settings belong in the first pass on the Orin as well. Whether the invite block also stops the appservice's own agent accounts from inviting members is not verified and is a spike item. As a backstop, a scheduled check lists every room on the server and raises an alert for any the appservice is not in.
 
 ### From a room message to a typed event
 
@@ -243,12 +244,14 @@ Both are throwaway. The first pass on the Orin has covered steps 2 and 6 of spik
 4. Send a custom event type from a browser with the Matrix SDK and receive it in the appservice.
 5. Measure memory at rest and under a burst.
 6. Back up, destroy the instance, restore to a new one, read the history.
+7. With room creation off and non-admin invites blocked: confirm an ordinary account cannot create a room, start a direct message or invite anyone, and that the appservice can still create rooms and invite members. This step can run on the Orin first pass.
 
 **B. Delegated sign-in (half a day, after the identity provider is chosen).**
 
 1. Point the homeserver at the identity provider. Confirm an account is created on first sign-in with the account name from our claim.
 2. Sign in from the browser with the Matrix SDK through that flow.
 3. Confirm the appservice still works with password sign-in turned off.
+4. Remove a member at the identity provider and see what happens to their Matrix session. Confirm we can end it from our side (deactivate the account or log out its devices by admin command).
 
 If B fails with the chosen provider, the fallbacks are, in order: Tuwunel or Synapse with signed-token sign-in, where our backend issues a short-lived token after our own sign-in; or a different provider. I could not confirm that continuwuity has a signed-token sign-in of its own.
 
@@ -291,7 +294,10 @@ If B fails with the chosen provider, the fallbacks are, in order: Tuwunel or Syn
 - **From secondary sources:** Tuwunel 2.0's sign-in options (a package changelog); Synapse memory guidance (hosting vendors and Element's sizing table).
 - **From memory:** all AWS prices here; that Fargate's block storage does not outlive a task; continuwuity's licence and memory use; that the Matrix JavaScript SDK supports the newer sign-in flow in a browser; that Cognito can supply the needed claim; Synapse's registration files and sign-in options.
 - **Reported by the first pass on the Orin, not repeated by me:** continuwuity accepts an appservice registration through its startup commands; online backup and restore keep history; about 94 MiB of memory at idle on ARM64.
+- **Verified from continuwuity's configuration reference (2026-12-08), after review:** `allow_room_creation` (default on; appservices and admins exempt when off) and `block_non_admin_invites` (default off). I found no setting for access-token lifetime or for ending sessions when the identity provider's session ends.
 - **Not verified:**
+  - That the two room settings behave as documented, and that the invite block leaves the appservice's agent accounts able to invite.
+  - What happens to a member's Matrix sessions and devices when they are removed at the identity provider. Matrix access tokens normally outlive the provider's session, so removal must also deactivate the Matrix account. ADR 0003's grants assume access can be withdrawn; until this is checked, treat removal as a two-step action.
   - That continuwuity's delegated sign-in works with Cognito, and what it does to appservices when password sign-in is off.
   - Whether continuwuity lets an appservice sign in on a member's behalf.
   - Whether continuwuity documents a warning about network file storage. The recommendation against EFS rests on how embedded databases behave generally.
