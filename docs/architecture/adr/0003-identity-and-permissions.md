@@ -1,6 +1,7 @@
 # ADR 0003: Identity and permissions
 
-- **Status:** proposed (2026-12-07)
+- **Status:** accepted for people (2026-12-09); the rest proposed (2026-12-07)
+- **Design:** `docs/superpowers/specs/2026-12-09-cognito-identity-design.md`
 - **Answers:** `open-questions/identity.md`
 - **Related:** ADR 0002 (box identities), ADR 0004 (vaults and scopes)
 
@@ -43,8 +44,10 @@ Prior Art used Auth0 with permissions of the form `verb:resource@scope` carried 
 ### People
 
 - One Cognito user pool per household. No self sign-up. A parent creates every account.
+- **Decided 2026-12-09:** Jordan chose Cognito over Clerk (Clerk fails the same built-on-AWS and clone-and-deploy test as Auth0). People sign in with a changeable username (`preferred_username`) or, for parents, an email; the Cognito username is a generated UUID nobody types. These sign-in settings are fixed when the pool is created.
+- **Decided 2026-12-09:** a pre token generation trigger finds the member through `IdentityLink` and puts the member id, household id, role and display name into the ID token. An account with no link cannot sign in. No API is needed for the web app to know who is signed in.
 - Each person has a stable **member id** in the core store. The Cognito user maps to it. Nothing else in the system keys on the Cognito id, so the provider can be replaced later.
-- Role comes from a group: `parent` or `kid`.
+- Role comes from the member's row in the core store (through the trigger), not from a Cognito group.
 - Kids' accounts have no email or phone of their own. How a 5-year-old signs in (a parent signs a family device in for them, a picture PIN, something else) is a product question.
 
 ### Permission grammar
