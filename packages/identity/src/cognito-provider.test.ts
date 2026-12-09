@@ -1,7 +1,8 @@
 import { PLACEHOLDER_MEMBERS, permissionsForRole } from "@maple/schema";
+import { ErrorResponse } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
 import { CLAIMS } from "./aws/claims.js";
-import { CognitoIdentityProvider, sessionFromClaims, type OidcClient } from "./cognito-provider.js";
+import { CognitoIdentityProvider, resolveProviderKind, sessionFromClaims, type OidcClient } from "./cognito-provider.js";
 
 const parent = PLACEHOLDER_MEMBERS[0]!;
 const parentClaims = {
@@ -109,14 +110,24 @@ describe("CognitoIdentityProvider", () => {
     expect(client.signinSilent).toHaveBeenCalledTimes(1);
   });
 
-  it("signs out locally when the silent refresh fails", async () => {
+  it("signs out locally when Cognito refuses the refresh token", async () => {
     const client = fakeClient({
       user: { profile: parentClaims, expired: true },
-      silent: () => Promise.reject(new Error("invalid_grant")),
+      silent: () => Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
     });
     const provider = new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
     await expect(provider.getSession()).resolves.toBeNull();
     expect(client.removeUser).toHaveBeenCalled();
+  });
+
+  it("keeps the stored sign-in when the refresh fails for a network reason", async () => {
+    const client = fakeClient({
+      user: { profile: parentClaims, expired: true },
+      silent: () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    const provider = new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
+    expect((await provider.getSession())?.memberId).toBe(parent.id);
+    expect(client.removeUser).not.toHaveBeenCalled();
   });
 
   it("offers no choices when nobody is signed in", async () => {
@@ -141,5 +152,26 @@ describe("CognitoIdentityProvider", () => {
     expect(env.location.assign).toHaveBeenCalledWith(
       "https://d.example/logout?client_id=cid&logout_uri=http%3A%2F%2Flocalhost%3A3000%2F",
     );
+  });
+});
+
+describe("resolveProviderKind", () => {
+  it("defaults to the dev picker in development", () => {
+    expect(resolveProviderKind(undefined, false)).toBe("dev");
+    expect(resolveProviderKind("", false)).toBe("dev");
+  });
+
+  it("refuses to fall back to the dev picker in a production build", () => {
+    expect(() => resolveProviderKind(undefined, true)).toThrow(/VITE_IDENTITY_PROVIDER/);
+    expect(() => resolveProviderKind("", true)).toThrow(/VITE_IDENTITY_PROVIDER/);
+  });
+
+  it("uses the provider named explicitly", () => {
+    expect(resolveProviderKind("cognito", true)).toBe("cognito");
+    expect(resolveProviderKind("dev", false)).toBe("dev");
+  });
+
+  it("refuses an unknown provider", () => {
+    expect(() => resolveProviderKind("auth0", false)).toThrow(/dev or cognito, not auth0/);
   });
 });

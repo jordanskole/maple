@@ -6,4 +6,4 @@ Who is signed in, in the browser.
 - `useSession()` gives the session, the member, the members it knows (for display names), `can(permission)`, `switchTo(memberId)` and `signOut()`.
 - With Cognito, `members` holds only the signed-in member until there is an API that lists the household, so other authors show as "Someone" and "Switch to" is hidden.
 - `RequirePermission` gates a page on a catalog permission. Gate in the UI for convenience; the future API checks again for security.
-- The provider instance comes from `~/lib/identity`, chosen by `VITE_IDENTITY_PROVIDER` (`dev` by default, or `cognito`; see `apps/web/.env.example`). Never read a provider's user id here; use member ids.
+- The provider instance comes from `~/lib/identity`, chosen by `VITE_IDENTITY_PROVIDER` (`dev` or `cognito`; see `apps/web/.env.example`). Unset means `dev` in development, but a production build refuses to start without it, so a deployed app never ships the pick-anyone picker. If the provider cannot be created, `SessionProvider` shows the error instead of spinning. Never read a provider's user id here; use member ids.

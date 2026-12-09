@@ -1,4 +1,4 @@
-import { Center, Spinner } from "@chakra-ui/react";
+import { Center, Spinner, Text } from "@chakra-ui/react";
 import type { IdentityProvider, SignInChoice } from "@maple/identity";
 import { hasPermission, type Session } from "@maple/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,6 +8,7 @@ import { SessionContext, type SessionContextValue } from "./sessionContext";
 
 type State =
   | { status: "loading" }
+  | { status: "failed"; message: string }
   | { status: "ready"; provider: IdentityProvider; session: Session | null; members: SignInChoice[] };
 
 /**
@@ -25,10 +26,19 @@ export default function SessionProvider({
 
   useEffect(() => {
     let cancelled = false;
-    const provider = createProvider();
+    const fail = (error: unknown) => {
+      if (!cancelled) setState({ status: "failed", message: error instanceof Error ? error.message : String(error) });
+    };
+    let provider: IdentityProvider;
+    try {
+      provider = createProvider();
+    } catch (error) {
+      fail(error);
+      return;
+    }
     Promise.all([provider.getSession(), provider.listSignInChoices()]).then(([session, members]) => {
       if (!cancelled) setState({ status: "ready", provider, session, members });
-    });
+    }, fail);
     return () => {
       cancelled = true;
     };
@@ -60,6 +70,14 @@ export default function SessionProvider({
       switchTo: signIn,
     };
   }, [state, signIn, signOut]);
+
+  if (state.status === "failed") {
+    return (
+      <Center h="100dvh" p="6">
+        <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+      </Center>
+    );
+  }
 
   if (state.status === "loading") {
     return (

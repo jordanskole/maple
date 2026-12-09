@@ -1,5 +1,5 @@
 import { MemberIdSchema, RoleSchema, permissionsForRole, type Session } from "@maple/schema";
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { ErrorResponse, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { z } from "zod";
 import { CLAIMS } from "./aws/claims.js";
 import type { IdentityProvider, SignInChoice } from "./provider.js";
@@ -113,9 +113,13 @@ export class CognitoIdentityProvider implements IdentityProvider {
     }
     let user = await this.client.getUser();
     if (user?.expired) {
+      const stored = user;
       try {
         user = await this.client.signinSilent();
-      } catch {
+      } catch (error) {
+        // Cognito refused the refresh token (revoked, expired, rotated away): sign out.
+        // Anything else (offline, a timeout) keeps the stored sign-in for the next load to retry.
+        if (!(error instanceof ErrorResponse)) return sessionFromClaims(stored.profile);
         await this.client.removeUser();
         return null;
       }
@@ -139,4 +143,17 @@ export function createCognitoProviderFromEnv(env: Record<string, string | undefi
       redirectUri: `${window.location.origin}/`,
     },
   });
+}
+
+export type ProviderKind = "dev" | "cognito";
+
+/**
+ * Which provider VITE_IDENTITY_PROVIDER names. Unset means the dev picker in development, but a
+ * production build must name one: it never falls back to a picker that signs anyone in as anyone.
+ */
+export function resolveProviderKind(kind: string | undefined, production: boolean): ProviderKind {
+  if (kind === "dev" || kind === "cognito") return kind;
+  if (kind) throw new Error(`VITE_IDENTITY_PROVIDER must be dev or cognito, not ${kind}`);
+  if (production) throw new Error("VITE_IDENTITY_PROVIDER is not set: a production build must name its identity provider");
+  return "dev";
 }
