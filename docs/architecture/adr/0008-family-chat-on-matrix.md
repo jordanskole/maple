@@ -26,7 +26,7 @@ The household is five people (kids are 10, 8 and 5) plus agents. Parents can rea
 | Cost | **About $11 a month, fixed.** This is a plain exception to "$0 fixed". |
 | Logins | **The homeserver delegates sign-in to our identity provider.** Nobody has a Matrix password. |
 | Agents | **One appservice** that owns the agent accounts and turns room events into typed events for the runner |
-| History | **Every room event is archived to our own store.** The homeserver is the live copy; the archive is the record. |
+| History | **Every room event is archived to our own store**, once the appservice and its catch-up after outages exist. From then the homeserver is the live copy and the archive is the record. The first pass on the Orin archives nothing. |
 | Server name | The family domain itself, with the server reached at a subdomain. **Permanent once chosen.** |
 
 Two spikes gate it (listed below). Neither creates anything permanent.
@@ -127,7 +127,7 @@ continuwuity can hand sign-in to an OpenID Connect provider. Set up that way:
 
 - A member signs in to our identity provider, exactly as for the rest of the app (ADR 0003).
 - The homeserver trusts that sign-in. It creates the Matrix account on first use and takes the account name from a claim we control. That claim carries the member's database id (the UUID v7), which we add to the token ourselves. It is never the provider's own user id (`sub`), because nothing may be keyed on that and the account name is permanent.
-- Open registration is off. No account exists that our identity layer did not issue.
+- Open registration is off. No member account exists that our identity layer did not issue. Agent accounts are the one deliberate exception: they come only from the appservice.
 - **A five-year-old never sees a password, because there is none in Matrix to see.** How a small child signs in to the identity provider at all is the open product question from ADR 0003, and the same answer now covers chat.
 
 What this needs from the identity provider: it must speak standard OpenID Connect and let us set the claim used for the account name. Cognito, which ADR 0003 proposes, does both on paper. continuwuity's docs name other providers and not Cognito, so the pairing is a spike item. The provider is still open in ADR 0003; this ADR adds one requirement to that choice and does not make it.

@@ -64,7 +64,7 @@ Coordination lives on AWS, where it costs cents and stays up when the house does
 | Boundary | Rule |
 | --- | --- |
 | AWS to Neon | The one link outside AWS. Functions connect over TLS with a connection string held in Parameter Store. One shared database login for phase 1, so any box holding it can read every table. The Orin never holds it. A nightly export to S3 keeps a copy inside the AWS project. |
-| Internet to the homeserver (proposed, ADR 0008; not built) | It would be the only always-on, internet-facing server in the system. One open port (443), no SSH, registration closed, federation off. Accounts would come only from our identity provider. The first pass on the Orin is not this: it is on the home network only and uses passwords. |
+| Internet to the homeserver (proposed, ADR 0008; not built) | It would be the only always-on, internet-facing server in the system. One open port (443), no SSH, registration closed, federation off. Member accounts would come only from our identity provider, and agent accounts only from the appservice. The first pass on the Orin is not this: it is on the home network only and uses passwords. |
 | Home to AWS | The Orin makes outbound calls only. Nothing at home listens to the internet. One exception inside the house: the first-pass Matrix homeserver (ADR 0008) listens on the home network only. The Orin's role can publish events, read its own queue, write mail objects and read its own credentials. |
 | Mailboxes | Stay behind the collector. It offers no actions, so the cloud side cannot ask it to read or search. Changing the sender list needs a parent's approval. |
 | Mail content to models | Read by a model with no tools. Agents that can act see only the validated form. |
