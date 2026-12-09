@@ -156,6 +156,10 @@
 - **Why:** The durable-functions pass proved the substrate in this project (every pass-list item in ADR 0001 passed, per the worker). Jordan chose to keep what was deployed, since it costs about nothing at rest. The schedule rule stays disabled because leaving it on would keep the Neon database awake at about $10 to $15 a month, above the card's limit; what starts runs in normal operation is still to be designed.
 - **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `worker-durable-functions`)
 
+## 2026-12-08 — CI on every PR; an advisory AI review; PRs are shepherded autonomously; Jordan merges
+- **Why:** Several sessions open PRs and Jordan merges by hand, so each PR needs to show whether it passes. A `checks` job (lint, typecheck, test, build, with a real Postgres) runs on every PR and push to `main`, with no secrets and no AWS. Jordan also added an advisory AI review comment on PRs, and chose a fully autonomous local helper that, once a session opens a PR, fixes CI failures and conflicts and answers review comments without asking. Neither the review nor the helper merges; merging stays with Jordan. Deploying from CI is not set up and is not needed yet. Still Jordan's to do: make `checks` a required check on `main`, and decide the Node version pin.
+- **Decided by:** Jordan (in the worker's session; reported to chief-of-staff by worker `worker-durable-functions`)
+
 ## 2026-12-07 — Spend target: about $50 a month
 - **Why:** Jordan's ceiling for running cost. Designs are sized to fit it, and a spend limit that pauses the project is a reliability risk to design around.
 - **Decided by:** Jordan

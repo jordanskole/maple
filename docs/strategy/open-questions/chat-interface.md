@@ -31,6 +31,8 @@ opened: 2026-12-06
 
 **Account names: decided 2026-12-08, first names for people** (see decisions.md; Jordan's own account is created in that form in the Orin pass). The reasoning as recorded while it was a lean: Architect recommended member ids so a child's name is not in every event. Chief-of-staff's view after weighing it: first names, because readability in events, logs and other clients is a daily benefit while the privacy gain is mostly theoretical with federation off. Caveat: a first name at the family domain is a child's full name, so if federation is turned on, decide then whether kid accounts may join rooms with other servers. The choice becomes permanent when the first real accounts are created. Our own mapping from Matrix account to member id is unaffected. The names themselves are household configuration and stay out of the repo.
 
+**Proven on the Orin 2026-12-08 (per worker `worker-matrix-orin`; `delegations/2026-12-08-worker-matrix-on-orin.md`; PR #5):** continuwuity runs on the Orin, survives a reboot, registers an appservice from config at startup, serves the Matrix JS SDK from `apps/web`, and backs up and restores with history intact, at under 100 MiB idle. The homeserver choice holds. Remaining before the family uses it: TLS or delegated sign-in (no real family accounts over plain HTTP), backups off the Orin, the NVMe move, the identity provider, agent naming, the real chat screen in place of the dev page, and how chat is reached away from home.
+
 **Questions sent to architect (answered above):**
 - Which homeserver (continuwuity, Tuwunel, Synapse, other).
 - Where it runs and the monthly cost; what its storage sits on.
