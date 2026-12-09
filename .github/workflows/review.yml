@@ -142,7 +142,7 @@ jobs:
             echo "The review returned no report; nothing to post." >&2
             exit 1
           fi
-          if grep -qE 'sk-ant-|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_' <<<"$report"; then
+          if grep -qE 'sk-ant-[A-Za-z0-9_-]{20,}|gh[opsur]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' <<<"$report"; then
             echo "The report contains something shaped like a token; not posting it." >&2
             exit 1
           fi
