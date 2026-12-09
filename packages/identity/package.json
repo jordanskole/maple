@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./aws": {
+      "types": "./dist/aws/index.d.ts",
+      "import": "./dist/aws/index.js"
     }
   },
   "scripts": {
@@ -19,6 +23,12 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@aws-sdk/client-ssm": "^3.1187.0",
+    "@maple/prisma": "*",
     "@maple/schema": "*"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^26.6.11"
   }
 }
