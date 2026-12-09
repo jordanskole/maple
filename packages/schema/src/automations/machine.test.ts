@@ -20,6 +20,7 @@ describe("createMachineConfig", () => {
       "action_0",
       "action_1",
       "done",
+      "failed",
     ]);
   });
 });
@@ -47,6 +48,16 @@ describe("createAutomationMachine", () => {
     const snapshot = actor.getSnapshot();
     expect(snapshot.status).toBe("done");
     expect(snapshot.context.trigger?.id).toBe("evt-1");
+  });
+
+  it("action.failed from action_0 goes to failed with the error in context", () => {
+    const actor = createActor(createAutomationMachine(config)).start();
+    actor.send({ type: "trigger.received", event: trigger });
+    actor.send({ type: "action.failed", error: "boom" });
+    const snapshot = actor.getSnapshot();
+    expect(snapshot.value).toBe("failed");
+    expect(snapshot.status).toBe("done");
+    expect(snapshot.context.error).toBe("boom");
   });
 
   it("ignores action.completed while idle", () => {

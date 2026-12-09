@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createEventRegistry, defineEvent, EVENT_TYPE_PATTERN, eventRegistry } from "./events.js";
+import { createEventRegistry, defineEvent, EVENT_TYPE_PATTERN } from "./events.js";
+import { eventRegistry } from "./registry-entries.js";
 
 const payload = z.object({});
 
@@ -27,7 +28,7 @@ describe("createEventRegistry", () => {
     expect(() => createEventRegistry([a, b])).toThrow(/Mail\.Dates\.Extracted/);
   });
 
-  it("ships empty", () => {
-    expect(eventRegistry.size).toBe(0);
+  it("ships no events until the first box registers its own", () => {
+    expect([...eventRegistry.keys()]).toEqual([]);
   });
 });

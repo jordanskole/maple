@@ -19,7 +19,7 @@ describe("validateAutomationConfig", () => {
     expect(result).toEqual({ ok: true, config: valid });
   });
 
-  it("rejects everything against the shipped, empty registries", () => {
+  it("rejects test-fixture types against the shipped registries", () => {
     const result = validateAutomationConfig(valid);
     expect(result.ok).toBe(false);
     if (!result.ok) {

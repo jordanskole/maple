@@ -1,5 +1,5 @@
 ---
-status: sent
+status: done
 to: 01-aws-lambda-durable-functions
 sent: 2026-12-08
 ---
@@ -19,4 +19,5 @@ Not included: `CLAUDE.md` and `.claude/agents/architect.md` (Jordan has not aske
 Send back one line: the branch, whether it was pushed, and anything you left.
 
 ## Result
-(none yet)
+- 2026-12-08: committed and pushed on Jordan's confirmation in the worker's session. Branch `scaffold`, one commit ("docs: remove machine-specific details"), now part of PR #1. Includes the strategy-doc edits, the worker's spec edit and the one-line change to the chief-of-staff agent definition (profile name removed, nothing else changed).
+- Left as is: `CLAUDE.md` and architect's agent definition (still name the CLI profile). No history rewrite.
