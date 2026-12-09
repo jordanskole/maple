@@ -9,16 +9,33 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./aws": {
+      "types": "./dist/aws/index.d.ts",
+      "import": "./dist/aws/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -w -p tsconfig.build.json --preserveWatchOutput",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint ."
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.scripts.json",
+    "lint": "eslint .",
+    "add-member": "tsx scripts/add-member.ts",
+    "set-username": "tsx scripts/set-username.ts"
   },
   "dependencies": {
-    "@maple/schema": "*"
+    "@aws-sdk/client-ssm": "^3.1187.0",
+    "@maple/prisma": "*",
+    "@maple/schema": "*",
+    "oidc-client-ts": "^3.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1187.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1187.0",
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
   }
 }

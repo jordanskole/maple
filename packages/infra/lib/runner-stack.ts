@@ -4,17 +4,16 @@ import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
-import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import type { Construct } from "constructs";
+import { DATABASE_URL_PARAMETER, nodeFunctionDefaults, readDatabaseUrlStatements } from "./node-function.js";
 
-/** The SecureString parameter holding the Neon pooled connection string. Written by `deploy:secrets`, never by CDK. */
-export const DATABASE_URL_PARAMETER = "/maple/runner/database-url";
+export { DATABASE_URL_PARAMETER };
 export const LIVE_ALIAS = "live";
 
 const handlers = path.resolve(import.meta.dirname, "../../../apps/durable-functions/src/adapters/aws-durable/handlers");
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
 /**
  * `build` labels the functions; changing it publishes new versions without a code change.
@@ -36,19 +35,7 @@ export class RunnerStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
-    const parameterArn = this.formatArn({
-      service: "ssm",
-      resource: "parameter",
-      resourceName: DATABASE_URL_PARAMETER.slice(1),
-    });
-    const readDatabaseUrl = [
-      new iam.PolicyStatement({ actions: ["ssm:GetParameter"], resources: [parameterArn] }),
-      new iam.PolicyStatement({
-        actions: ["kms:Decrypt"],
-        resources: ["*"],
-        conditions: { StringEquals: { "kms:ViaService": `ssm.${this.region}.amazonaws.com` } },
-      }),
-    ];
+    const readDatabaseUrl = readDatabaseUrlStatements(this);
 
     const fn = (name: string, entry: string, durable: boolean, environment: Record<string, string>) => {
       const logGroup = new logs.LogGroup(this, `${name}Logs`, {
@@ -57,10 +44,7 @@ export class RunnerStack extends Stack {
       });
       const f = new NodejsFunction(this, name, {
         entry: path.join(handlers, entry),
-        projectRoot: repoRoot,
-        depsLockFilePath: path.join(repoRoot, "package-lock.json"),
-        runtime: lambda.Runtime.NODEJS_24_X,
-        architecture: lambda.Architecture.ARM_64,
+        ...nodeFunctionDefaults,
         memorySize: 512,
         timeout: Duration.minutes(1),
         logGroup,
@@ -68,13 +52,6 @@ export class RunnerStack extends Stack {
         // version on redeploy. CloudFormation stops tracking it; it stays until removed by hand.
         ...(durable ? { currentVersionOptions: { removalPolicy: RemovalPolicy.RETAIN } } : {}),
         environment: { DATABASE_URL_PARAMETER, RUNNER_BUILD: props.build ?? "1", ...environment },
-        bundling: {
-          format: OutputFormat.ESM,
-          target: "node24",
-          mainFields: ["module", "main"],
-          banner: "import { createRequire as __mapleCreateRequire } from 'node:module'; const require = __mapleCreateRequire(import.meta.url);",
-          externalModules: [],
-        },
         ...(durable
           ? { durableConfig: { executionTimeout: Duration.days(365), retentionPeriod: Duration.days(7) } }
           : {}),

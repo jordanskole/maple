@@ -1,0 +1,66 @@
+import { App } from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { describe, expect, it } from "vitest";
+import { IdentityStack } from "../lib/identity-stack.js";
+
+const env = { account: "000000000000", region: "us-east-2" };
+const app = new App();
+const template = Template.fromStack(
+  new IdentityStack(app, "TestIdentity", { env, webUrls: ["http://localhost:3000/", "https://maple.example/"] }),
+);
+
+describe("IdentityStack", () => {
+  it("lets only an admin create accounts", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      AdminCreateUserConfig: Match.objectLike({ AllowAdminCreateUserOnly: true }),
+    });
+  });
+
+  it("signs in by a changeable username or email, case-insensitive", () => {
+    const pool = Object.values(template.findResources("AWS::Cognito::UserPool"))[0]!;
+    expect([...pool.Properties.AliasAttributes].sort()).toEqual(["email", "preferred_username"]);
+    expect(pool.Properties.UsernameAttributes).toBeUndefined();
+    expect(pool.Properties.UsernameConfiguration).toEqual({ CaseSensitive: false });
+  });
+
+  it("keeps the user pool when the stack is deleted", () => {
+    template.hasResource("AWS::Cognito::UserPool", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
+  });
+
+  it("gives the web app a public PKCE client with revocation and rotation", () => {
+    const client = Object.values(template.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    expect(client.GenerateSecret ?? false).toBe(false);
+    expect(client.AllowedOAuthFlows).toEqual(["code"]);
+    expect(client.AllowedOAuthScopes).toEqual(expect.arrayContaining(["openid", "profile"]));
+    expect(client.EnableTokenRevocation).toBe(true);
+    expect(client.RefreshTokenRotation).toMatchObject({ Feature: "ENABLED" });
+    expect(client.CallbackURLs).toEqual(["http://localhost:3000/", "https://maple.example/"]);
+    expect(client.LogoutURLs).toEqual(["http://localhost:3000/", "https://maple.example/"]);
+    expect(client.IdTokenValidity).toBe(60);
+    expect(client.AccessTokenValidity).toBe(60);
+    expect(client.RefreshTokenValidity).toBe(43200);
+  });
+
+  it("allows no direct API sign-in flows beyond SRP, and no refresh-token auth (rotation needs it off)", () => {
+    const client = Object.values(template.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    expect(client.ExplicitAuthFlows).toEqual(["ALLOW_USER_SRP_AUTH"]);
+  });
+
+  it("wires a 5-second pre token generation trigger on Node 24 arm64", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      LambdaConfig: Match.objectLike({ PreTokenGeneration: Match.anyValue() }),
+    });
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Timeout: 5,
+      Runtime: "nodejs24.x",
+      Architectures: ["arm64"],
+      Environment: { Variables: Match.objectLike({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" }) },
+    });
+  });
+
+  it("exports what the web app and scripts need", () => {
+    for (const name of ["UserPoolId", "UserPoolClientId", "HostedDomainUrl", "Issuer"]) {
+      template.hasOutput(name, Match.anyValue());
+    }
+  });
+});

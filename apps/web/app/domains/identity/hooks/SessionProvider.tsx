@@ -1,12 +1,14 @@
-import { Center, Spinner } from "@chakra-ui/react";
+import { Center, Spinner, Text } from "@chakra-ui/react";
 import type { IdentityProvider, SignInChoice } from "@maple/identity";
 import { hasPermission, type Session } from "@maple/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SignInButton from "../ui/SignInButton";
 import SignInPicker from "../ui/SignInPicker";
 import { SessionContext, type SessionContextValue } from "./sessionContext";
 
 type State =
   | { status: "loading" }
+  | { status: "failed"; message: string }
   | { status: "ready"; provider: IdentityProvider; session: Session | null; members: SignInChoice[] };
 
 /**
@@ -24,10 +26,19 @@ export default function SessionProvider({
 
   useEffect(() => {
     let cancelled = false;
-    const provider = createProvider();
+    const fail = (error: unknown) => {
+      if (!cancelled) setState({ status: "failed", message: error instanceof Error ? error.message : String(error) });
+    };
+    let provider: IdentityProvider;
+    try {
+      provider = createProvider();
+    } catch (error) {
+      fail(error);
+      return;
+    }
     Promise.all([provider.getSession(), provider.listSignInChoices()]).then(([session, members]) => {
       if (!cancelled) setState({ status: "ready", provider, session, members });
-    });
+    }, fail);
     return () => {
       cancelled = true;
     };
@@ -60,6 +71,14 @@ export default function SessionProvider({
     };
   }, [state, signIn, signOut]);
 
+  if (state.status === "failed") {
+    return (
+      <Center h="100dvh" p="6">
+        <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+      </Center>
+    );
+  }
+
   if (state.status === "loading") {
     return (
       <Center h="100dvh">
@@ -69,6 +88,11 @@ export default function SessionProvider({
   }
 
   if (value === null) {
+    // A provider with choices (the dev stand-in) shows the picker; a redirect provider shows a button.
+    // A session whose member is not among the choices also lands here, never on a blank screen.
+    if (state.members.length === 0 || state.session !== null) {
+      return <SignInButton onSignIn={() => void state.provider.signIn()} />;
+    }
     return <SignInPicker choices={state.members} onChoose={signIn} />;
   }
 
