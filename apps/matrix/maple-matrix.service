@@ -11,9 +11,10 @@ Type=simple
 User=@USER@
 WorkingDirectory=/srv/maple/matrix
 ExecStartPre=/srv/maple/matrix/render-config.sh /srv/maple/matrix
-ExecStart=/usr/bin/docker compose up --remove-orphans
+# Compose exits when the server exits, so systemd sees it and restarts it.
+ExecStart=/usr/bin/docker compose up --remove-orphans --abort-on-container-exit
 ExecStop=/usr/bin/docker compose down
-Restart=on-failure
+Restart=always
 RestartSec=10
 TimeoutStopSec=60
 

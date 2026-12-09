@@ -6,6 +6,20 @@ import SignInForm from "./SignInForm";
 export default function ProbeRoom({ homeserverUrl }: { homeserverUrl: string }) {
   const room = useMatrixRoom(homeserverUrl);
   const [text, setText] = useState("");
+  const [sendError, setSendError] = useState<string>();
+
+  async function submit() {
+    const body = text;
+    setText("");
+    setSendError(undefined);
+    try {
+      await room.send(body);
+    } catch (cause) {
+      // Put the text back so nothing typed is lost, and say why.
+      setText((current) => (current === "" ? body : current));
+      setSendError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
 
   if (room.status !== "ready") {
     return (
@@ -43,9 +57,7 @@ export default function ProbeRoom({ homeserverUrl }: { homeserverUrl: string }) 
         gap="2"
         onSubmit={(event) => {
           event.preventDefault();
-          const body = text;
-          setText("");
-          void room.send(body);
+          void submit();
         }}
       >
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message" aria-label="Message" />
@@ -53,6 +65,7 @@ export default function ProbeRoom({ homeserverUrl }: { homeserverUrl: string }) 
           Send
         </Button>
       </Stack>
+      {sendError && <Text color="fg.error">Not sent: {sendError}</Text>}
     </Stack>
   );
 }

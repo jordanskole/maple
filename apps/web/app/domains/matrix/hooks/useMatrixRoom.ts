@@ -2,6 +2,7 @@ import {
   ClientEvent,
   createClient,
   EventType,
+  MatrixError,
   MsgType,
   Preset,
   RoomEvent,
@@ -62,7 +63,9 @@ async function joinOrCreateProbeRoom(client: MatrixClient, serverName: string): 
   try {
     const room = await client.joinRoom(alias);
     return room.roomId;
-  } catch {
+  } catch (cause) {
+    // Create the room only when it does not exist; any other failure is real.
+    if (!(cause instanceof MatrixError && cause.errcode === "M_NOT_FOUND")) throw cause;
     const created = await client.createRoom({
       room_alias_name: PROBE_ALIAS,
       name: "Probe",

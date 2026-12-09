@@ -20,6 +20,17 @@ else
   fail "port not pinned to 0.0.0.0"
 fi
 
+# systemd alone restarts the server: no Docker restart policy (which would
+# start a container at boot before the unit renders its config, and revive
+# scratch or restored copies), and the unit restarts on any exit.
+grep -qE '^\s*restart:' "$here/compose.yaml" && fail "compose.yaml sets a Docker restart policy" || pass "no Docker restart policy"
+grep -qx 'Restart=always' "$here/maple-matrix.service" && pass "unit restarts on any exit" || fail "unit does not use Restart=always"
+grep -q -- '--abort-on-container-exit' "$here/maple-matrix.service" && pass "unit's compose exits when the server exits" || fail "unit's compose up does not abort on container exit"
+
+# CI runs these box tests.
+ci="$here/../../.github/workflows/ci.yml"
+grep -q 'apps/matrix/test/' "$ci" && pass "CI runs the box tests" || fail "CI does not run the box tests"
+
 # .env.example does not set a Compose project name (it defaults to the folder
 # name, so a restored or scratch copy cannot take over the live project).
 grep -q '^COMPOSE_PROJECT_NAME=' "$here/.env.example" && fail ".env.example sets COMPOSE_PROJECT_NAME" || pass ".env.example leaves the project name to the folder"
