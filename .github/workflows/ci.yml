@@ -1,0 +1,92 @@
+# Checks every pull request to main, and main itself: lint, typecheck, test and
+# build for every workspace, with the same commands a developer runs locally.
+# Checks only: no deploy, no AWS credentials, no secrets.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Read-only token: this workflow also runs on pull requests from forks.
+permissions:
+  contents: read
+
+# A new push to the same pull request (or branch) cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Cancel superseded runs on pull requests only: every commit on main finishes its checks.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    # A required check on main is matched by this name: do not rename it.
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The database integration tests (Prisma stores, the timer cursor) run against
+    # the same Postgres as docker-compose.yml: major version 18, the same port and
+    # throwaway credentials as .env.example.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: maple
+          POSTGRES_PASSWORD: maple
+          POSTGRES_DB: maple
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U maple -d maple"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Use the npm version in package.json
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+
+      - name: Install
+        run: npm ci
+
+      - name: Point the tests at the CI database
+        run: cp .env.example .env
+
+      - name: Migrate and seed the database
+        run: |
+          npx --workspace=@maple/prisma prisma migrate deploy
+          npm run db:seed
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      # The database tests skip themselves when DATABASE_URL is unset; here every
+      # *.int.test.ts file in the repo must have run.
+      - name: Check the database tests ran
+        run: |
+          expected=$(git ls-files '*.int.test.ts' | wc -l)
+          ran=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | grep -cE '✓ .*\.int\.test\.ts' || true)
+          echo "Database test files: $ran ran of $expected"
+          test "$expected" -gt 0 && test "$ran" -eq "$expected"
+
+      - name: Build
+        run: npm run build
