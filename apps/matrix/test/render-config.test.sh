@@ -24,7 +24,8 @@ if bash "$box/render-config.sh" "$box" >/dev/null 2>&1; then
     if grep -qF "$want" "$out"; then pass "contains $want"; else fail "missing $want"; fi
   done
   if grep -q '\${' "$out"; then fail "unsubstituted \${...} left"; else pass "no \${...} left"; fi
-  mode="$(stat -f '%Lp' "$out" 2>/dev/null || stat -c '%a' "$out")"
+  # GNU stat first: on Linux, `stat -f` means filesystem status and succeeds.
+  mode="$(stat -c '%a' "$out" 2>/dev/null || stat -f '%Lp' "$out")"
   if [ "$mode" = "600" ]; then pass "mode 600"; else fail "mode is $mode, want 600"; fi
 else
   fail "render-config.sh failed on the example .env"

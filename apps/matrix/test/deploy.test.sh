@@ -69,7 +69,8 @@ if bash "$here/init-env.sh" "$fresh" scratch.test admin-scratch >/dev/null 2>&1;
   grep -qx 'MATRIX_SERVER_NAME=scratch.test' "$fresh/.env" && pass "server name set" || fail "server name not set"
   grep -qx 'MATRIX_ADMIN_USER=admin-scratch' "$fresh/.env" && pass "admin user set" || fail "admin user not set"
   grep -q 'changeme' "$fresh/.env" && fail "placeholder secret left" || pass "no placeholder secrets"
-  mode="$(stat -f '%Lp' "$fresh/.env" 2>/dev/null || stat -c '%a' "$fresh/.env")"
+  # GNU stat first: on Linux, `stat -f` means filesystem status and succeeds.
+  mode="$(stat -c '%a' "$fresh/.env" 2>/dev/null || stat -f '%Lp' "$fresh/.env")"
   [ "$mode" = "600" ] && pass ".env mode 600" || fail ".env mode is $mode"
   bash "$here/render-config.sh" "$fresh" >/dev/null 2>&1 && pass "fresh .env renders" || fail "fresh .env does not render"
 else
