@@ -1,0 +1,95 @@
+# An AI review of each pull request to main, posted as one PR comment that is
+# updated on every push. The review runs the pr-reviewer skill in Claude Code on
+# Jordan's Claude subscription (repository secret CLAUDE_CODE_OAUTH_TOKEN).
+#
+# Two jobs, so the agent never holds a token that can write:
+#   review   reads the PR and produces a report (read-only token);
+#   publish  posts that report as a comment (can write PR comments, runs no PR code).
+# Pull requests from forks and drafts are skipped: forks get no secrets, and
+# their text is untrusted input to an agent.
+name: Review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: review
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      # Check out main, not the PR: the skill, CLAUDE.md and .claude/ come from the
+      # trusted branch. The skill clones the PR head itself, outside this checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - id: claude
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          display_report: "false"
+          prompt: |
+            /pr-reviewer ${{ github.repository }}#${{ github.event.pull_request.number }}
+
+            This runs unattended in CI, with no one to answer questions. Run the
+            review through Step 10 (the report). Skip Step 11 entirely: do not ask
+            anything and do not post anything; a later job publishes your report.
+            Return the report, exactly as you would print it, in the `report` field.
+          claude_args: >-
+            --json-schema '{"type":"object","properties":{"report":{"type":"string"}},"required":["report"]}'
+            --allowedTools "Read,Grep,Glob,Write,Agent,Skill,Bash(jq:*),Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(mv:*),Bash(cat:*),Bash(awk:*),Bash(test:*),Bash(ls:*),Bash(date:*),Bash(basename:*),Bash(dirname:*)"
+
+  publish:
+    name: publish review
+    needs: review
+    if: ${{ needs.review.outputs.report != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # The report is Claude-authored text about untrusted code: it reaches the
+      # shell only through an environment variable, never as part of the script.
+      - name: Post or update the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUTPUT: ${{ needs.review.outputs.report }}
+        run: |
+          marker='<!-- pr-reviewer -->'
+          body_file="$RUNNER_TEMP/body.md"
+          {
+            echo "$marker"
+            echo "**AI review** (pr-reviewer skill, Claude Code) of \`${HEAD_SHA:0:12}\`. Advisory: it does not block merging."
+            echo
+            jq -r '.report' <<<"$OUTPUT"
+          } > "$body_file"
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api "repos/$REPO/issues/comments/$existing" --method PATCH -F body=@"$body_file" --jq .html_url
+          else
+            gh api "repos/$REPO/issues/$PR/comments" --method POST -F body=@"$body_file" --jq .html_url
+          fi
