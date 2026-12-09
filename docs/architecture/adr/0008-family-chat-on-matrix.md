@@ -178,7 +178,7 @@ The homeserver is someone else's program. Its box holds no source code.
 | --- | --- | --- |
 | `apps/matrix/` | **The homeserver box.** A manifest, a Compose file with the image pinned by digest, a config template with no household values in it, the proxy config, a backup script and a runbook. | `daemon`, on AWS |
 | `apps/chat/` (name open) | **Our appservice.** Code. Receives events from the homeserver, publishes typed events, offers actions such as "post a message", "request approval" and "create a room". | `function`, on AWS |
-| `apps/web/` | The client. Uses the Matrix SDK. Also serves the two small files at the family domain that tell clients where the server is. | existing |
+| `apps/web/` | The client. Uses the Matrix SDK. Also serves the two small files at the family domain that tell clients where the server is. Those files must be served with cross-origin (CORS) headers that allow any origin, or browser clients cannot read them; a static site host does not add these by default. | existing |
 | `packages/infra/` | A construct for "a small host that runs daemon boxes": the instance, its disk, its role, the open port, and the boot script that renders config from Parameter Store and starts Compose. | existing package |
 | `packages/schema/` | The chat event types, the approval event types, and the appservice registration shape. | existing package |
 
@@ -234,7 +234,7 @@ That is a weekend of work and a visible seam in the history, not a loss. Without
 
 ## Spikes
 
-Both are throwaway. The first pass on the Orin has covered steps 2 and 6 of spike A (on the Orin, not on an EC2 instance) and the idle half of step 5. What is left of A is the AWS host itself, events pushed to a function URL, the custom event type, and memory under a burst; that part still needs Jordan's go-ahead because it creates AWS resources for a day.
+Both are throwaway. The first pass on the Orin has covered step 2 of spike A, part of step 6 (an online backup restored into a clean folder on the same host) and the idle half of step 5. It has not shown a restore onto a new host or the copy to S3, so step 6 still has to be run in full once before the family depends on the server. What is left of A is the AWS host itself, events pushed to a function URL, the custom event type, and memory under a burst; that part still needs Jordan's go-ahead because it creates AWS resources for a day.
 
 **A. Homeserver on a small instance (one day).**
 
@@ -244,7 +244,8 @@ Both are throwaway. The first pass on the Orin has covered steps 2 and 6 of spik
 4. Send a custom event type from a browser with the Matrix SDK and receive it in the appservice.
 5. Measure memory at rest and under a burst.
 6. Back up, destroy the instance, restore to a new one, read the history.
-7. With room creation off and non-admin invites blocked: confirm an ordinary account cannot create a room, start a direct message or invite anyone, and that the appservice can still create rooms and invite members. This step can run on the Orin first pass.
+7. Serve the two server-discovery files from the family domain's host with cross-origin headers, and confirm the browser client finds the server through them.
+8. With room creation off and non-admin invites blocked: confirm an ordinary account cannot create a room, start a direct message or invite anyone, and that the appservice can still create rooms and invite members. This step can run on the Orin first pass.
 
 **B. Delegated sign-in (half a day, after the identity provider is chosen).**
 
