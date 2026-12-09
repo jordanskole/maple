@@ -63,6 +63,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           echo "#!/usr/bin/env bash" > "$RUNNER_TEMP/bin/git"
           echo "real_git='$(command -v git)'" >> "$RUNNER_TEMP/bin/git"
+          echo "repo_url='https://github.com/$GITHUB_REPOSITORY'" >> "$RUNNER_TEMP/bin/git"
           cat >> "$RUNNER_TEMP/bin/git" <<'SHIM'
           # Settings that can run a program, load other config or reopen a protocol.
           risky='^(core\.|protocol\.|alias\.|filter\.|include|url\.|uploadpack\.|receivepack\.|credential|diff\..*\.(textconv|command)|.*(command|program|pager|helper|editor|hookspath|fsmonitor|uploadpack|receivepack|proxy)$)'
@@ -76,17 +77,30 @@ jobs:
             [[ $key =~ $risky ]] && refuse "$1"
             return 0
           }
+          # Long options that set config, run a program or write a file. Git accepts
+          # any unambiguous prefix of a long option, so a prefix of these is refused too.
+          risky_long=(config config-env no-config upload-pack receive-pack exec output template
+            ext-diff textconv open-files-in-pager separate-git-dir reference reference-if-able
+            server-option)
           args=("$@")
           for ((i = 0; i < ${#args[@]}; i++)); do
             arg=${args[i]}
             case "$arg" in
               -c) check_key "${args[i+1]:-}" ;;
               -c*) check_key "${arg#-c}" ;;
-              --config-env=*) check_key "${arg#--config-env=}" ;;
-              --config-env) check_key "${args[i+1]:-}" ;;
-              --upload-pack*|-u|--receive-pack*|--exec*|--output*|--template*|--ext-diff|--textconv|--open-files-in-pager*)
-                refuse "$arg" ;;
+              --?*)
+                name=${arg#--}; name=${name%%=*}
+                for long in "${risky_long[@]}"; do
+                  [[ ${#name} -ge 3 && $long == "$name"* ]] && refuse "$arg"
+                done ;;
             esac
+            # Remote addresses: only this repository, over https.
+            if [[ $arg == *://* || $arg == *::* || $arg =~ ^[^/]+@[^/]+: ]]; then
+              case "$arg" in
+                "$repo_url"|"$repo_url".git) ;;
+                *) refuse "$arg" ;;
+              esac
+            fi
           done
           exec "$real_git" "$@"
           SHIM
@@ -113,7 +127,7 @@ jobs:
           claude_args: >-
             --json-schema '{"type":"object","properties":{"report":{"type":"string"}},"required":["report"]}'
             --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(jq:*),Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(test:*),Bash(ls:*),Bash(date:*),Bash(basename:*),Bash(dirname:*)"
-            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(//home/runner/work/_temp/**),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
 
   publish:
     name: publish review
@@ -153,7 +167,7 @@ jobs:
             printf '%s\n' "$report"
           } > "$body_file"
           existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$existing" ]; then
             gh api "repos/$REPO/issues/comments/$existing" --method PATCH -F body=@"$body_file" --jq .html_url
           else
