@@ -90,15 +90,23 @@ Backups stay on the host's own disk for now. Copy them off it (`scp <host>:/srv/
 /srv/maple/matrix/restore.sh <archive> /srv/maple/matrix-restore
 # From your computer:
 apps/matrix/deploy.sh <host> /srv/maple/matrix-restore
-# On the host, to run it beside the live server: change MATRIX_PORT and
-# COMPOSE_PROJECT_NAME in /srv/maple/matrix-restore/.env, then
+# On the host, to run it beside the live server: change MATRIX_PORT in
+# /srv/maple/matrix-restore/.env (e.g. to 8028), then
 cd /srv/maple/matrix-restore && ./render-config.sh . && docker compose up -d
 ```
 
-`restore.sh` refuses a folder that is not empty. It rebuilds the database from the latest backup in the archive. A restored server must keep the same server name.
+`restore.sh` refuses a folder that is not empty. It rebuilds the database from the latest backup in the archive. A restored server must keep the same server name. Compose names each copy after its folder (`matrix-restore`), so a copy can never take over the live box's containers; a forgotten port change fails on the port clash.
 
-To replace the live server with a restore: stop it, move `/srv/maple/matrix` aside, restore into `/srv/maple/matrix`, deploy, start. Remove a test copy with `docker compose down` and then delete its folder through a container, since its files are owned by root:
-`docker run --rm -v /srv/maple:/m busybox rm -rf /m/matrix-restore`.
+To replace the live server with a restore: stop it, move `/srv/maple/matrix` aside, restore into `/srv/maple/matrix`, deploy, start.
+
+To remove a test copy: `docker compose down` in its folder, then delete the folder through a container (its files are owned by root). Mount only the copy, never `/srv/maple`:
+
+```bash
+docker run --rm -v /srv/maple/matrix-restore:/r \
+  busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 \
+  sh -c 'rm -rf /r/* /r/.[!.]*'
+rmdir /srv/maple/matrix-restore
+```
 
 ## Upgrading continuwuity
 

@@ -41,6 +41,13 @@ fi
 for f in .env generated; do
   [ -e "$stage/$f" ] && cp -R "$stage/$f" "$target/$f"
 done
-[ -f "$target/.env" ] && chmod 600 "$target/.env"
+if [ -f "$target/.env" ]; then
+  # Older boxes set COMPOSE_PROJECT_NAME in .env. Drop it, so Compose names
+  # the restored copy after its folder and it cannot take over the live box.
+  grep -v '^COMPOSE_PROJECT_NAME=' "$target/.env" >"$target/.env.tmp" || true
+  mv "$target/.env.tmp" "$target/.env"
+  chmod 600 "$target/.env"
+fi
 
 echo "restored database backup #$latest into $target/data"
+echo "before starting it beside the live server, change MATRIX_PORT in $target/.env"

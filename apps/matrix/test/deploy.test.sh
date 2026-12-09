@@ -26,6 +26,34 @@ for f in .env data/x backups/y generated/continuwuity.toml; do
 done
 grep -qx secret "$target/.env" && pass ".env unchanged" || fail ".env changed"
 
+# A backup folder under any name inside the box survives a deploy.
+mkdir -p "$target/archives"
+echo bk >"$target/archives/matrix-1.tar.gz"
+bash "$here/deploy.sh" "" "$target" >/dev/null 2>&1
+[ -f "$target/archives/matrix-1.tar.gz" ] && pass "deploy keeps a renamed backup folder" || fail "deploy deleted archives/matrix-1.tar.gz"
+
+# deploy.sh refuses a non-empty folder that is not a box, and leaves it alone.
+notbox="$(mktemp -d)"
+mkdir -p "$notbox/Documents"
+echo thesis >"$notbox/Documents/thesis.txt"
+echo keep >"$notbox/mybackups.tgz"
+if bash "$here/deploy.sh" "" "$notbox" >/dev/null 2>&1; then
+  fail "deploy accepted a non-empty folder that is not a box"
+else
+  pass "deploy refuses a non-empty folder that is not a box"
+fi
+[ -f "$notbox/Documents/thesis.txt" ] && [ -f "$notbox/mybackups.tgz" ] && pass "non-box folder untouched" || fail "non-box folder changed"
+[ -e "$notbox/compose.yaml" ] && fail "box files copied into a non-box folder" || pass "nothing copied into a non-box folder"
+rm -rf "$notbox"
+
+# deploy.sh refuses a relative destination.
+if bash "$here/deploy.sh" "" "relative/box" >/dev/null 2>&1; then
+  fail "deploy accepted a relative destination"
+  rm -rf relative
+else
+  pass "deploy refuses a relative destination"
+fi
+
 # init-env.sh refuses to overwrite an existing .env.
 if bash "$here/init-env.sh" "$target" example.org someone >/dev/null 2>&1; then
   fail "init-env.sh overwrote an existing .env"

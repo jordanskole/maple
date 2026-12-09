@@ -24,3 +24,10 @@ packages/prisma/src/generated
 
 # Machine-specific Claude Code notes
 CLAUDE.local.md
+
+# Matrix box run-time files (rendered config holds tokens; data and backups
+# hold every message)
+apps/matrix/generated/
+apps/matrix/data/
+apps/matrix/db-backups/
+apps/matrix/backups/

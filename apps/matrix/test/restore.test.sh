@@ -23,7 +23,7 @@ echo manifest >"$src/db-backups/private/2/MANIFEST-000005"
 echo sst8 >"$src/db-backups/shared_checksum/000008_sABC_1427.sst"
 echo unlisted >"$src/db-backups/shared_checksum/000099_sABC_1.sst"
 echo picture >"$src/data/media/abc"
-echo 'MATRIX_SERVER_NAME=example.org' >"$src/.env"
+printf 'MATRIX_SERVER_NAME=example.org\nCOMPOSE_PROJECT_NAME=matrix\nMATRIX_PORT=8008\n' >"$src/.env"
 echo 'server_name = "example.org"' >"$src/generated/continuwuity.toml"
 archive="$work/matrix-test.tar.gz"
 tar -czf "$archive" -C "$src" .
@@ -38,6 +38,8 @@ if bash "$here/restore.sh" "$archive" "$target" >/dev/null 2>&1; then
   [ "$(cat "$target/data/media/abc" 2>/dev/null)" = picture ] && pass "media restored" || fail "media missing"
   [ -f "$target/.env" ] && pass ".env restored" || fail ".env missing"
   [ -e "$target/db-backups" ] && fail "raw backup left in target" || pass "no raw backup left in target"
+  grep -q '^COMPOSE_PROJECT_NAME=' "$target/.env" && fail "restored .env keeps the live project name" || pass "restored .env has no project name (Compose uses the folder name)"
+  grep -qx 'MATRIX_SERVER_NAME=example.org' "$target/.env" && pass "restored .env keeps the server name" || fail "restored .env lost the server name"
 else
   fail "restore into a fresh folder failed"
 fi
