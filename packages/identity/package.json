@@ -25,7 +25,9 @@
   "dependencies": {
     "@aws-sdk/client-ssm": "^3.1187.0",
     "@maple/prisma": "*",
-    "@maple/schema": "*"
+    "@maple/schema": "*",
+    "oidc-client-ts": "^3.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.164",
