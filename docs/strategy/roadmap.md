@@ -8,12 +8,12 @@ History lives in `decisions.md` and `delegations/`; this file says only where th
 - **Scaffold** (PR #1): repo laid out like bankql; `@maple/schema` as the source of truth (scopes, permissions, event and action registries, automation config, XState factory); dev identity stand-in; Prisma on Postgres 18; `apps/web` with a placeholder chat and an empty automations screen.
 - **Automation runner** (PR #2): Lambda durable functions behind the run-context and run-control seam, a one-to-one port of Prior Art's runner with `wait` only. Every pass-list item in ADR 0001 passed in the project. Stacks are deployed and kept; the timer is disabled. Detail: `delegations/2026-12-08-worker-durable-functions-app.md`.
 - **CI** (PR #4): the `checks` job on every PR and push to `main`, plus an advisory AI review comment.
-- **Matrix homeserver, first pass** (PR #5): continuwuity on the Orin, home network only, with Jordan's account and two test accounts. All five pass-list items passed. Detail: `delegations/2026-12-08-worker-matrix-on-orin.md`. Architect's ADR 0008 is in PR #6 (open).
+- **Matrix homeserver, first pass** (PR #5): continuwuity on the Orin, home network only, with Jordan's account and two test accounts. All five pass-list items passed. Detail: `delegations/2026-12-08-worker-matrix-on-orin.md`; design in `docs/architecture/adr/0008-family-chat-on-matrix.md` (proposed).
 
 **With Jordan**
 - Make `checks` a required check on `main`; decide the Node version pin (24 pinned, 26 on his machine).
 - On the Orin: restart the Matrix service so its latest config applies; move its data to the NVMe drive (stop the service first).
-- Neon, by hand: read the terms, turn on two-step sign-in, set the compute maximum to the smallest size and a spending alert.
+- Neon, by hand, before real mail goes in: read the terms, turn on two-step sign-in, set the compute maximum to the smallest size and a spending alert so the capped card is not the first thing to trip. (The paid no-minimum plan and the capped card are decided and in place; see decisions.md.) A nightly export of the database to S3 must be running before real mail goes in; it is not built yet and belongs with the next runner pass.
 - Choose the identity provider (`open-questions/identity.md`). Matrix sign-in for the rest of the family depends on it.
 - Confirm or change: events stored as JSON in S3 against the Parquet rule; the third storage bucket and whether hearth's appointments, tasks and people stay in SQL (`open-questions/data-store.md`); the model ladder (`open-questions/model-ladder.md`); what he had in mind for Firecracker (`open-questions/firecracker.md`); whether a spend limit is set on the AWS project (`open-questions/spend-limit-behaviour.md`).
 - Whether to brief product: agent naming (`open-questions/agent-hatching.md`), how approval reads in the chat, how a small child signs in.
@@ -32,7 +32,7 @@ History lives in `decisions.md` and `delegations/`; this file says only where th
 - No by-hand account setup (Twilio registration, new Proton or Apple accounts) until the slice-one design is agreed.
 
 ## Next
-- **First slice: school mail and calendar onto Skylight, through the family chat** (decided 2026-12-07). Needs, beyond the passes above: the mail collector with Proton Bridge on the Orin (spike not yet run, including a second Bridge instance), the extractor, the calendar writer, and DuckDB reading Parquet from S3 (spike not yet run).
+- **First slice: school mail and calendar onto Skylight, through the family chat** (decided 2026-12-07). Needs, beyond the passes above: the mail collector, the extractor and the calendar writer. Two spikes gate it and have not been run (each needs a worker session Jordan starts): Proton Bridge headless on the Orin, including a second instance for the second parent; and DuckDB reading Parquet from S3 in a function. Earlier reviews of the original specs: `docs/product/family-agent-chat-spec-review.md`, `docs/architecture/reviews/2026-12-07-family-agent-chat-specs.md`.
 - Resolve `open-questions/local-vs-cloud-split.md` and `orchestration-platform.md` (architect). The Orin side of `iac-tool.md` is still open; the first Orin box now exists as a working example.
 - Resolve `open-questions/approval-model.md` (product) before any texting, sends or store carts.
 - Decide when and how chat is reachable away from home: the small AWS host in ADR 0008, or another route (`open-questions/chat-interface.md`).
