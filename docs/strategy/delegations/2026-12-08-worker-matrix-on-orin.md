@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 to: worker-matrix-orin
 sent: 2026-12-08
 ---
@@ -59,4 +59,12 @@ A one-line acknowledgement now. Then a short summary when the spec is approved a
   - On the Orin: Jordan's login joins the docker group (effectively root; accepted); Jordan runs the one-time sudo setup and the reboot.
   - Plain HTTP on the home network; TLS by DNS challenge is a follow-up because it needs DNS changes.
   - The web proof is a dev-only page in `apps/web`; the existing chat screen and sign-in are unchanged.
-  - Found: no Compose plugin on the Orin and sudo needs a password; continuwuity's docs show appservice registration only through the admin room, so registering by startup command is the real test.
+- 2026-12-08 (done, per worker): PR #5 (branch `matrix-orin`), since merged by Jordan.
+  - Pass list, all passed: (1) the ARM64 image runs and systemd brought it back 23 seconds after a reboot; (2) the appservice registers from config at startup with no admin-room step, re-registers cleanly on restart, and a wrong token is refused; (3) two test accounts chatted from a dev-only page in `apps/web` using the Matrix JS SDK, about 120 ms between sessions; (4) online backup with no downtime, restored into a clean folder with history intact; (5) idle use 94 MiB of memory, 0% CPU, 76 MB database, 141 MB image.
+  - Running on the Orin: a systemd unit running Docker Compose, plain HTTP on the home network, holding Jordan's account (server admin) and two test accounts. Runbook: `apps/matrix/README.md`.
+  - Hard to change now: the server name is in use with real data; Jordan's account exists in first-name form; the test account names and the test prefix are permanently taken.
+  - Departures from ADR 0008 (none show it wrong): on the Orin, not EC2; password sign-in, not delegated sign-in; no reverse proxy or TLS; accounts created by a one-shot maintenance run; backups stay on the Orin. ADR 0008's unverified point on startup appservice registration now holds; delegated sign-in and network storage were not tested.
+  - Open risks: data on the SD card until the NVMe move (stop the service before copying); backups do not leave the Orin; no TLS, so real family accounts should wait for TLS or delegated sign-in; a config change made late in the pass takes effect only after a service restart that Jordan runs.
+  - Paths: `apps/matrix/`, a matrix domain and dev route in `apps/web`, the spec and plan under `docs/superpowers/`.
+  - Next for Jordan: agent naming (`open-questions/agent-hatching.md`).
+  - Found during the spec stage: no Compose plugin on the Orin and sudo needs a password; continuwuity's docs show appservice registration only through the admin room, so registering by startup command is the real test.
