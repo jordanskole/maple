@@ -106,7 +106,7 @@ What the Orin's role may do in slice one, and nothing else: send to the event in
 
 - One mechanism for both locations, at the price of queue latency (a second or two) on every action call. Fine for mail and calendar; chat replies do not go through it.
 - Clone-and-deploy is a config file, AWS credentials and an Orin enrolment code.
-- No fixed cost, except a few cents a month to store the Orin's images in the AWS registry. Building the images on the Orin from the repo would make that zero; I would pay the cents.
+- No fixed cost, except a few cents a month to store the Orin's images in the AWS registry. (ADR 0008, still proposed, would add about $11 a month for a chat server.) Building the images on the Orin from the repo would make that zero; I would pay the cents.
 - The Orin can be rebuilt from the repo: flash, install the agent, enrol, deploy. Proton Bridge's sign-in is the one step that stays by hand (ADR 0005).
 - Losing the internet at home stops Orin boxes from publishing; they keep a local outbox and catch up. Queues hold work for the Orin for up to 14 days (from memory).
 

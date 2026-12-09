@@ -144,7 +144,7 @@ What this needs from the identity provider: it must speak standard OpenID Connec
 
 ### Agents as participants
 
-- **One appservice owns every agent account.** It reserves an account-name prefix, and each agent record (ADR 0003) maps to one account under it.
+- **One appservice owns every agent account.** It reserves an account-name prefix, and each agent record (ADR 0003) maps to one account under it. The reservation must be exclusive, and no member account may ever fall under the prefix, because the approval card trusts "sender is an agent account". Two things hold that: member account names are UUIDs, so choose a prefix no UUID can start with (one containing a letter outside a to f); and the homeserver should refuse a non-appservice account inside an exclusive namespace, including one created by delegated sign-in. The second is not verified.
 - The appservice posts as any of its agents with its own token. Agents have no passwords and no sessions of their own.
 - An agent can be in a room only if its owner's grants allow it. The appservice checks before joining.
 - The appservice creates the rooms. That lets it set who is in each room, including the parents in rooms that involve a kid, and it means a kid cannot create a room the parents are not in. How visible that is to the kids is a product question.
@@ -236,7 +236,7 @@ That is a weekend of work and a visible seam in the history, not a loss. Without
 
 ## Spikes
 
-Both are throwaway. The first pass on the Orin has covered step 2 of spike A, part of step 6 (an online backup restored into a clean folder on the same host) and the idle half of step 5. It has not shown a restore onto a new host or the copy to S3, so step 6 still has to be run in full once before the family depends on the server. What is left of A is the AWS host itself, events pushed to a function URL, the custom event type, and memory under a burst; that part still needs Jordan's go-ahead because it creates AWS resources for a day.
+Both are throwaway. The first pass on the Orin has covered step 2 of spike A, part of step 6 (an online backup restored into a clean folder on the same host) and the idle half of step 5. It has not shown a restore onto a new host or the copy to S3, so step 6 still has to be run in full once before the family depends on the server. What is left of A is step 1 (the AWS host), step 3 (events pushed to a function URL and posting back as an agent), step 4 (the custom event type), the burst half of step 5, step 6 in full, step 7 (the discovery files) and step 8 (the room settings). Only step 8 can run on the Orin. The rest needs Jordan's go-ahead because it creates AWS resources for a day.
 
 **A. Homeserver on a small instance (one day).**
 
@@ -254,7 +254,8 @@ Both are throwaway. The first pass on the Orin has covered step 2 of spike A, pa
 1. Point the homeserver at the identity provider. Confirm an account is created on first sign-in with the account name from our claim.
 2. Sign in from the browser with the Matrix SDK through that flow.
 3. Confirm the appservice still works with password sign-in turned off.
-4. Remove a member at the identity provider and see what happens to their Matrix session. Confirm we can end it from our side (deactivate the account or log out its devices by admin command).
+4. Try to sign in with a claim whose value falls under the agent prefix, and confirm the homeserver refuses to create the account.
+5. Remove a member at the identity provider and see what happens to their Matrix session. Confirm we can end it from our side (deactivate the account or log out its devices by admin command).
 
 If B fails with the chosen provider, the fallbacks are, in order: Tuwunel or Synapse with signed-token sign-in, where our backend issues a short-lived token after our own sign-in; or a different provider. I could not confirm that continuwuity has a signed-token sign-in of its own.
 
@@ -299,6 +300,7 @@ If B fails with the chosen provider, the fallbacks are, in order: Tuwunel or Syn
 - **Reported by the first pass on the Orin, not repeated by me:** continuwuity accepts an appservice registration through its startup commands; online backup and restore keep history; about 94 MiB of memory at idle on ARM64.
 - **Verified from continuwuity's configuration reference (2026-12-08), after review:** `allow_room_creation` (default on; appservices and admins exempt when off) and `block_non_admin_invites` (default off). I found no setting for access-token lifetime or for ending sessions when the identity provider's session ends.
 - **Not verified:**
+  - That continuwuity refuses to create an account inside an appservice's exclusive namespace through delegated sign-in.
   - That the two room settings behave as documented, and that the invite block leaves the appservice's agent accounts able to invite.
   - What happens to a member's Matrix sessions and devices when they are removed at the identity provider. Matrix access tokens normally outlive the provider's session, so removal must also deactivate the Matrix account. ADR 0003's grants assume access can be withdrawn; until this is checked, treat removal as a two-step action.
   - That continuwuity's delegated sign-in works with Cognito, and what it does to appservices when password sign-in is off.
