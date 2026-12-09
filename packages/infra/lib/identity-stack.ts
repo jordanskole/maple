@@ -56,7 +56,7 @@ export class IdentityStack extends Stack {
 
     const client = pool.addClient("Web", {
       generateSecret: false,
-      authFlows: {},
+      authFlows: { userSrp: true },
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.PROFILE],
@@ -70,6 +70,11 @@ export class IdentityStack extends Stack {
       refreshTokenValidity: Duration.days(30),
       preventUserExistenceErrors: true,
     });
+
+    // Sign-in is the hosted page's code grant. CDK adds ALLOW_REFRESH_TOKEN_AUTH to any explicit
+    // flows, but refresh-token rotation needs it off (refresh goes through the token endpoint),
+    // so pin the list: SRP only, which still passes every token through the trigger.
+    (client.node.defaultChild as cognito.CfnUserPoolClient).addPropertyOverride("ExplicitAuthFlows", ["ALLOW_USER_SRP_AUTH"]);
 
     new cognito.CfnManagedLoginBranding(this, "Branding", {
       userPoolId: pool.userPoolId,

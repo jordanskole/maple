@@ -116,6 +116,8 @@ export async function awsAccountDeps(): Promise<AccountDeps & { close(): Promise
         where: { provider_providerUserId: { provider: COGNITO_PROVIDER, providerUserId: sub } },
         select: { memberId: true },
       }),
+    findLinkByMember: (memberId) =>
+      prisma.identityLink.findFirst({ where: { provider: COGNITO_PROVIDER, memberId }, select: { providerUserId: true } }),
     createLink: async (sub, memberId) => {
       await prisma.identityLink.create({ data: { provider: COGNITO_PROVIDER, providerUserId: sub, memberId } });
     },

@@ -41,6 +41,11 @@ describe("IdentityStack", () => {
     expect(client.RefreshTokenValidity).toBe(43200);
   });
 
+  it("allows no direct API sign-in flows beyond SRP, and no refresh-token auth (rotation needs it off)", () => {
+    const client = Object.values(template.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    expect(client.ExplicitAuthFlows).toEqual(["ALLOW_USER_SRP_AUTH"]);
+  });
+
   it("wires a 5-second pre token generation trigger on Node 24 arm64", () => {
     template.hasResourceProperties("AWS::Cognito::UserPool", {
       LambdaConfig: Match.objectLike({ PreTokenGeneration: Match.anyValue() }),

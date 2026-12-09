@@ -42,10 +42,11 @@ function fakes() {
       return member.id;
     },
     findLink: async (sub) => links.find((l) => l.providerUserId === sub) ?? null,
+    findLinkByMember: async (memberId) => links.find((l) => l.memberId === memberId) ?? null,
     createLink: async (sub, memberId) => void links.push({ provider: COGNITO_PROVIDER, providerUserId: sub, memberId }),
     generatePassword: () => "Generated-Pass-1",
   };
-  return { deps, users, members, links };
+  return { deps, users, members, links, households };
 }
 
 const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", role: "parent" as const, username: "parent-a" };
@@ -89,10 +90,31 @@ describe("addMember", () => {
     expect(links).toHaveLength(1);
   });
 
-  it("refuses a username linked to a different member", async () => {
-    const { deps } = fakes();
+  it("re-run with --new-household creates no second household or member", async () => {
+    const { deps, members, links, households } = fakes();
+    const input = { name: "Parent A", role: "parent" as const, username: "parent-a", newHousehold: "Home" };
+    const first = await addMember(deps, input);
+    const again = await addMember(deps, input);
+    expect(again).toEqual({ memberId: first.memberId, repaired: false });
+    expect(households.size).toBe(2);
+    expect(members).toHaveLength(1);
+    expect(links).toHaveLength(1);
+  });
+
+  it("re-run for a linked username with a different name creates no member and returns the linked one", async () => {
+    const { deps, members } = fakes();
+    const first = await addMember(deps, parentInput);
+    const again = await addMember(deps, { ...parentInput, name: "Parent Typo" });
+    expect(again).toEqual({ memberId: first.memberId, repaired: false });
+    expect(members).toHaveLength(1);
+  });
+
+  it("refuses a second account for a member who already has one", async () => {
+    const { deps, users, links } = fakes();
     await addMember(deps, parentInput);
-    await expect(addMember(deps, { ...parentInput, name: "Parent B" })).rejects.toThrow(/linked to another member/);
+    await expect(addMember(deps, { ...parentInput, username: "parent-a-typo" })).rejects.toThrow(/already has an account/);
+    expect(users).toHaveLength(1);
+    expect(links).toHaveLength(1);
   });
 });
 

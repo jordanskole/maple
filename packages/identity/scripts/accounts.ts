@@ -15,6 +15,7 @@ export interface AccountDeps {
   findOrCreateHousehold(input: { householdId?: string; newHousehold?: string }): Promise<string>;
   findOrCreateMember(input: { householdId: string; displayName: string; role: Role }): Promise<string>;
   findLink(sub: string): Promise<{ memberId: string } | null>;
+  findLinkByMember(memberId: string): Promise<{ providerUserId: string } | null>;
   createLink(sub: string, memberId: string): Promise<void>;
   generatePassword(): string;
 }
@@ -47,14 +48,15 @@ export async function addMember(
     const byEmail = await deps.findByEmail(email);
     if (byEmail && byEmail.username !== existing?.username) throw new Error(`That email already used by another account`);
   }
+  // A linked account is done: create nothing, even if the name or household given differ.
+  const existingLink = existing ? await deps.findLink(existing.sub) : null;
+  if (existingLink) return { memberId: existingLink.memberId, repaired: false };
 
   const householdId = await deps.findOrCreateHousehold(input);
   const memberId = await deps.findOrCreateMember({ householdId, displayName: input.name, role: input.role });
+  if (await deps.findLinkByMember(memberId)) throw new Error(`${input.name} already has an account`);
 
   if (existing) {
-    const link = await deps.findLink(existing.sub);
-    if (link && link.memberId !== memberId) throw new Error(`Username ${username} is linked to another member`);
-    if (link) return { memberId, repaired: false };
     await deps.createLink(existing.sub, memberId);
     return { memberId, repaired: true };
   }
