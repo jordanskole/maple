@@ -79,20 +79,39 @@ jobs:
           }
           # Long options that set config, run a program or write a file. Git accepts
           # any unambiguous prefix of a long option, so a prefix of these is refused too.
+          # Long options that set config, run a program, read outside the repository or
+          # write a file. Git accepts any unambiguous prefix of a long option, and some of
+          # these have longer forms (--exec-path), so either kind of match is refused.
           risky_long=(config config-env no-config upload-pack receive-pack exec output template
             ext-diff textconv open-files-in-pager separate-git-dir reference reference-if-able
-            server-option)
+            server-option no-index git-dir work-tree namespace super-prefix recurse-submodules
+            recursive)
+          # -C may only point at the review clone or this checkout.
+          allowed_dir() {
+            local dir; dir=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+            case "$dir/" in
+              "$HOME/.cache/pr-reviewer/"*|"${TMPDIR:-/tmp}/pr-reviewer/"*|"$GITHUB_WORKSPACE/"*) return 0 ;;
+            esac
+            return 1
+          }
           args=("$@")
+          dir_args=()
+          sub=
           for ((i = 0; i < ${#args[@]}; i++)); do
             arg=${args[i]}
             case "$arg" in
-              -c) check_key "${args[i+1]:-}" ;;
+              -c) check_key "${args[i+1]:-}"; [[ -z $sub ]] && i=$((i + 1)); continue ;;
               -c*) check_key "${arg#-c}" ;;
+              -C)
+                allowed_dir "${args[i+1]:-}" || refuse "-C ${args[i+1]:-}"
+                dir_args=(-C "${args[i+1]}"); i=$((i + 1)); continue ;;
               --?*)
                 name=${arg#--}; name=${name%%=*}
                 for long in "${risky_long[@]}"; do
-                  [[ ${#name} -ge 3 && $long == "$name"* ]] && refuse "$arg"
+                  [[ ${#name} -ge 3 && ( $long == "$name"* || $name == "$long"* ) ]] && refuse "$arg"
                 done ;;
+              -*) ;;
+              *) [[ -z $sub ]] && sub=$arg ;;
             esac
             # Remote addresses: only this repository, over https.
             if [[ $arg == *://* || $arg == *::* || $arg =~ ^[^/]+@[^/]+: ]]; then
@@ -102,6 +121,10 @@ jobs:
               esac
             fi
           done
+          # Outside a work tree, git diff falls back to --no-index and reads any file.
+          if [[ $sub == diff ]] && ! "$real_git" "${dir_args[@]}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            refuse "diff outside a repository"
+          fi
           exec "$real_git" "$@"
           SHIM
           chmod +x "$RUNNER_TEMP/bin/git"
@@ -123,11 +146,13 @@ jobs:
             anything and do not post anything; a later job publishes your report.
             Nothing persists between CI runs, so skip the state file and its lock
             (writing files is not allowed here) and treat every run as a first review.
+            Some tools the skill mentions are not available here: filter gh output
+            with gh's own --jq flag instead of piping to jq, and do without date.
             Return the report, exactly as you would print it, in the `report` field.
           claude_args: >-
             --json-schema '{"type":"object","properties":{"report":{"type":"string"}},"required":["report"]}'
-            --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(jq:*),Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(test:*),Bash(ls:*),Bash(date:*),Bash(basename:*),Bash(dirname:*)"
-            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(//home/runner/work/_temp/**),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(test:*),Bash(ls:*),Bash(basename:*),Bash(dirname:*)"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(//home/runner/work/_temp/**),Bash(jq:*),Bash(date:*),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
 
   publish:
     name: publish review
