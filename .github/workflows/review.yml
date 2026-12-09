@@ -24,7 +24,11 @@ concurrency:
 jobs:
   review:
     name: review
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    # Dependabot's pull requests get no repository secrets, so they are skipped too.
+    if: >-
+      ${{ !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -40,6 +44,37 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
+      # The agent reads text from the PR, so treat it as able to run whatever its
+      # tools allow. Git is its widest tool: turn off hooks and every protocol but
+      # https, and refuse the options that run a program or write a file.
+      - name: Fence git for the agent
+        run: |
+          cat > "$RUNNER_TEMP/gitconfig" <<'CONFIG'
+          [core]
+            hooksPath = /dev/null
+            fsmonitor = false
+          [protocol]
+            allow = never
+          [protocol "https"]
+            allow = always
+          CONFIG
+          echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
+          echo "GIT_CONFIG_NOSYSTEM=1" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/bin"
+          real_git=$(command -v git)
+          cat > "$RUNNER_TEMP/bin/git" <<SHIM
+          #!/usr/bin/env bash
+          for arg in "\$@"; do
+            case "\$arg" in
+              -c|-c*|--config*|--upload-pack*|-u|--receive-pack*|--exec*|--output*|--template*|--ext-diff|--textconv|--open-files-in-pager*|--config-env*)
+                echo "git option refused in CI review: \$arg" >&2; exit 1 ;;
+            esac
+          done
+          exec "$real_git" "\$@"
+          SHIM
+          chmod +x "$RUNNER_TEMP/bin/git"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - id: claude
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         env:
@@ -54,10 +89,13 @@ jobs:
             This runs unattended in CI, with no one to answer questions. Run the
             review through Step 10 (the report). Skip Step 11 entirely: do not ask
             anything and do not post anything; a later job publishes your report.
+            Nothing persists between CI runs, so skip the state file and its lock
+            (writing files is not allowed here) and treat every run as a first review.
             Return the report, exactly as you would print it, in the `report` field.
           claude_args: >-
             --json-schema '{"type":"object","properties":{"report":{"type":"string"}},"required":["report"]}'
-            --allowedTools "Read,Grep,Glob,Write,Agent,Skill,Bash(jq:*),Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(mv:*),Bash(cat:*),Bash(awk:*),Bash(test:*),Bash(ls:*),Bash(date:*),Bash(basename:*),Bash(dirname:*)"
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(jq:*),Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(test:*),Bash(ls:*),Bash(date:*),Bash(basename:*),Bash(dirname:*)"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
 
   publish:
     name: publish review
@@ -69,7 +107,8 @@ jobs:
       pull-requests: write
     steps:
       # The report is Claude-authored text about untrusted code: it reaches the
-      # shell only through an environment variable, never as part of the script.
+      # shell only through an environment variable, never as part of the script,
+      # and it is not posted if it is empty or contains anything shaped like a token.
       - name: Post or update the review comment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,11 +119,20 @@ jobs:
         run: |
           marker='<!-- pr-reviewer -->'
           body_file="$RUNNER_TEMP/body.md"
+          report=$(jq -r '.report // empty' <<<"$OUTPUT")
+          if [ -z "$report" ]; then
+            echo "The review returned no report; nothing to post." >&2
+            exit 1
+          fi
+          if grep -qE 'sk-ant-|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_' <<<"$report"; then
+            echo "The report contains something shaped like a token; not posting it." >&2
+            exit 1
+          fi
           {
             echo "$marker"
             echo "**AI review** (pr-reviewer skill, Claude Code) of \`${HEAD_SHA:0:12}\`. Advisory: it does not block merging."
             echo
-            jq -r '.report' <<<"$OUTPUT"
+            printf '%s\n' "$report"
           } > "$body_file"
           existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
             --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")

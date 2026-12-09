@@ -78,12 +78,14 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/test.log"
 
-      # The database tests skip themselves when DATABASE_URL is unset; here they must run.
+      # The database tests skip themselves when DATABASE_URL is unset; here every
+      # *.int.test.ts file in the repo must have run.
       - name: Check the database tests ran
         run: |
+          expected=$(git ls-files '*.int.test.ts' | wc -l)
           ran=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | grep -cE '✓ .*\.int\.test\.ts' || true)
-          echo "Database test files that ran: $ran"
-          test "$ran" -ge 3
+          echo "Database test files: $ran ran of $expected"
+          test "$expected" -gt 0 && test "$ran" -eq "$expected"
 
       - name: Build
         run: npm run build
