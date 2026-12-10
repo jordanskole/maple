@@ -40,3 +40,5 @@ opened: 2026-12-06
 - Repo shape for a box that is someone else's binary.
 - The server name (apex domain with delegation or a subdomain), backup, and archiving room events to our own store.
 - How logins map to our member ids so a small child never handles a password.
+
+**Update 2026-12-10 (Jordan, see decisions.md):** Matrix is dropped. Two passes ran: continuwuity on the Orin, then on AWS with sign-in through Cognito. The server worked; single sign-in did not feel like one app (continuwuity's own consent page and browser session, the wrong member shown on a shared device after sign-out). Code and AWS host removed; the why is in ADR 0008's outcome. Jordan's lean: roll our own on the schema's message shape, perhaps borrowing ideas from the Matrix spec. Still to settle: that choice, and what a self-built chat must cover (live delivery, history and catch-up, read state, the agent hook).

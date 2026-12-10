@@ -23,6 +23,13 @@ describe("IdentityStack", () => {
     expect(pool.Properties.UsernameConfiguration).toEqual({ CaseSensitive: false });
   });
 
+  it("keeps the retired matrix_name attribute, which Cognito can never remove", () => {
+    const pool = Object.values(template.findResources("AWS::Cognito::UserPool"))[0]!;
+    expect(pool.Properties.Schema).toContainEqual(
+      expect.objectContaining({ Name: "matrix_name", AttributeDataType: "String", Mutable: true }),
+    );
+  });
+
   it("keeps the user pool when the stack is deleted", () => {
     template.hasResource("AWS::Cognito::UserPool", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
   });

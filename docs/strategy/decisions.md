@@ -163,3 +163,7 @@
 ## 2026-12-07 — Spend target: about $50 a month
 - **Why:** Jordan's ceiling for running cost. Designs are sized to fit it, and a spend limit that pauses the project is a reliability risk to design around.
 - **Decided by:** Jordan
+
+## 2026-12-10 — Matrix dropped as the family chat's backend; code and AWS host removed
+- **Why:** A second pass put continuwuity on a small EC2 instance with sign-in delegated to Cognito. It worked, but never felt like one app: continuwuity always shows its own consent page, keeps its own browser session (so after a sign-out a shared device showed the previous member's account), and has no token login to avoid either. Its accounts are also tied to the identity provider's user rather than our member, and names are permanent. Jordan judged the jank not worth the shortcut and Matrix servers less mature than hoped. The MapleMatrix stack, its data volume, backup bucket and secret were deleted; `apps/matrix`, the web `matrix` domain and `/dev/matrix` were removed. ADR 0008 is rejected, with an outcome section. What replaces it is open (`open-questions/chat-interface.md`); the lean is a chat of our own on the schema's message shape. Synapse (token login) was the untried alternative.
+- **Decided by:** Jordan
