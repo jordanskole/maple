@@ -26,7 +26,13 @@ describe("IdentityStack", () => {
   it("keeps the retired matrix_name attribute, which Cognito can never remove", () => {
     const pool = Object.values(template.findResources("AWS::Cognito::UserPool"))[0]!;
     expect(pool.Properties.Schema).toContainEqual(
-      expect.objectContaining({ Name: "matrix_name", AttributeDataType: "String", Mutable: true }),
+      expect.objectContaining({
+        Name: "matrix_name",
+        AttributeDataType: "String",
+        Mutable: true,
+        // Cognito refuses any change to an existing attribute's constraints, so pin the live ones.
+        StringAttributeConstraints: { MaxLength: "64" },
+      }),
     );
   });
 
