@@ -46,6 +46,9 @@ export class IdentityStack extends Stack {
       signInCaseSensitive: false,
       accountRecovery: cognito.AccountRecovery.NONE,
       lambdaTriggers: { preTokenGeneration: trigger },
+      // Retired: added for Matrix sign-in, which was dropped. Cognito can never remove a
+      // custom attribute, so a deploy that leaves it out fails. Nothing reads or writes it.
+      customAttributes: { matrix_name: new cognito.StringAttribute({ mutable: true, maxLen: 64 }) },
       removalPolicy: RemovalPolicy.RETAIN,
     });
 

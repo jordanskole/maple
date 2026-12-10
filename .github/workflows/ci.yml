@@ -88,13 +88,5 @@ jobs:
           echo "Database test files: $ran ran of $expected"
           test "$expected" -gt 0 && test "$ran" -eq "$expected"
 
-      # apps/matrix has no package, so its bash tests run here (no Docker needed).
-      - name: Test the Matrix box scripts
-        run: |
-          for t in apps/matrix/test/*.test.sh; do
-            echo "== $t"
-            bash "$t"
-          done
-
       - name: Build
         run: npm run build

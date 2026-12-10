@@ -1,6 +1,6 @@
 # ADR 0008: Family chat on the Matrix spec
 
-- **Status:** proposed (2026-12-08). One point is decided by Jordan: the homeserver runs on the Orin first, on the home network only, while the rest is worked out (see "First pass on the Orin").
+- **Status:** rejected (2026-12-10) after two passes; see "Outcome" at the end. Kept as the record of why. Was: proposed (2026-12-08), with the first pass on the Orin decided by Jordan.
 - **Answers:** `docs/strategy/open-questions/chat-interface.md` (the parts owned by architect)
 - **Related:** ADR 0001 (runner, approvals), ADR 0002 (box contract), ADR 0003 (identity), ADR 0004 (where chat messages live), ADR 0005 (cost)
 - **Replaces:** the chat findings in `docs/architecture/reviews/2026-12-07-family-agent-chat-specs.md`, which were written against a different shape (third-party phone clients and a VPN)
@@ -323,3 +323,17 @@ If B fails with the chosen provider, the fallbacks are, in order: Tuwunel or Syn
 - [Matrix spec: application service API](https://spec.matrix.org/v1.18/application-service-api/)
 - [Matrix proposal 2778: appservice login](https://github.com/matrix-org/matrix-spec-proposals/pull/2778)
 - [AWS: supported services for the new sign-up experience](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
+
+## Outcome (2026-12-10): dropped
+
+Jordan dropped Matrix as the family chat's backend and took the stack back to its state before it. The code (`apps/matrix`, the web `matrix` domain and `/dev/matrix`) was removed, and the AWS host was destroyed with its data.
+
+What the passes showed:
+
+- **The homeserver runs well.** continuwuity on the Orin and then on one small EC2 instance did what this ADR expected: config as code, the appservice registered from config, backup and restore worked, and the host rebooted cleanly.
+- **Single sign-in did not.** A second pass (never merged) delegated sign-in to Cognito through continuwuity's OIDC support. It worked, but continuwuity always shows its own consent page and keeps its own browser session. Signing out of the app does not sign out of the homeserver, so on a shared device the next member was shown the previous member's account. continuwuity offers no token login that would let the app trade its own sign-in for a Matrix session without a page of the homeserver's.
+- **Account names are permanent, and the homeserver links its accounts to the identity provider's user, not to our member.** A renamed test member kept their old Matrix account. That conflicts with "never key anything on a provider's user id".
+
+Jordan's judgement: switching UIs mid-sign-in is too much jank, and Matrix servers are less mature and less open than hoped. The Matrix spec may still be useful as a reference (rooms, event ids, ordering). Not tried: Synapse, whose token login would remove the extra pages at the cost of a heavier server (section 1).
+
+What happens instead is open: a chat of our own on `@maple/schema`'s message shape is the lean (`docs/strategy/open-questions/chat-interface.md`). The Cognito user pool keeps a `matrix_name` attribute from the second pass, because Cognito cannot remove a custom attribute; nothing uses it.

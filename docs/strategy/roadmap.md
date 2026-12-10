@@ -8,22 +8,21 @@ History lives in `decisions.md` and `delegations/`; this file says only where th
 - **Scaffold** (PR #1): repo laid out like bankql; `@maple/schema` as the source of truth (scopes, permissions, event and action registries, automation config, XState factory); dev identity stand-in; Prisma on Postgres 18; `apps/web` with a placeholder chat and an empty automations screen.
 - **Automation runner** (PR #2): Lambda durable functions behind the run-context and run-control seam, a one-to-one port of Prior Art's runner with `wait` only. Every pass-list item in ADR 0001 passed in the project. Stacks are deployed and kept; the timer is disabled. Detail: `delegations/2026-12-08-worker-durable-functions-app.md`.
 - **CI** (PR #4): the `checks` job on every PR and push to `main`, plus an advisory AI review comment.
-- **Matrix homeserver, first pass** (PR #5): continuwuity on the Orin, home network only, with Jordan's account and two test accounts. All five pass-list items passed. Detail: `delegations/2026-12-08-worker-matrix-on-orin.md`; design in `docs/architecture/adr/0008-family-chat-on-matrix.md` (proposed).
+- **Matrix homeserver, first pass** (PR #5): continuwuity on the Orin. All five pass-list items passed. **Dropped 2026-12-10** with its code, after a second pass on AWS with sign-in through Cognito; see the outcome in `docs/architecture/adr/0008-family-chat-on-matrix.md`.
 
 **With Jordan**
 - Make `checks` a required check on `main`; decide the Node version pin (24 pinned, 26 on his machine).
-- On the Orin: restart the Matrix service so its latest config applies; move its data to the NVMe drive (stop the service first).
+- On the Orin: remove the disabled Matrix service and its data when convenient.
 - Neon, by hand, before real mail goes in: read the terms, turn on two-step sign-in, set the compute maximum to the smallest size and a spending alert so the capped card is not the first thing to trip. (The paid no-minimum plan and the capped card are decided and in place; see decisions.md.) A nightly export of the database to S3 must be running before real mail goes in; it is not built yet and belongs with the next runner pass.
-- Choose the identity provider (`open-questions/identity.md`). Matrix sign-in for the rest of the family depends on it.
 - Confirm or change: events stored as JSON in S3 against the Parquet rule; the third storage bucket and whether hearth's appointments, tasks and people stay in SQL (`open-questions/data-store.md`); the model ladder (`open-questions/model-ladder.md`); what he had in mind for Firecracker (`open-questions/firecracker.md`); whether a spend limit is set on the AWS project (`open-questions/spend-limit-behaviour.md`).
 - Whether to brief product: agent naming (`open-questions/agent-hatching.md`), how approval reads in the chat, how a small child signs in.
 - Optional: delete the local backup of the pre-rewrite git history (never push from it).
 
 **Next passes to brief (chief-of-staff's proposed order; not decided)**
 1. Runner: await with callback and timeout (the approval step), condition and retry; a trigger that lets Neon sleep instead of the 10-minute timer; the open risks in the runner's delegation file.
-2. The appservice that joins chat to the runner: a room message becomes a typed event, and an approval tap resumes a waiting run (ADR 0008).
-3. Matrix hardening before any other real family account: TLS or delegated sign-in; backups to S3; archiving room events to our store.
-4. The real chat screen in `apps/web` on the Matrix SDK, replacing the dev page and the placeholder chat.
+2. Decide the family chat's backend now that Matrix is dropped (`open-questions/chat-interface.md`); the lean is our own on the `@maple/schema` message shape.
+3. Join chat to the runner: a message becomes a typed event, and an approval tap resumes a waiting run.
+4. The real chat screen in `apps/web`, replacing the placeholder chat.
 
 **Standing rules**
 - The repo is public (`jordanskole/maple`). Nothing private goes in tracked files: no domain, hostnames, account ids, profile names, local paths, real family names or network details of the home.
