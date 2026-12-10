@@ -231,4 +231,4 @@ Local models, the `mid` rung, speech, embeddings, kid agents, personal agents, t
 - [Proton Bridge repository](https://github.com/ProtonMail/proton-bridge)
 - [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing)
 
-**Update 2026-12-10:** ADR 0008 (family chat on Matrix) was rejected, so the notes that referred to it were removed: no chat server, no EC2 host and no fixed cost from it.
+**Update 2026-12-10:** ADR 0008 (family chat on Matrix) was rejected (see its "Outcome" section), so the asides here that referred to it were removed: there is no chat server, EC2 host or fixed cost from it.
