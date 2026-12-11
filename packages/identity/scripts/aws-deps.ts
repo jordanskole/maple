@@ -9,7 +9,7 @@ import {
   type UserType,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { createPrismaClient } from "@maple/prisma";
+import { createMember, createPrismaClient } from "@maple/prisma";
 import { COGNITO_PROVIDER } from "../src/aws/claims.js";
 import type { AccountDeps, CognitoUser } from "./accounts.js";
 
@@ -109,7 +109,7 @@ export async function awsAccountDeps(): Promise<AccountDeps & { close(): Promise
     findOrCreateMember: async ({ householdId, displayName, role }) => {
       const found = await prisma.member.findUnique({ where: { householdId_displayName: { householdId, displayName } } });
       if (found && found.role !== role) throw new Error(`${displayName} already exists as a ${found.role}`);
-      return (found ?? (await prisma.member.create({ data: { householdId, displayName, role } }))).id;
+      return (found ?? (await createMember(prisma, { householdId, displayName, role }))).id;
     },
     findLink: (sub) =>
       prisma.identityLink.findUnique({

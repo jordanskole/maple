@@ -1,4 +1,4 @@
-import { createPrismaClient } from "@maple/prisma";
+import { createPrismaClient, upsertMember } from "@maple/prisma";
 import { PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { afterAll, describe } from "vitest";
 import { createPrismaInstanceStore } from "./prisma-store.js";
@@ -18,10 +18,12 @@ describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres
   instanceStoreContract(async () => {
     const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent");
     if (!parent) throw new Error("placeholder household has no parent");
+    await upsertMember(prisma, parent);
     const definition = await prisma.automationDefinition.create({
       data: {
         householdId: PLACEHOLDER_HOUSEHOLD.id,
         name: "instance store test",
+        createdById: parent.id,
         createdByMemberId: parent.id,
         versions: { create: [{ version: 1, config: {} }, { version: 2, config: {} }] },
       },

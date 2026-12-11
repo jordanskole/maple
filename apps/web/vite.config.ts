@@ -9,6 +9,9 @@ export default defineConfig({
       "~": path.resolve(import.meta.dirname, "app"),
     },
   },
+  server: {
+    proxy: { "/api": "http://127.0.0.1:3100" },
+  },
   plugins: [
     tanstackStart({
       srcDirectory: "app",
