@@ -222,6 +222,16 @@ hearth's extractor today emits appointments with `kind: no_school` or `half_day`
 - Cache diff: a duplicate fact emits no `Calendar.Day.Changed`; a real change emits one per affected member and date.
 - Publishing: consecutive same-label days merge; a retracted deviation writes `STATUS:CANCELLED`.
 
+## Predictions and observations (later; not slice one)
+
+A day fact about a date still ahead of `now` is a prediction too. A snow day announced at 6:00 can be reversed at 7:00, and a "half day" can turn into a full closure. The ledger already handles revisions before the day (supersession, `asOf`); what it lacks is settling the day once it has passed.
+
+- **Settlement:** a `DayOutcome` per (calendar, date), append-only and empirical: `{ calendarId, date, actual: DayValues, evidence: Citation[], recordedAt }`. Usually it is implied (nothing contradicted the prediction, so it held) and recorded only when something did, or when an automation confirms it ("school called at 10:00, closing at noon").
+- **`dayState` after the fact:** for a past date, an outcome, when present, is applied last, above every fact. `asOf` still replays what was believed beforehand.
+- **Source reliability:** comparing each source's predictions (facts) against outcomes gives a hit rate per source. Over time that can adjust `authority` (a newsletter that is often wrong about half days stops outranking extraction) instead of authority being only a fixed label.
+
+Same rule as the event spec: no evidence means no outcome, not a confirmed one.
+
 ## Later
 
 - Hour-level patches (delayed start, early release by grade).
