@@ -46,6 +46,31 @@ npm run test
 
 Start with `.claude/rules/start-here.md`.
 
+## Releasing and deploying
+
+Every workspace shares one version, released as a `vX.Y.Z` tag. A tag deploys; nothing else does.
+
+1. Each PR that changes code adds a changeset: `npx changeset`.
+2. On `main`, the Release workflow keeps a "chore: release" PR open with the next version and changelog.
+3. Merging that PR is the release. pr-shepherd tags the merge commit `vX.Y.Z`; without it, tag by hand: `git tag -a vX.Y.Z <merge sha> -m vX.Y.Z && git push origin vX.Y.Z`.
+4. The tag runs the Deploy workflow: it refuses a commit that is not on `main`, builds, runs Neon migrations, then deploys `MapleRunner` and `MapleIdentity` with their defaults (timer and test entries off).
+
+Migrations run before the stacks deploy and are not rolled back, so a failed deploy leaves the previous release running on the new schema. Keep every migration compatible with the previous release (add first; drop or rename in a later release).
+
+The deploy role reaches CDK's bootstrap roles, which can change anything in the account, so anyone who can push a `v*` tag can deploy. Keep tag creation restricted to the owner (below).
+
+One-time setup for a new AWS project (each creates resources; all free at rest):
+
+```bash
+npm run deploy --workspace=@maple/infra -- MapleGitHubDeploy -c githubRepo=<owner>/<repo>
+npm run deploy:secrets --workspace=@maple/durable-functions   # needs NEON_DATABASE_URL and NEON_DATABASE_URL_POOLED in .env
+gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn output>
+gh variable set WEB_URLS --body https://your.app/   # deployed sign-in origins; unset means localhost only
+# Let the Release workflow open its pull request (off by default):
+gh api -X PUT repos/<owner>/<repo>/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+# Only the owner may create, move or delete v* tags: a ruleset on refs/tags/v* (Settings > Rules > Rulesets).
+```
+
 ## License
 
 TBD.

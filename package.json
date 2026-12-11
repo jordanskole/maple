@@ -15,10 +15,13 @@
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:migrate": "npm run migrate --workspace=@maple/prisma",
-    "db:seed": "turbo run build --filter=@maple/prisma --output-logs=errors-only && npm run seed --workspace=@maple/prisma"
+    "db:seed": "turbo run build --filter=@maple/prisma --output-logs=errors-only && npm run seed --workspace=@maple/prisma",
+    "changeset": "changeset",
+    "release:version": "changeset version && npm install --package-lock-only"
   },
   "devDependencies": {
     "@aws/durable-execution-sdk-js-eslint-plugin": "^2.0.0",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
