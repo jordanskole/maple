@@ -245,6 +245,20 @@ In the calendar box (integration, against a recorded or local CalDAV server such
 
 - Create, update, unchanged (idempotent retry), cancelled, and the `412` conflict path.
 
+## Predictions and observations (later; not slice one)
+
+An appointment whose time is still ahead of `now` is a **prediction**: "the concert will be at 6pm." Once `now` passes it, it can become an **observation**: it happened, it started at 6:20, two members went. Calendars never make that crossing; a past event stays phrased as a prediction forever, and nothing records whether it came true. hearth already does this for tasks (`DoneState`: `unknown` → `probably_done` → `done`); appointments have no equivalent.
+
+Shape, when it's worth building:
+
+- **Versions stay predictions.** `CalendarEvent` and its version chain are the plan, revised until the moment passes. Operational state, as now.
+- **Settlement is a separate, empirical record.** An `AppointmentOutcome` per appointment, append-only (Parquet under the storage rule): `{ appointmentId, settledVersion, outcome: "happened" | "didnt_happen" | "unknown", actualStart?, actualEnd?, attendedMemberIds, evidence: Citation[], recordedAt }`. Several outcomes may be recorded; the latest wins, like everything else.
+- **Crossing `now` is an event.** `Calendar.Event.Elapsed { appointmentId, version }`, emitted by a timer when `end` (or the end of the day, for all-day and TBD) has passed with no outcome. Automations settle it from evidence (a follow-up email, a photo's timestamp and place, a phone's location) or ask in the chat ("Did anyone make it to the concert?"), at most once.
+- **Three time axes per event:** when it is *about* (timing), when each belief was *recorded* (versions), and whether and how it was *settled* (outcomes).
+- **What it buys:** an honest history ("what did we actually do this year?"), and a measure of how reliable each source's predictions are, which can feed the authority ranking in the day calendars spec.
+
+Anti-goal: settling on silence. No evidence and no answer stays `unknown`; it never defaults to `happened`.
+
 ## Later
 
 - Recurrence for events we create: add `recurrence: { rrule: string, exDates: LocalDate[] } | null` to `CalendarEventSchema`, with overrides as separate versions keyed by recurrence id. Not needed for school mail.
