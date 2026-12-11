@@ -13,3 +13,4 @@ The generic agent runner: it loads any stored agent (definition plus latest vers
 ## Before tools/auth
 
 - The transcript (`src/transcript.ts`) is hardened: history goes to the model as a JSON array whose `from`/`kind` come from the stored author, so a message body cannot forge a speaker. Still open until auth: the client asserts each message's `authorId`.
+- That guarantee (`from`/`kind` set by the system, never by message text) holds only once the server, not the client, supplies message authors. When auth lands, take each author from the caller's session, and scope `principalNames` to the agent's household (today it resolves ids across every household).
