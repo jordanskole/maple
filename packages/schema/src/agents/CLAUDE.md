@@ -1,6 +1,7 @@
 # Agents
 
 - Agents are data: a definition (`AgentSchema`) plus immutable versions that hold behaviour; see `docs/superpowers/specs/2026-12-11-agents-design.md`.
-- Owners: an agent has one or more owner principals (`ownerIds`), and ownership, not the agent's own permissions, decides who may change it.
-- Granting rule: an agent acts only with permissions granted to it explicitly, and never more than its owners hold; see the spec.
-- Copy rule: a version is copied, never edited in place, so every past message can name the exact version that wrote it.
+- Owners: an agent has one or more owners, each a member or another agent; no cycles; every chain of owners ends at a person.
+- `@owner` reaches the agent's direct owners' things only, not the whole chain; private kinds (mail) are never given through `@owner`, only by a specific grant.
+- Granting: an agent can hold more than its owners, but nobody grants a permission they don't hold (`canGrant`); an agent cannot grant beyond what it holds.
+- Copy rule: `permissionsForNewAgent` copies the creator's permissions (not the union of owners), turning `…@self` into `…@owner`, except `create:message@self`, which stays.
