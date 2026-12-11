@@ -8,12 +8,21 @@ async function fetchAgents(householdId: string): Promise<AgentSummary[]> {
   return AgentSummarySchema.array().parse(await response.json());
 }
 
-/** The household's agents; empty while loading or if the list can't be fetched. */
-export function useAgents(): AgentSummary[] {
+/** Whether the agent list has loaded. A list that loaded once stays `ready` even if a refetch fails. */
+export type AgentListStatus = "loading" | "error" | "ready";
+
+/** The household's agents and whether they have loaded; `agents` is empty until they have. */
+export function useAgentList(): { agents: AgentSummary[]; status: AgentListStatus } {
   const { session } = useSession();
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["agents", session.householdId],
     queryFn: () => fetchAgents(session.householdId),
   });
-  return data ?? [];
+  if (data !== undefined) return { agents: data, status: "ready" };
+  return { agents: [], status: isError ? "error" : "loading" };
+}
+
+/** The household's agents; empty while loading or if the list can't be fetched. */
+export function useAgents(): AgentSummary[] {
+  return useAgentList().agents;
 }

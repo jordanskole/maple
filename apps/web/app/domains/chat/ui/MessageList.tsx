@@ -55,6 +55,13 @@ export default function MessageList({
         </Stack>
       ))}
       {pending.map((reply) => {
+        if (reply.notice !== undefined) {
+          return (
+            <Text key={reply.runId} color="fg.error">
+              {reply.notice}
+            </Text>
+          );
+        }
         const name = nameOf(reply.agentId);
         return (
           <Stack key={reply.runId} direction="column" gap="1">

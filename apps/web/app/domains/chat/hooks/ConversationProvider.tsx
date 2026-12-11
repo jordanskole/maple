@@ -1,9 +1,15 @@
 import { createMessage, findMentions, type Message, type RunEvent } from "@maple/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAgents } from "../api/agents";
+import { useAgentList } from "../api/agents";
 import { startRun, streamRun } from "../api/runs";
 import { ConversationContext } from "./conversationContext";
-import { applyRunEvent, settleReply, type PendingReply } from "./pendingReplies";
+import {
+  agentsUnavailableReply,
+  applyRunEvent,
+  needsAgentsUnavailableNotice,
+  settleReply,
+  type PendingReply,
+} from "./pendingReplies";
 
 const MAX_RUN_MESSAGES = 50;
 
@@ -13,7 +19,7 @@ const MAX_RUN_MESSAGES = 50;
  * runs for mentions and streams their answers in.
  */
 export default function ConversationProvider({ children }: { children: React.ReactNode }) {
-  const agents = useAgents();
+  const agents = useAgentList();
   const [messages, setMessages] = useState<Message[]>([]);
   const [pending, setPending] = useState<PendingReply[]>([]);
   // Ids of agent messages that stopped early. UI state only: the message schema has no room for it.
@@ -96,7 +102,11 @@ export default function ConversationProvider({ children }: { children: React.Rea
       // A failed reply stays only until the next message is sent.
       setPending((previous) => previous.filter((reply) => !reply.failed));
       appendMessage(message);
-      const known = agentsRef.current;
+      const { agents: known, status } = agentsRef.current;
+      if (needsAgentsUnavailableNotice(message.body, status)) {
+        setPending((previous) => [...previous, agentsUnavailableReply(crypto.randomUUID())]);
+        return;
+      }
       const handles = findMentions(message.body, known.map((agent) => agent.handle));
       const history = messagesRef.current.slice(-MAX_RUN_MESSAGES);
       for (const agent of known.filter((candidate) => handles.includes(candidate.handle))) {

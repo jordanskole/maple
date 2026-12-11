@@ -1,6 +1,13 @@
 import type { RunEvent } from "@maple/schema";
 import { describe, expect, it } from "vitest";
-import { applyRunEvent, settleReply, type PendingReply } from "./pendingReplies";
+import {
+  AGENTS_UNAVAILABLE,
+  agentsUnavailableReply,
+  applyRunEvent,
+  needsAgentsUnavailableNotice,
+  settleReply,
+  type PendingReply,
+} from "./pendingReplies";
 
 const start: PendingReply = { runId: "r1", agentId: "a1", text: "" };
 const text = (t: string): RunEvent => ({ v: 1, type: "text", text: t });
@@ -70,5 +77,33 @@ describe("settleReply", () => {
 
   it.each(["blocked", "cancelled", "error"] as const)("fails a %s final even with text", (status) => {
     expect(settleReply(streamed, final(status, "something"))).toEqual({ kind: "failed" });
+  });
+});
+
+describe("needsAgentsUnavailableNotice", () => {
+  it.each(["loading", "error"] as const)("is true for a mention while the agent list is %s", (status) => {
+    expect(needsAgentsUnavailableNotice("@maple what's for dinner?", status)).toBe(true);
+    expect(needsAgentsUnavailableNotice("hey @Maple", status)).toBe(true);
+  });
+
+  it("is false once the list is ready, whether or not the handle is an agent", () => {
+    expect(needsAgentsUnavailableNotice("@maple hi", "ready")).toBe(false);
+    expect(needsAgentsUnavailableNotice("@someone hi", "ready")).toBe(false);
+  });
+
+  it("is false without a mention", () => {
+    expect(needsAgentsUnavailableNotice("no mention here", "error")).toBe(false);
+    expect(needsAgentsUnavailableNotice("mail parent@example.com", "error")).toBe(false);
+    expect(needsAgentsUnavailableNotice("just an @ sign", "loading")).toBe(false);
+  });
+
+  it("builds a failed notice entry", () => {
+    expect(agentsUnavailableReply("n1")).toEqual({
+      runId: "n1",
+      agentId: "",
+      text: "",
+      failed: true,
+      notice: AGENTS_UNAVAILABLE,
+    });
   });
 });
