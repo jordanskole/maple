@@ -35,6 +35,11 @@ export async function createMember(
 /** Insert or update a member with a fixed id (fixtures), and its principal. Safe to run repeatedly. */
 export async function upsertMember(prisma: PrismaClient, member: Member): Promise<void> {
   const { id, householdId, displayName, role } = MemberSchema.parse(member);
+  const existing = await prisma.principal.findUnique({ where: { id }, select: { kind: true, householdId: true } });
+  if (existing && existing.kind !== "member") throw new Error(`Principal ${id} is a ${existing.kind}, not a member`);
+  if (existing && existing.householdId !== householdId) {
+    throw new Error(`Member ${id} belongs to household ${existing.householdId}, not ${householdId}`);
+  }
   await prisma.$transaction(async (tx) => {
     await tx.principal.upsert({ where: { id }, create: { id, kind: "member", householdId }, update: {} });
     await tx.member.upsert({ where: { id }, create: { id, householdId, displayName, role }, update: { displayName, role } });

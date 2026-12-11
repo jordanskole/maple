@@ -5,3 +5,4 @@
 - `@owner` reaches the agent's direct owners' things only, not the whole chain; private kinds (mail) are never given through `@owner`, only by a specific grant.
 - Granting: an agent can hold more than its owners, but nobody grants a permission they don't hold (`canGrant`); an agent cannot grant beyond what it holds.
 - Copy rule: `permissionsForNewAgent` copies the creator's permissions (not the union of owners), turning `…@self` into `…@owner`, except `create:message@self`, which stays.
+- Granting gate (not built yet): `upsertAgent` in `@maple/prisma` writes permissions without a granter check, which is fine for the seed only. Before any non-seed create/edit path exists it must take the granter and check each permission with `canGrant`.

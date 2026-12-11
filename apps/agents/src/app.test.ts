@@ -166,6 +166,26 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
     expect(await res.json()).toEqual({ error: "invalid JSON" });
   });
 
+  it("413s an oversized body with a JSON body", async () => {
+    const res = await fetch(`${base}/api/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pad: "x".repeat(300 * 1024) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "request too large" });
+  });
+
+  it("ends at once for a finished run when Last-Event-ID is past the final", async () => {
+    const runId = await startRun();
+    await (await fetch(`${base}/api/runs/${runId}/events`)).text();
+    const res = await fetch(`${base}/api/runs/${runId}/events`, {
+      headers: { "Last-Event-ID": "3" },
+      signal: AbortSignal.timeout(5000),
+    });
+    expect(parseSse(await res.text())).toEqual([]);
+  });
+
   it("404s events for an unknown run", async () => {
     expect((await fetch(`${base}/api/runs/nope/events`)).status).toBe(404);
   });

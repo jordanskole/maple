@@ -6,7 +6,8 @@
  * a requirement at the same base permission and any lower scope:
  *
  *   self       only your own
- *   owner      your owners' things (agents; for a person, the same as self)
+ *   owner      your owners' things (only ever granted to agents; checks on a
+ *              member's own things ask for `@self`, though `owner` ranks above it)
  *   kids       the kids' data (what a parent has over children)
  *   household  everything in the house
  *

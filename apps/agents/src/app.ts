@@ -100,6 +100,9 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
       else if (res.writableLength > MAX_PENDING_BYTES) res.destroy();
     });
 
+    // Already finished and nothing left to replay (Last-Event-ID at or past the final): end now, not ping forever.
+    if (run.finished && !res.writableEnded) res.end();
+
     // A dropped connection only unsubscribes. The run keeps going for a reconnect.
     res.on("close", () => {
       clearInterval(heartbeat);
@@ -115,6 +118,10 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
     }
     if (typeof error === "object" && error !== null && (error as { type?: unknown }).type === "entity.parse.failed") {
       res.status(400).json({ error: "invalid JSON" });
+      return;
+    }
+    if (typeof error === "object" && error !== null && (error as { type?: unknown }).type === "entity.too.large") {
+      res.status(413).json({ error: "request too large" });
       return;
     }
     console.error(`${req.method} ${req.path} | request failed`, error);

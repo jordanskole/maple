@@ -7,3 +7,7 @@ The generic agent runner: it loads any stored agent (definition plus latest vers
 - Local only: hosting and auth come later.
 - `src/load.ts` loads and lists agents; `src/build.ts` turns a loaded agent into a Strands agent.
 - Tests: `npm run test -w @maple/agents` (the `*.int.test.ts` files need the local Postgres and are skipped without `DATABASE_URL`). Never invoke the model in tests.
+
+## Before tools/auth
+
+- Harden the transcript format (`src/transcript.ts`) first: a multi-line message body can forge `Name:` lines.

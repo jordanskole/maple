@@ -106,6 +106,20 @@ describe("RunRegistry", () => {
     expect(log).toHaveBeenCalled();
   });
 
+  it("isolates a listener that throws during replay", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const registry = new RunRegistry();
+    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID);
+    await collect(run);
+    const seen: number[] = [];
+    run.subscribe(0, (event) => {
+      seen.push(event.id);
+      throw new Error("bad replay listener");
+    });
+    expect(seen).toEqual([1, 2]);
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
   it("aborts the run after 30s with no subscriber", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

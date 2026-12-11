@@ -53,7 +53,12 @@ export class AgentRun {
   subscribe(after: number, listener: Listener): () => void {
     clearTimeout(this.graceTimer);
     for (const event of this.buffer) {
-      if (event.id > after) listener(event);
+      if (event.id <= after) continue;
+      try {
+        listener(event);
+      } catch (error) {
+        console.error(`run_id=${this.id} | run subscriber failed`, error);
+      }
     }
     this.listeners.add(listener);
     return () => {

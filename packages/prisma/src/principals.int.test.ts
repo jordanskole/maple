@@ -104,6 +104,20 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     expect(await prisma.agent.findUnique({ where: { id } })).toBeNull();
   });
 
+  it("upsertMember refuses an id that belongs to an agent or to another household", async () => {
+    const agent = await testAgent();
+    await upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG);
+    const asMember = { ...PLACEHOLDER_MEMBERS[0]!, id: agent.id };
+    await expect(upsertMember(prisma, asMember)).rejects.toThrow(/not a member/);
+    expect(await prisma.member.findUnique({ where: { id: agent.id } })).toBeNull();
+
+    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
+    householdIds.push(household.id);
+    const { id } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
+    principalIds.push(id);
+    await expect(upsertMember(prisma, { ...asMember, id })).rejects.toThrow(/household/);
+  });
+
   it("refuses to move an existing agent to another household", async () => {
     const agent = await testAgent();
     await upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG);

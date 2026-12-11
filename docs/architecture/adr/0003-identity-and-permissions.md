@@ -80,7 +80,7 @@ Note the last row. One parent does not get the other parent's mail through `@hou
 - Every action call is checked twice: the agent has the grant, and the automation's author had it when the definition was enabled.
 - An agent's model is only shown the actions it is allowed to call, as the connectors spec proposed.
 
-**Note 2026-12-11:** the "declared subset of what its owner holds" line above is superseded by "nobody grants what they don't hold", and agents gain a shared principal, several owners and an `owner` scope. See `docs/strategy/decisions.md`, "Agents are stored definitions run by Strands; no @tanstack/ai".
+**Note 2026-12-11:** the "declared subset of what its owner holds" line above is superseded by "nobody grants what they don't hold", and agents gain a shared principal, several owners and an `owner` scope. See [decisions.md](../../strategy/decisions.md), "Agents are stored definitions run by Strands; no @tanstack/ai".
 
 ### Boxes
 
