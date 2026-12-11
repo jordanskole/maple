@@ -30,10 +30,13 @@ export default function ConversationProvider({ children }: { children: React.Rea
     agentsRef.current = agents;
   }, [agents]);
   const closers = useRef(new Set<() => void>());
+  const unmounted = useRef(false);
 
   useEffect(() => {
     const open = closers.current;
+    unmounted.current = false;
     return () => {
+      unmounted.current = true;
       for (const close of open) close();
       open.clear();
     };
@@ -54,9 +57,12 @@ export default function ConversationProvider({ children }: { children: React.Rea
       try {
         runId = await startRun({ agentId, messages: history });
       } catch {
+        if (unmounted.current) return;
         setPending((previous) => [...previous, { runId: crypto.randomUUID(), agentId, text: "", failed: true }]);
         return;
       }
+      // The chat unmounted while the run was starting: don't open a stream nobody will close.
+      if (unmounted.current) return;
       let reply: PendingReply = { runId, agentId, text: "" };
       setPending((previous) => [...previous, reply]);
 
