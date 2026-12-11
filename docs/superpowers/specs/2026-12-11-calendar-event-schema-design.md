@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Status:** draft, awaiting Jordan's approval
 - **Answers:** what shape appointments take in `@maple/schema`, and how they map to iCalendar for the calendar box's CalDAV writer
-- **Related:** ADR 0004 (core store; "current calendar state" is operational state), ADR 0005 (calendar box, `write_event`, Skylight follows the iCloud family calendar), hearth's `AppointmentVersion` (the prior shape being ported)
+- **Related:** ADR 0004 (core store; "current calendar state" is operational state), ADR 0005 (calendar box, `write_event`, Skylight follows the iCloud family calendar), hearth's `AppointmentVersion` (the prior shape being ported), `2026-12-11-day-calendars-design.md` (facts about days, such as "no school" and "half day", which are not appointments)
 
 ## Intent
 
@@ -78,7 +78,8 @@ export const TimingSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const SchoolEventExtSchema = z.object({
-  kind: z.enum(["event", "no_school", "half_day", "conference", "test", "field_trip", "other"]),
+  // no_school and half_day are not here: they are day facts (day calendars spec).
+  kind: z.enum(["event", "conference", "test", "field_trip", "other"]),
   parentAttendance: z.enum(["required", "optional", "none", "unknown"]),
 });
 
@@ -124,6 +125,7 @@ Helpers in the same folder: `toUtcRange(event)` for sorting and "what's next" (p
 | `status: scheduled` | `status: "confirmed"` |
 | `status: cancelled` | `status: "cancelled"` |
 | `kind`, `parentAttendance` | `extensions.school` |
+| `kind: no_school` or `half_day` | not an appointment: becomes a `DayFact` (day calendars spec) |
 | `AppointmentVersionPerson` rows | `memberIds` |
 | `createdBy`, `createdByPersonId`, `changeNote`, citations | stay on the version record, outside the event shape |
 
