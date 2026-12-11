@@ -1,5 +1,6 @@
-# An AI review of each pull request to main, posted as one PR comment that is
-# updated on every push. The review runs the pr-reviewer skill in Claude Code on
+# An AI review of each pull request to main, posted as one PR comment. Each push
+# posts a fresh comment (so it lands below the new commits and notifies) and
+# deletes the previous one. The review runs the pr-reviewer skill in Claude Code on
 # Jordan's Claude subscription (repository secret CLAUDE_CODE_OAUTH_TOKEN).
 #
 # Two jobs, so the agent never holds a token that can write:
@@ -166,7 +167,7 @@ jobs:
       # The report is Claude-authored text about untrusted code: it reaches the
       # shell only through an environment variable, never as part of the script,
       # and it is not posted if it is empty or contains anything shaped like a token.
-      - name: Post or update the review comment
+      - name: Post the review comment and remove the previous one
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -191,10 +192,11 @@ jobs:
             echo
             printf '%s\n' "$report"
           } > "$body_file"
-          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
-          if [ -n "$existing" ]; then
-            gh api "repos/$REPO/issues/comments/$existing" --method PATCH -F body=@"$body_file" --jq .html_url
-          else
-            gh api "repos/$REPO/issues/$PR/comments" --method POST -F body=@"$body_file" --jq .html_url
-          fi
+          # Post first, then delete: a failure never leaves the PR without a review.
+          new_id=$(gh api "repos/$REPO/issues/$PR/comments" --method POST -F body=@"$body_file" --jq .id)
+          echo "Posted https://github.com/$REPO/pull/$PR#issuecomment-$new_id"
+          gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")) and .id != $new_id) | .id" |
+            while read -r old_id; do
+              gh api "repos/$REPO/issues/comments/$old_id" --method DELETE
+            done
