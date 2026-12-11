@@ -86,6 +86,13 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     expect(await prisma.principal.findUnique({ where: { id: agent.id } })).toBeNull();
   });
 
+  it("rejects duplicate owners before writing anything", async () => {
+    const owner = HOUSE_AGENT.ownerIds[0]!;
+    const agent = await testAgent({ ownerIds: [owner, owner] });
+    await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/must not repeat an owner/);
+    expect(await prisma.principal.findUnique({ where: { id: agent.id } })).toBeNull();
+  });
+
   it("refuses an id that belongs to a member", async () => {
     const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent")!;
     const agent = await testAgent({ id: parent.id });

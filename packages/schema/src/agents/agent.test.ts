@@ -42,6 +42,13 @@ describe("AgentSchema", () => {
   it("rejects an agent with no owners", () => {
     expect(AgentSchema.safeParse({ ...HOUSE_AGENT, ownerIds: [] }).success).toBe(false);
   });
+
+  it("rejects an agent that lists the same owner twice", () => {
+    const owner = HOUSE_AGENT.ownerIds[0]!;
+    const result = AgentSchema.safeParse({ ...HOUSE_AGENT, ownerIds: [owner, owner] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("ownerIds must not repeat an owner");
+  });
 });
 
 describe("AgentHandleSchema", () => {

@@ -21,7 +21,10 @@ export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export const AgentSchema = z.object({
   id: PrincipalIdSchema,
   householdId: z.uuid(),
-  ownerIds: z.array(PrincipalIdSchema).min(1),
+  ownerIds: z
+    .array(PrincipalIdSchema)
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "ownerIds must not repeat an owner" }),
   handle: AgentHandleSchema,
   displayName: z.string().min(1),
   permissions: z.array(z.string()),
