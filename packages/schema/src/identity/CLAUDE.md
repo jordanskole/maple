@@ -4,7 +4,7 @@
 
 `verb:resource@scope`, for example `create:automation@household`. The scope is optional; an unscoped permission matches only itself.
 
-Scopes, lowest to highest: `self` < `kids` < `household`. A grant at a higher scope satisfies the same base permission at any lower scope (`read:automation@household` satisfies `read:automation@self`). Check permissions only with `hasPermission`; it returns `false` for malformed strings and never throws.
+Scopes, lowest to highest: `self` < `owner` < `kids` < `household`. A grant at a higher scope satisfies the same base permission at any lower scope (`read:automation@household` satisfies `read:automation@self`). `owner` is an agent's reach into its direct owners' things. Check permissions only with `hasPermission`; it returns `false` for malformed strings and never throws.
 
 ## Adding a permission
 

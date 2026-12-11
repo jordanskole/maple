@@ -3,7 +3,7 @@ import { hasPermission, isScopeAllowed, parsePermission, SCOPE_HIERARCHY } from 
 
 describe("SCOPE_HIERARCHY", () => {
   it("orders scopes from lowest to highest", () => {
-    expect(SCOPE_HIERARCHY).toEqual(["self", "kids", "household"]);
+    expect(SCOPE_HIERARCHY).toEqual(["self", "owner", "kids", "household"]);
   });
 });
 
@@ -12,6 +12,13 @@ describe("parsePermission", () => {
     expect(parsePermission("read:automation@household")).toEqual({
       base: "read:automation",
       scope: "household",
+    });
+  });
+
+  it("parses the owner scope", () => {
+    expect(parsePermission("read:calendar@owner")).toEqual({
+      base: "read:calendar",
+      scope: "owner",
     });
   });
 
@@ -42,6 +49,15 @@ describe("hasPermission", () => {
 
   it("refuses a higher-scoped requirement from a lower-scoped grant", () => {
     expect(hasPermission(["read:automation@kids"], "read:automation@household")).toBe(false);
+  });
+
+  it("lets an owner grant satisfy a self requirement", () => {
+    expect(hasPermission(["read:calendar@owner"], "read:calendar@self")).toBe(true);
+  });
+
+  it("refuses an owner requirement from a kids grant, and lets a kids grant satisfy owner", () => {
+    expect(hasPermission(["read:calendar@owner"], "read:calendar@kids")).toBe(false);
+    expect(hasPermission(["read:calendar@kids"], "read:calendar@owner")).toBe(true);
   });
 
   it("refuses a different base permission", () => {

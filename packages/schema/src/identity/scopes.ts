@@ -6,12 +6,13 @@
  * a requirement at the same base permission and any lower scope:
  *
  *   self       only your own
+ *   owner      your owners' things (agents; for a person, the same as self)
  *   kids       the kids' data (what a parent has over children)
  *   household  everything in the house
  *
  * An unscoped permission (`create:dashboard`) matches only itself.
  */
-export const SCOPE_HIERARCHY = ["self", "kids", "household"] as const;
+export const SCOPE_HIERARCHY = ["self", "owner", "kids", "household"] as const;
 
 export type Scope = (typeof SCOPE_HIERARCHY)[number];
 

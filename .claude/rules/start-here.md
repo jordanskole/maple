@@ -13,7 +13,7 @@
 
 ## Rules that are hard to change later
 
-- **Permissions** are `verb:resource@scope`. Scopes, lowest to highest: `self` < `kids` < `household`. Add every permission to the catalog with a description; check only with `hasPermission`.
+- **Permissions** are `verb:resource@scope`. Scopes, lowest to highest: `self` < `owner` < `kids` < `household`. `owner` is an agent's reach into its direct owners' things. Add every permission to the catalog with a description; check only with `hasPermission`.
 - **Event types** are `Product.Subject.Verb` in PascalCase (`Mail.Dates.Extracted`). **Action types** are lowerCamelCase.
 - **An automation** is `{ trigger: { eventType }, actions: [{ order, action: { type, ...params } }] }`. Planned await, condition and retry steps extend it rather than replace it.
 - **Member ids** are database-generated UUID v7s. Never key anything on an identity provider's user id; providers map to members through `IdentityLink`.
