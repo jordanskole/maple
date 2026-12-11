@@ -94,8 +94,8 @@ These rules are checked in one place: `packages/schema/src/agents/ownership.ts` 
 
 - **An agent can hold more than its owners.** That is part of the value: an agent can do things for a kid that the kid can't do themselves (for example `create:automation@household` on Kid 1's agent).
 - **Nobody can grant a permission they don't hold.** A parent can give Kid 1's agent `create:automation@household` because the parent holds it. Kid 1 cannot, and **an agent cannot grant anything beyond what it holds**, so an agent that creates another agent can never make it more powerful than itself.
-- `canGrant(granterPermissions, permission)` in `packages/schema/src/agents/permissions.ts`: true when `hasPermission(granterPermissions, permission)`. Every write of an agent's permissions checks each one against the person or agent doing the write. Unit-tested.
-- **Copy on create:** `permissionsForNewAgent(creatorPermissions)` applies the copy rule to the permissions of **whoever creates the agent** (with several owners, not the union of all of them). *My call:* copying the union would give a co-owned agent permissions the creator doesn't hold, which breaks the granting rule.
+- `canGrant(granterPermissions, permission)` in `packages/schema/src/agents/permissions.ts`: true when `hasPermission(granterPermissions, permission)`. It gates **edits that add** a permission to an existing agent: each added one is checked against the person or agent doing the edit. Unit-tested.
+- **Copy on create:** `permissionsForNewAgent(creatorPermissions)` applies the copy rule to the permissions of **whoever creates the agent** (with several owners, not the union of all of them). *My call:* copying the union would give a co-owned agent permissions the creator doesn't hold, which breaks the granting rule. **Creating is gated by the copy rule, not by `canGrant`:** `canCreateWith(creatorPermissions, requested)` is true when every requested permission is within `permissionsForNewAgent(creatorPermissions)`. `canGrant` would reject every copied agent, because `X@owner` ranks above the creator's `X@self`.
 - ADR 0003's agent section needs a note that this supersedes its "a subset of what its owner holds" line; the decision record below carries it.
 
 ### Schema shapes (`packages/schema`)
@@ -107,7 +107,7 @@ These rules are checked in one place: `packages/schema/src/agents/ownership.ts` 
   - `reasoning`: optional, `{ effort: "low" | "medium" | "high" }`. How it maps to a Bedrock request for Ergo is left to the builder (see below).
   - `HOUSE_AGENT` fixture: a fixed UUID v7, handle `maple`, display name "Maple", owners Parent A and Parent B, permissions `["create:message@self"]`, and a version-1 config (Ergo, `us-east-2`, a short system prompt: Maple, the household's assistant, in a family chat with parents and kids aged 5 to 10, keep it brief and kind). Shared by the seed and tests, the same way the member fixtures are.
   - `permissionsForNewAgent(creatorPermissions)`: the **copy rule**. Each `…@self` becomes `…@owner`, except `create:message@self`, which stays `@self` (the agent posts as itself). Every other permission is copied unchanged. The seed doesn't use it (the house agent's permissions are explicit), but it is the rule any future "create agent" path must call. Unit tests cover it.
-  - `canGrant` and `validateOwnership`, as above.
+  - `canCreateWith`, `canGrant` and `validateOwnership`, as above.
 - **Catalog stays exact strings** (*my call*). Each permission an agent stores must be in `PERMISSIONS` with a description. When a `…@self` permission is added (other than `create:message@self`), its `…@owner` twin is added beside it. A schema test fails if any is missing, so the copy rule can never produce a permission outside the catalog. Today the test passes vacuously; the copy-rule tests use a test-only catalog.
 - `chat/message.ts`: `authorMemberId` becomes **`authorId`** (a principal id). Add an optional **`agentVersionId`** for messages written by an agent. `createMessage` takes `authorId` (and optionally `agentVersionId`). Update the test, `chat/CLAUDE.md`, and the web's two uses.
 - `chat/runEvents.ts`: the public run stream, every event carrying `v: 1`:
@@ -166,7 +166,7 @@ A Node app based on the Strands "Stream to the browser" guide (TypeScript), run 
 
 ## Verification
 
-- `npm run test -w @maple/schema` (scopes, copy rule, `canGrant`, ownership rules, catalog twins, message, run events, mentions) and `-w @maple/agents`.
+- `npm run test -w @maple/schema` (scopes, copy rule, `canCreateWith`, `canGrant`, ownership rules, catalog twins, message, run events, mentions) and `-w @maple/agents`.
 - `npm run db:up && npm run db:migrate && npm run db:seed`; the durable-functions integration tests still pass with `createdById`.
 - Root `typecheck` and `lint`.
 - End to end with `skole-family` credentials: run `apps/agents` and `apps/web`, sign in as Parent A, send "@maple what should we have for dinner?", and watch the reply stream in, then settle as a message by Maple. A message with no mention starts nothing. Reconnecting to a run's events with `Last-Event-ID` replays only the missed events.

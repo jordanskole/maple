@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS } from "../identity/permissions.js";
-import { canGrant, missingOwnerTwins, permissionsForNewAgent } from "./permissions.js";
+import { canCreateWith, canGrant, missingOwnerTwins, permissionsForNewAgent } from "./permissions.js";
 
 describe("permissionsForNewAgent", () => {
   it("widens @self to @owner except posting", () => {
@@ -16,6 +16,21 @@ describe("canGrant", () => {
   });
   it("refuses what it does not", () => {
     expect(canGrant(["create:message@self"], "create:automation@household")).toBe(false);
+  });
+});
+
+describe("creating versus granting", () => {
+  const selfOnly = ["read:automation@self"];
+
+  it("lets a member holding only @self create an agent with the @owner twin", () => {
+    expect(canCreateWith(selfOnly, ["read:automation@owner"])).toBe(true);
+  });
+  it("does not let the same member grant the @owner twin to an existing agent", () => {
+    expect(canGrant(selfOnly, "read:automation@owner")).toBe(false);
+  });
+  it("refuses a create beyond the copy rule", () => {
+    expect(canCreateWith(selfOnly, ["read:automation@household"])).toBe(false);
+    expect(canCreateWith(["create:message@self"], ["create:message@owner"])).toBe(false);
   });
 });
 
