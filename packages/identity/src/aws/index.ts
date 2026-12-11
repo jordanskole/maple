@@ -1,2 +1,6 @@
+export * from "./accounts.js";
 export * from "./claims.js";
+export { cognitoAccountStore } from "./cognito-accounts.js";
+export { loadPrisma, prismaLinkStore } from "./database.js";
+export { memoryAccountStore, memoryLinkStore } from "./memory-accounts.js";
 export { createHandler, findMemberBySub, handler, type TriggerDeps } from "./pre-token-generation.js";

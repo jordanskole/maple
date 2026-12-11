@@ -1,0 +1,332 @@
+import { PLACEHOLDER_HOUSEHOLD } from "@maple/schema";
+import { describe, expect, it } from "vitest";
+import {
+  addMember,
+  assertAccountAvailable,
+  changeUsername,
+  disableAccount,
+  enableAccount,
+  resetPassword,
+  setUpAccount,
+  setUsername,
+  type AccountStore,
+  type Accounts,
+  type MemberDeps,
+} from "./accounts.js";
+import { memoryAccountStore, memoryLinkStore } from "./memory-accounts.js";
+
+function fakes() {
+  const calls: string[] = [];
+  const passwords: string[] = [];
+  const failures = new Set<string>();
+  const real = memoryAccountStore();
+  // Record every store call, and fail a named one once.
+  const store = new Proxy(real, {
+    get: (target, name: string) => async (...args: never[]) => {
+      calls.push(name);
+      if (name === "setPermanentPassword") passwords.push(String(args[1]));
+      if (failures.delete(name)) throw new Error(`${name} failed`);
+      return (target[name as keyof AccountStore] as (...a: never[]) => Promise<unknown>)(...args);
+    },
+  });
+  const links = memoryLinkStore();
+  const createLink = links.createLink;
+  links.createLink = async (...args) => {
+    calls.push("createLink");
+    if (failures.delete("createLink")) throw new Error("createLink failed");
+    return createLink(...args);
+  };
+  const accounts: Accounts = { store, links, generatePassword: () => "Generated-Pass-1" };
+
+  const households = new Map<string, string>([[PLACEHOLDER_HOUSEHOLD.id, PLACEHOLDER_HOUSEHOLD.name]]);
+  const roleNames = new Map<string, string[]>([[PLACEHOLDER_HOUSEHOLD.id, ["parent", "kid"]]]);
+  const members: { id: string; householdId: string; displayName: string; roleName: string }[] = [];
+  let next = 0;
+  const id = () => `00000000-0000-7000-8000-${String(++next).padStart(12, "0")}`;
+  const memberDeps: MemberDeps = {
+    roleExists: async (householdId, name) => (roleNames.get(householdId) ?? []).includes(name),
+    findOrCreateHousehold: async ({ householdId, newHousehold }) => {
+      if (householdId) {
+        if (!households.has(householdId)) throw new Error("no such household");
+        return householdId;
+      }
+      const created = id();
+      households.set(created, newHousehold!);
+      roleNames.set(created, ["parent", "kid"]);
+      return created;
+    },
+    findOrCreateMember: async ({ householdId, displayName, roleName }) => {
+      const found = members.find((m) => m.householdId === householdId && m.displayName === displayName);
+      if (found) return found.id;
+      const member = { id: id(), householdId, displayName, roleName };
+      members.push(member);
+      return member.id;
+    },
+  };
+  return { accounts, memberDeps, calls, passwords, failures, members, households, users: () => real.list() };
+}
+
+const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
+const MEMBER = "00000000-0000-7000-8000-0000000000aa";
+
+describe("addMember", () => {
+  it("creates the member, the Cognito account and the link to its sub", async () => {
+    const { accounts, memberDeps, users, members, passwords } = fakes();
+    const result = await addMember(accounts, memberDeps, { ...parentInput, email: "a@example.com" });
+    const [user] = await users();
+    expect(await users()).toHaveLength(1);
+    expect(members).toHaveLength(1);
+    expect(user).toMatchObject({ preferredUsername: "parent-a" });
+    expect(await accounts.store.findByEmail("a@example.com")).toEqual(user);
+    expect(await accounts.links.findLink(user!.sub)).toEqual({ memberId: result.memberId });
+    expect(result).toMatchObject({ password: "Generated-Pass-1", repaired: false });
+    expect(passwords).toEqual(["Generated-Pass-1"]);
+  });
+
+  it("repairs a missing link for an existing username without creating anything else, then does nothing", async () => {
+    const { accounts, memberDeps, users, members } = fakes();
+    await addMember(accounts, memberDeps, parentInput);
+    const [user] = await users();
+    // The link goes missing: a fresh link store over the same user pool.
+    const lost: Accounts = { ...accounts, links: memoryLinkStore() };
+
+    const repaired = await addMember(lost, memberDeps, parentInput);
+    expect(repaired).toEqual({ memberId: members[0]!.id, repaired: true });
+    expect(await users()).toHaveLength(1);
+    expect(members).toHaveLength(1);
+    expect(await lost.links.findLink(user!.sub)).toEqual({ memberId: members[0]!.id });
+
+    const again = await addMember(lost, memberDeps, parentInput);
+    expect(again).toEqual({ memberId: members[0]!.id, repaired: false });
+  });
+
+  it("refuses an email another account already uses, writing nothing", async () => {
+    const { accounts, memberDeps, users, members } = fakes();
+    await addMember(accounts, memberDeps, { ...parentInput, email: "a@example.com" });
+    await expect(
+      addMember(accounts, memberDeps, { ...parentInput, name: "Parent B", username: "parent-b", email: "a@example.com" }),
+    ).rejects.toThrow(/email is already used/);
+    expect(await users()).toHaveLength(1);
+    expect(members).toHaveLength(1);
+  });
+
+  it("a role name that is not a starter role with --new-household creates nothing", async () => {
+    const { accounts, memberDeps, households, users, members } = fakes();
+    const input = { name: "Parent A", roleName: "parnet", username: "parent-a", newHousehold: "Home" };
+    await expect(addMember(accounts, memberDeps, input)).rejects.toThrow(/parnet/);
+    expect(households.size).toBe(1);
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+  });
+
+  it("an unknown role in an existing household creates no member or account", async () => {
+    const { accounts, memberDeps, users, members } = fakes();
+    await expect(addMember(accounts, memberDeps, { ...parentInput, roleName: "nope" })).rejects.toThrow(
+      "There is no role named nope in this household",
+    );
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+  });
+
+  it("re-run with --new-household creates no second household or member", async () => {
+    const { accounts, memberDeps, members, households, users } = fakes();
+    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home" };
+    const first = await addMember(accounts, memberDeps, input);
+    const again = await addMember(accounts, memberDeps, input);
+    expect(again).toEqual({ memberId: first.memberId, repaired: false });
+    expect(households.size).toBe(2);
+    expect(members).toHaveLength(1);
+    expect(await users()).toHaveLength(1);
+  });
+
+  it("re-run for a linked username with a different name creates no member and returns the linked one", async () => {
+    const { accounts, memberDeps, members } = fakes();
+    const first = await addMember(accounts, memberDeps, parentInput);
+    const again = await addMember(accounts, memberDeps, { ...parentInput, name: "Parent Typo" });
+    expect(again).toEqual({ memberId: first.memberId, repaired: false });
+    expect(members).toHaveLength(1);
+  });
+
+  it("refuses a second account for a member who already has one", async () => {
+    const { accounts, memberDeps, users } = fakes();
+    await addMember(accounts, memberDeps, parentInput);
+    await expect(addMember(accounts, memberDeps, { ...parentInput, username: "parent-a-typo" })).rejects.toThrow(
+      /already has an account/,
+    );
+    expect(await users()).toHaveLength(1);
+  });
+});
+
+describe("setUsername", () => {
+  it("changes the preferred_username people sign in with", async () => {
+    const { accounts, memberDeps } = fakes();
+    await addMember(accounts, memberDeps, parentInput);
+    await setUsername(accounts, { from: "parent-a", to: "mom" });
+    expect(await accounts.store.findByPreferredUsername("mom")).not.toBeNull();
+    expect(await accounts.store.findByPreferredUsername("parent-a")).toBeNull();
+  });
+
+  it("refuses an unknown username", async () => {
+    const { accounts } = fakes();
+    await expect(setUsername(accounts, { from: "nobody", to: "x" })).rejects.toThrow(/no account/);
+  });
+
+  it("refuses a username someone else has", async () => {
+    const { accounts, memberDeps } = fakes();
+    await addMember(accounts, memberDeps, parentInput);
+    await addMember(accounts, memberDeps, { ...parentInput, name: "Parent B", username: "parent-b" });
+    await expect(setUsername(accounts, { from: "parent-a", to: "parent-b" })).rejects.toThrow(/already taken/);
+  });
+});
+
+describe("setUpAccount", () => {
+  it("sets the username last", async () => {
+    const { accounts, calls } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "Parent-A" });
+    expect(calls.filter((c) => ["createUser", "setPermanentPassword", "setAttributes", "createLink"].includes(c))).toEqual([
+      "createUser",
+      "setPermanentPassword",
+      "setAttributes",
+      "createLink",
+    ]);
+  });
+
+  it.each(["setPermanentPassword", "setAttributes", "createLink"])(
+    "succeeds on retry after %s fails once, with one account",
+    async (step) => {
+      const { accounts, failures, users } = fakes();
+      const input = { memberId: MEMBER, username: "parent-a", email: "a@example.com" };
+      failures.add(step);
+      await expect(setUpAccount(accounts, input)).rejects.toThrow(`${step} failed`);
+      await expect(setUpAccount(accounts, input)).resolves.toEqual({ password: "Generated-Pass-1" });
+      const all = await users();
+      expect(all).toHaveLength(1);
+      expect(all[0]!.preferredUsername).toBe("parent-a");
+      expect(await accounts.links.findLinkByMember(MEMBER)).toEqual({ providerUserId: all[0]!.sub });
+    },
+  );
+
+  it("adopts an unlinked account with the same username and sets a new password", async () => {
+    const { accounts, passwords, users } = fakes();
+    const orphan = await accounts.store.createUser({});
+    await accounts.store.setAttributes(orphan.username, { preferred_username: "parent-a" });
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    expect(await users()).toHaveLength(1);
+    expect(passwords).toEqual(["Generated-Pass-1"]);
+    expect(await accounts.links.findLink(orphan.sub)).toEqual({ memberId: MEMBER });
+  });
+
+  it("refuses a username or email that belongs to a linked account", async () => {
+    const { accounts, memberDeps, users } = fakes();
+    await addMember(accounts, memberDeps, { ...parentInput, email: "a@example.com" });
+    const other = "00000000-0000-7000-8000-0000000000bb";
+    await expect(setUpAccount(accounts, { memberId: other, username: "parent-a" })).rejects.toMatchObject({
+      code: "username-taken",
+    });
+    await expect(setUpAccount(accounts, { memberId: other, username: "other", email: "a@example.com" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+    await expect(assertAccountAvailable(accounts, { username: "parent-a" })).rejects.toMatchObject({ code: "username-taken" });
+    await expect(assertAccountAvailable(accounts, { username: "free", email: "a@example.com" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+    await expect(assertAccountAvailable(accounts, { username: "free", email: "free@example.com" })).resolves.toBeUndefined();
+    expect(await users()).toHaveLength(1);
+  });
+
+  it("refuses when username and email match two different accounts", async () => {
+    const { accounts } = fakes();
+    const byName = await accounts.store.createUser({});
+    await accounts.store.setAttributes(byName.username, { preferred_username: "parent-a" });
+    await accounts.store.createUser({ email: "a@example.com" });
+    await expect(
+      setUpAccount(accounts, { memberId: MEMBER, username: "parent-a", email: "a@example.com" }),
+    ).rejects.toMatchObject({ code: "email-taken" });
+  });
+
+  it("refuses a member who already has an account", async () => {
+    const { accounts } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    await expect(setUpAccount(accounts, { memberId: MEMBER, username: "other" })).rejects.toMatchObject({ code: "has-account" });
+  });
+
+  it("never puts the password in an error", async () => {
+    const { accounts, failures } = fakes();
+    failures.add("setAttributes");
+    const error = await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" }).catch((e: unknown) => e);
+    expect(String(error)).not.toContain("Generated-Pass-1");
+  });
+});
+
+describe("changeUsername", () => {
+  it("changes the username, and to your own current username does nothing", async () => {
+    const { accounts, calls } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    await changeUsername(accounts, MEMBER, "Parent-A");
+    expect(calls.filter((c) => c === "setAttributes")).toHaveLength(1);
+    await changeUsername(accounts, MEMBER, "mom");
+    expect(await accounts.store.findByPreferredUsername("mom")).not.toBeNull();
+  });
+
+  it("refuses a username someone else has, and a member with no account", async () => {
+    const { accounts } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    await setUpAccount(accounts, { memberId: "00000000-0000-7000-8000-0000000000bb", username: "parent-b" });
+    await expect(changeUsername(accounts, MEMBER, "parent-b")).rejects.toMatchObject({ code: "username-taken" });
+    await expect(changeUsername(accounts, "00000000-0000-7000-8000-0000000000cc", "x")).rejects.toMatchObject({
+      code: "no-account",
+    });
+  });
+});
+
+describe("resetPassword, disableAccount, enableAccount", () => {
+  it("resetPassword sets the password, then signs out everywhere", async () => {
+    const { accounts, calls, passwords } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    calls.length = 0;
+    passwords.length = 0;
+    expect(await resetPassword(accounts, MEMBER)).toEqual({ username: "parent-a", password: "Generated-Pass-1" });
+    expect(calls.filter((c) => c === "setPermanentPassword" || c === "signOutEverywhere")).toEqual([
+      "setPermanentPassword",
+      "signOutEverywhere",
+    ]);
+    await expect(resetPassword(accounts, "00000000-0000-7000-8000-0000000000cc")).rejects.toMatchObject({ code: "no-account" });
+  });
+
+  it("disableAccount disables, then signs out everywhere; twice is fine", async () => {
+    const { accounts, calls } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    calls.length = 0;
+    await disableAccount(accounts, MEMBER);
+    await disableAccount(accounts, MEMBER);
+    expect(calls.filter((c) => c === "disable" || c === "signOutEverywhere")).toEqual([
+      "disable",
+      "signOutEverywhere",
+      "disable",
+      "signOutEverywhere",
+    ]);
+  });
+
+  it("disable and enable do nothing for a member with no account", async () => {
+    const { accounts, calls } = fakes();
+    await disableAccount(accounts, MEMBER);
+    await enableAccount(accounts, MEMBER);
+    expect(calls.filter((c) => ["disable", "enable", "signOutEverywhere"].includes(c))).toEqual([]);
+  });
+
+  it("enableAccount enables", async () => {
+    const { accounts, calls } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    await enableAccount(accounts, MEMBER);
+    expect(calls).toContain("enable");
+  });
+});
+
+describe("memoryLinkStore", () => {
+  it("answers linksForMembers for the members that have a link", async () => {
+    const links = memoryLinkStore();
+    await links.createLink("sub-1", "member-1");
+    await links.createLink("sub-2", "member-2");
+    expect(await links.linksForMembers(["member-1", "member-3"])).toEqual(new Map([["member-1", "sub-1"]]));
+  });
+});

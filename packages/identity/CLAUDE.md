@@ -16,4 +16,4 @@ A parent creates every account from the command line. Both scripts use the `Mapl
 - `npm run set-username --workspace=@maple/identity -- --from <old> --to <new>` changes the username someone signs in with.
 - Reset a password: `aws cognito-idp admin-set-user-password --user-pool-id <id> --username <uuid> --password <p> --permanent`.
 - Names are arguments only. Never write a real family name into the repo.
-- The logic lives in `scripts/accounts.ts` behind `AccountDeps` and is tested with in-memory fakes; `scripts/aws-deps.ts` is the real wiring.
+- The logic lives in `src/aws/accounts.ts` (exported from `@maple/identity/aws`, shared with the API) behind `AccountStore` and `LinkStore`. `cognitoAccountStore` and `prismaLinkStore` are the real stores; `memoryAccountStore` and `memoryLinkStore` are the fakes for tests and local development. `scripts/aws-deps.ts` wires the real ones for the scripts. A password is never logged or put in an `AccountError`.

@@ -1,4 +1,4 @@
-import { addMember } from "./accounts.js";
+import { addMember } from "../src/aws/accounts.js";
 import { arg, awsAccountDeps, requireArg } from "./aws-deps.js";
 
 /**
@@ -7,9 +7,9 @@ import { arg, awsAccountDeps, requireArg } from "./aws-deps.js";
  *     (--household <id> | --new-household <name>) --name <display name> --role <role name> --username <u> [--email <e>]
  * Names are arguments only: never write a real one into the repo.
  */
-const deps = await awsAccountDeps();
+const { accounts, members, close } = await awsAccountDeps();
 try {
-  const result = await addMember(deps, {
+  const result = await addMember(accounts, members, {
     householdId: arg("household"),
     newHousehold: arg("new-household"),
     name: requireArg("name"),
@@ -21,5 +21,5 @@ try {
   if (result.password) console.log(`Password (shown once; hand it over, they can change it later): ${result.password}`);
   else console.log("The account already existed; no password was set.");
 } finally {
-  await deps.close();
+  await close();
 }
