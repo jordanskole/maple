@@ -90,6 +90,15 @@ describe("toFinalEvent", () => {
     expect(RunEventSchema.safeParse(event).success).toBe(true);
   });
 
+  it("sends no text on a blocked final, even if lastMessage holds the original", () => {
+    const event = toFinalEvent(
+      result("guardrailIntervened", [{ type: "textBlock", text: "original unredacted text" }]),
+      VERSION_ID,
+    );
+    expect(event).toEqual({ v: 1, type: "final", status: "blocked", text: "", agentVersionId: VERSION_ID });
+    expect(RunEventSchema.safeParse(event).success).toBe(true);
+  });
+
   it.each([
     ["stopSequence", "complete"],
     ["guardrailIntervened", "blocked"],

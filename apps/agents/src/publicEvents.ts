@@ -61,6 +61,9 @@ function finalStatus(stopReason: string): FinalRunEvent["status"] {
 
 /** The one authoritative final event, built from the agent result. */
 export function toFinalEvent(result: AgentResult, agentVersionId: string): FinalRunEvent {
+  const status = finalStatus(result.stopReason);
+  // A blocked run sends no text: lastMessage is not guaranteed to hold only the redacted replacement.
+  if (status === "blocked") return { v: 1, type: "final", status, text: "", agentVersionId };
   // Text and cited text only: toString() and toJSON() also include reasoning.
   const text = result.lastMessage.content
     .flatMap((block) => {
@@ -69,7 +72,7 @@ export function toFinalEvent(result: AgentResult, agentVersionId: string): Final
       return [];
     })
     .join("");
-  return { v: 1, type: "final", status: finalStatus(result.stopReason), text, agentVersionId };
+  return { v: 1, type: "final", status, text, agentVersionId };
 }
 
 /** Sent when the run throws. The error itself stays in the server log. */
