@@ -1,0 +1,111 @@
+import { type PrismaClient } from "@maple/prisma";
+import { StartRunRequestSchema, hasPermission, type StartRunResponse } from "@maple/schema";
+import type { AgentStreamEvent } from "@strands-agents/sdk";
+import express, { type Request } from "express";
+import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames, type LoadedAgent } from "./load.js";
+import type { RunRegistry } from "./runs.js";
+import { buildTranscript } from "./transcript.js";
+
+export type AppDeps = {
+  prisma: PrismaClient;
+  registry: RunRegistry;
+  streamFor: (loaded: LoadedAgent, prompt: string, signal: AbortSignal) => AsyncIterable<AgentStreamEvent>;
+};
+
+// How far a client may fall behind before the server drops it.
+const MAX_PENDING_BYTES = 256 * 1024;
+
+// EventSource sends Last-Event-ID when it reconnects.
+function lastSeenId(req: Request): number {
+  const id = Number(req.get("Last-Event-ID") ?? 0);
+  return Number.isInteger(id) && id > 0 ? id : 0;
+}
+
+export function createApp({ prisma, registry, streamFor }: AppDeps): express.Express {
+  const app = express();
+  app.use(express.json({ limit: "256kb" }));
+
+  app.get("/api/agents", async (req, res) => {
+    const householdId = req.query.householdId;
+    if (typeof householdId !== "string" || householdId === "") {
+      res.status(400).json({ error: "householdId is required" });
+      return;
+    }
+    res.json(await listAgents(prisma, householdId));
+  });
+
+  app.post("/api/runs", async (req, res) => {
+    const body = StartRunRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "invalid run request" });
+      return;
+    }
+    const { agentId, messages } = body.data;
+
+    let loaded: LoadedAgent;
+    try {
+      loaded = await loadAgent(prisma, agentId);
+    } catch (error) {
+      if (error instanceof AgentNotFoundError) {
+        res.status(404).json({ error: "agent not found" });
+        return;
+      }
+      if (error instanceof AgentDefinitionError) {
+        console.error(`agent_id=${agentId}, error=${error.message} | agent definition unusable`);
+        res.status(500).json({ error: "agent is not configured correctly" });
+        return;
+      }
+      throw error;
+    }
+
+    if (!hasPermission(loaded.agent.permissions, "create:message@self")) {
+      res.status(403).json({ error: "agent may not post messages" });
+      return;
+    }
+
+    const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
+    const prompt = buildTranscript(messages, names, loaded.agent.displayName);
+    const run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId);
+    const response: StartRunResponse = { runId: run.id };
+    res.status(201).json(response);
+  });
+
+  app.get("/api/runs/:id/events", (req, res) => {
+    const run = registry.get(req.params.id);
+    if (!run) {
+      res.sendStatus(404);
+      return;
+    }
+    const after = lastSeenId(req);
+
+    res.status(200).set({
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+    res.write("retry: 3000\n\n");
+
+    const open = () => !res.writableEnded && !res.destroyed;
+    const heartbeat = setInterval(() => {
+      if (open()) res.write(": ping\n\n");
+    }, 15_000);
+
+    const unsubscribe = run.subscribe(after, (event) => {
+      if (!open()) return;
+      const { id, ...runEvent } = event;
+      res.write(`id: ${id}\ndata: ${JSON.stringify(runEvent)}\n\n`);
+      if (event.type === "final") res.end();
+      // Drop a client that stopped reading; EventSource reconnects with Last-Event-ID.
+      else if (res.writableLength > MAX_PENDING_BYTES) res.destroy();
+    });
+
+    // A dropped connection only unsubscribes. The run keeps going for a reconnect.
+    res.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
+  return app;
+}

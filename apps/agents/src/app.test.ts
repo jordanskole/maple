@@ -1,0 +1,183 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { createPrismaClient, upsertAgent, upsertMember } from "@maple/prisma";
+import {
+  HOUSE_AGENT,
+  HOUSE_AGENT_CONFIG,
+  PLACEHOLDER_HOUSEHOLD,
+  PLACEHOLDER_MEMBERS,
+  type Message,
+  type StartRunRequest,
+} from "@maple/schema";
+import type { AgentStreamEvent } from "@strands-agents/sdk";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createApp } from "./app.js";
+import { RunRegistry } from "./runs.js";
+
+const textEvent = (text: string) =>
+  ({
+    type: "modelStreamUpdateEvent",
+    event: { type: "modelContentBlockDeltaEvent", delta: { type: "textDelta", text } },
+  }) as unknown as AgentStreamEvent;
+
+const resultEvent = (text: string) =>
+  ({
+    type: "agentResultEvent",
+    result: { stopReason: "endTurn", lastMessage: { content: [{ type: "textBlock", text }] } },
+  }) as unknown as AgentStreamEvent;
+
+async function* stubStream(): AsyncGenerator<AgentStreamEvent> {
+  yield textEvent("Hi ");
+  yield textEvent("there");
+  yield resultEvent("Hi there");
+}
+
+/** Parse the `id:`/`data:` lines of an SSE body. */
+function parseSse(body: string): { id: number; event: Record<string, unknown> }[] {
+  return body
+    .split("\n\n")
+    .map((block) => block.split("\n"))
+    .filter((lines) => lines.some((l) => l.startsWith("data: ")))
+    .map((lines) => ({
+      id: Number(lines.find((l) => l.startsWith("id: "))?.slice(4)),
+      event: JSON.parse(lines.find((l) => l.startsWith("data: "))?.slice(6) ?? "null") as Record<string, unknown>,
+    }));
+}
+
+describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", () => {
+  const prisma = createPrismaClient();
+  const principalIds: string[] = [];
+  const author = PLACEHOLDER_MEMBERS[0];
+  if (!author) throw new Error("no placeholder members");
+  let server: Server;
+  let base: string;
+  let noPermissionAgentId = "";
+  let noVersionAgentId = "";
+
+  const message: Message = {
+    id: "m1",
+    authorId: author.id,
+    body: "@maple hello",
+    sentAt: "2026-12-11T10:00:00.000Z",
+  };
+
+  const post = (body: unknown) =>
+    fetch(`${base}/api/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const request = (agentId: string): StartRunRequest => ({ agentId, messages: [message] });
+
+  async function freshId(): Promise<string> {
+    const [row] = await prisma.$queryRaw<[{ id: string }]>`SELECT uuidv7()::text AS id`;
+    principalIds.push(row.id);
+    return row.id;
+  }
+
+  async function startRun(): Promise<string> {
+    const res = await post(request(HOUSE_AGENT.id));
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { runId: string }).runId;
+  }
+
+  beforeAll(async () => {
+    await prisma.household.upsert({ where: { id: PLACEHOLDER_HOUSEHOLD.id }, create: PLACEHOLDER_HOUSEHOLD, update: {} });
+    for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
+    await upsertAgent(prisma, HOUSE_AGENT, HOUSE_AGENT_CONFIG);
+
+    noPermissionAgentId = await freshId();
+    await upsertAgent(
+      prisma,
+      { ...HOUSE_AGENT, id: noPermissionAgentId, handle: `noperm-${noPermissionAgentId.slice(-8)}`, permissions: [] },
+      HOUSE_AGENT_CONFIG,
+    );
+
+    noVersionAgentId = await freshId();
+    await prisma.principal.create({
+      data: { id: noVersionAgentId, kind: "agent", householdId: PLACEHOLDER_HOUSEHOLD.id },
+    });
+    await prisma.agent.create({
+      data: {
+        id: noVersionAgentId,
+        householdId: PLACEHOLDER_HOUSEHOLD.id,
+        handle: `nover-${noVersionAgentId.slice(-8)}`,
+        displayName: "No version",
+        permissions: ["create:message@self"],
+      },
+    });
+    await prisma.agentOwner.createMany({
+      data: HOUSE_AGENT.ownerIds.map((ownerId) => ({ agentId: noVersionAgentId, ownerId })),
+    });
+
+    const app = createApp({ prisma, registry: new RunRegistry(), streamFor: () => stubStream() });
+    server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const where = { in: principalIds };
+    await prisma.agentVersion.deleteMany({ where: { agentId: where } });
+    await prisma.agentOwner.deleteMany({ where: { agentId: where } });
+    await prisma.agent.deleteMany({ where: { id: where } });
+    await prisma.principal.deleteMany({ where: { id: where } });
+    await prisma.$disconnect();
+  });
+
+  it("lists agents and requires householdId", async () => {
+    expect((await fetch(`${base}/api/agents`)).status).toBe(400);
+    const res = await fetch(`${base}/api/agents?householdId=${PLACEHOLDER_HOUSEHOLD.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toContainEqual({ id: HOUSE_AGENT.id, handle: "maple", displayName: "Maple" });
+  });
+
+  it("404s a run for an unknown agent", async () => {
+    expect((await post(request("00000000-0000-7000-8000-000000000000"))).status).toBe(404);
+  });
+
+  it("400s a run with no messages", async () => {
+    expect((await post({ agentId: HOUSE_AGENT.id, messages: [] })).status).toBe(400);
+  });
+
+  it("403s a run for an agent that may not post messages", async () => {
+    expect((await post(request(noPermissionAgentId))).status).toBe(403);
+  });
+
+  it("500s a run for an agent with no version", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post(request(noVersionAgentId))).status).toBe(500);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it("404s events for an unknown run", async () => {
+    expect((await fetch(`${base}/api/runs/nope/events`)).status).toBe(404);
+  });
+
+  it("streams text then final for a good run", async () => {
+    const runId = await startRun();
+    const res = await fetch(`${base}/api/runs/${runId}/events`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    expect(res.headers.get("cache-control")).toBe("no-cache, no-transform");
+    const events = parseSse(await res.text());
+    expect(events.map((e) => e.id)).toEqual([1, 2, 3]);
+    expect(events.map((e) => e.event.type)).toEqual(["text", "text", "final"]);
+    expect(events[2]?.event).toMatchObject({
+      status: "complete",
+      text: "Hi there",
+      agentVersionId: expect.any(String),
+    });
+  });
+
+  it("resumes after Last-Event-ID", async () => {
+    const runId = await startRun();
+    await (await fetch(`${base}/api/runs/${runId}/events`)).text();
+    const res = await fetch(`${base}/api/runs/${runId}/events`, { headers: { "Last-Event-ID": "1" } });
+    const events = parseSse(await res.text());
+    expect(events.map((e) => e.id)).toEqual([2, 3]);
+  });
+});
