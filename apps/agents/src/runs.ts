@@ -6,6 +6,15 @@ import { createEventMapper, errorFinalEvent, toFinalEvent } from "./publicEvents
 const BUFFER_SIZE = 500; // most recent events kept for replay
 const GRACE_MS = 30_000; // cancel when nobody has listened for this long
 const DEFAULT_TTL_MS = 300_000; // forget the run this long after it ends
+const DEFAULT_MAX_OPEN_RUNS = 4; // unfinished runs at once; each holds a model call
+
+/** Thrown by `RunRegistry.start` when `maxOpenRuns` runs are still unfinished. */
+export class TooManyRunsError extends Error {
+  constructor(maxOpenRuns: number) {
+    super(`Too many open runs (max ${maxOpenRuns})`);
+    this.name = "TooManyRunsError";
+  }
+}
 
 export type Envelope = RunEvent & { id: number };
 type Listener = (event: Envelope) => void;
@@ -84,12 +93,27 @@ export class AgentRun {
 export class RunRegistry {
   private readonly runs = new Map<string, AgentRun>();
   private readonly ttlMs: number;
+  private readonly maxOpenRuns: number;
 
-  constructor(options: { ttlMs?: number } = {}) {
+  constructor(options: { ttlMs?: number; maxOpenRuns?: number } = {}) {
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+    this.maxOpenRuns = options.maxOpenRuns ?? DEFAULT_MAX_OPEN_RUNS;
+  }
+
+  /** Runs that have not sent their final event yet. Finished runs kept for replay don't count. */
+  get openRuns(): number {
+    let open = 0;
+    for (const run of this.runs.values()) if (!run.finished) open++;
+    return open;
+  }
+
+  /** True when `start` would throw `TooManyRunsError`. */
+  get full(): boolean {
+    return this.openRuns >= this.maxOpenRuns;
   }
 
   start(produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>, agentVersionId: string): AgentRun {
+    if (this.full) throw new TooManyRunsError(this.maxOpenRuns);
     const run = new AgentRun();
     this.runs.set(run.id, run);
     void this.execute(run, produce, agentVersionId).finally(() => {

@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createPrismaClient, upsertAgent, upsertMember } from "@maple/prisma";
+import { createPrismaClient, upsertAgent, upsertMember, type PrismaClient } from "@maple/prisma";
 import {
   HOUSE_AGENT,
   HOUSE_AGENT_CONFIG,
@@ -43,6 +43,77 @@ function parseSse(body: string): { id: number; event: Record<string, unknown> }[
       event: JSON.parse(lines.find((l) => l.startsWith("data: "))?.slice(6) ?? "null") as Record<string, unknown>,
     }));
 }
+
+/** Just enough of Prisma for `POST /api/runs` to load the house agent, without a database. */
+const fakePrisma = {
+  agent: {
+    findUnique: async () => ({
+      ...HOUSE_AGENT,
+      owners: HOUSE_AGENT.ownerIds.map((ownerId) => ({ ownerId })),
+      versions: [{ id: "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7d", version: 1, config: HOUSE_AGENT_CONFIG }],
+    }),
+    findMany: async () => [],
+  },
+  member: { findMany: async () => [] },
+} as unknown as PrismaClient;
+
+/** A stream that runs until it is cancelled. */
+function hang(signal: AbortSignal): AsyncGenerator<AgentStreamEvent> {
+  // eslint-disable-next-line require-yield
+  return (async function* () {
+    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+  })();
+}
+
+describe("agents HTTP app: open run cap", () => {
+  let server: Server;
+  let base: string;
+  const registry = new RunRegistry({ maxOpenRuns: 1 });
+  const streamFor = vi.fn((_loaded: unknown, _prompt: string, signal: AbortSignal) => hang(signal));
+
+  const post = () =>
+    fetch(`${base}/api/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        agentId: HOUSE_AGENT.id,
+        messages: [{ id: "m1", authorId: PLACEHOLDER_MEMBERS[0]?.id, body: "@maple hi", sentAt: "2026-12-11T10:00:00.000Z" }],
+      }),
+    });
+
+  beforeAll(async () => {
+    const app = createApp({ prisma: fakePrisma, registry, streamFor });
+    server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("429s without calling the model while full, and accepts again once a run finishes", async () => {
+    const first = await post();
+    expect(first.status).toBe(201);
+    const { runId } = (await first.json()) as { runId: string };
+    expect(streamFor).toHaveBeenCalledTimes(1);
+
+    const refused = await post();
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "too_many_runs" });
+    expect(streamFor).toHaveBeenCalledTimes(1);
+
+    const run = registry.get(runId);
+    if (!run) throw new Error("run not registered");
+    run.cancel();
+    await vi.waitFor(() => expect(run.finished).toBe(true));
+
+    const again = await post();
+    expect(again.status).toBe(201);
+    expect(streamFor).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", () => {
   const prisma = createPrismaClient();

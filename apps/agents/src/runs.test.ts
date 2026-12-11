@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
-import { AgentRun, RunRegistry, type Envelope } from "./runs.js";
+import { AgentRun, RunRegistry, TooManyRunsError, type Envelope } from "./runs.js";
 
 const VERSION_ID = "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7d";
 
@@ -21,6 +21,14 @@ async function* stream(...events: AgentStreamEvent[]): AsyncGenerator<AgentStrea
     await Promise.resolve();
     yield event;
   }
+}
+
+/** A stream that runs until it is cancelled. */
+function hang(signal: AbortSignal): AsyncGenerator<AgentStreamEvent> {
+  // eslint-disable-next-line require-yield
+  return (async function* () {
+    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+  })();
 }
 
 function collect(run: AgentRun, after = 0): Promise<Envelope[]> {
@@ -138,5 +146,31 @@ describe("RunRegistry", () => {
     expect(signal?.aborted).toBe(true);
     expect(run.signal.aborted).toBe(true);
     expect(String(warn.mock.calls[0]?.[0])).toContain("no subscriber");
+  });
+
+  it("refuses a run past maxOpenRuns and accepts again once one finishes", async () => {
+    const registry = new RunRegistry({ maxOpenRuns: 2 });
+    const first = registry.start(hang, VERSION_ID);
+    registry.start(hang, VERSION_ID);
+    expect(registry.full).toBe(true);
+    const produce = vi.fn(hang);
+    expect(() => registry.start(produce, VERSION_ID)).toThrow(TooManyRunsError);
+    expect(produce).not.toHaveBeenCalled();
+
+    const done = collect(first);
+    first.cancel();
+    await done;
+    expect(first.finished).toBe(true);
+    // The finished run is still kept for replay, but no longer counts.
+    expect(registry.get(first.id)).toBe(first);
+    expect(registry.openRuns).toBe(1);
+    expect(registry.full).toBe(false);
+    expect(() => registry.start(hang, VERSION_ID)).not.toThrow();
+  });
+
+  it("allows 4 open runs by default", () => {
+    const registry = new RunRegistry();
+    for (let i = 0; i < 4; i++) registry.start(hang, VERSION_ID);
+    expect(() => registry.start(hang, VERSION_ID)).toThrow(TooManyRunsError);
   });
 });

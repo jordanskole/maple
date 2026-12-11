@@ -3,7 +3,7 @@ import { PrincipalIdSchema, StartRunRequestSchema, hasPermission, type StartRunR
 import type { AgentStreamEvent } from "@strands-agents/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames, type LoadedAgent } from "./load.js";
-import type { RunRegistry } from "./runs.js";
+import { TooManyRunsError, type RunRegistry } from "./runs.js";
 import { buildTranscript } from "./transcript.js";
 
 export type AppDeps = {
@@ -41,6 +41,11 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
       return;
     }
     const { agentId, messages } = body.data;
+    // Checked up front to skip the database work; `start` checks again, since the awaits below can let others in.
+    if (registry.full) {
+      res.status(429).json({ error: "too_many_runs" });
+      return;
+    }
 
     let loaded: LoadedAgent;
     try {
@@ -65,7 +70,16 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
 
     const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
     const prompt = buildTranscript(messages, names, loaded.agent.displayName);
-    const run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId);
+    let run;
+    try {
+      run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId);
+    } catch (error) {
+      if (error instanceof TooManyRunsError) {
+        res.status(429).json({ error: "too_many_runs" });
+        return;
+      }
+      throw error;
+    }
     const response: StartRunResponse = { runId: run.id };
     res.status(201).json(response);
   });
