@@ -55,7 +55,8 @@ export async function findMemberBySub(sub: string): Promise<Member | null> {
   });
   if (!link) return null;
   const { id, householdId, displayName, role } = link.member;
-  // Bridge until members' roles come from MemberRole (a later task): the legacy column is still filled for existing members.
+  // Bridge until members' roles come from MemberRole (Task 6, same PR): only members that predate it have the legacy
+  // column, so members created by the new code cannot sign in until then.
   return { id, householdId, displayName, role: RoleSchema.parse(role) };
 }
 

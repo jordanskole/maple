@@ -1,4 +1,4 @@
-import { createPrismaClient, upsertMember, type Prisma } from "@maple/prisma";
+import { createPrismaClient, ensureStarterRoles, upsertMember, type Prisma } from "@maple/prisma";
 import { PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { TEST_AUTOMATIONS } from "../test/fixtures.js";
 import { arg, databaseUrl } from "./env.js";
@@ -14,6 +14,7 @@ try {
     create: PLACEHOLDER_HOUSEHOLD,
     update: {},
   });
+  await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
   for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
   const author = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent");
   if (!author) throw new Error("The placeholder household has no parent");

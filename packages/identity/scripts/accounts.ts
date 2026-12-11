@@ -1,3 +1,5 @@
+import { STARTER_ROLES } from "@maple/schema";
+
 /** A Cognito account. `username` is the generated UUID nobody types; people sign in with preferred_username or email. */
 export type CognitoUser = { username: string; sub: string };
 
@@ -10,6 +12,9 @@ export interface AccountDeps {
   /** AdminSetUserPassword, permanent: confirms the account so preferred_username can be set. */
   setPermanentPassword(username: string, password: string): Promise<void>;
   setAttributes(username: string, attributes: Record<string, string>): Promise<void>;
+  /** Whether the household has a role with this name. */
+  roleExists(householdId: string, roleName: string): Promise<boolean>;
+  /** An existing household, or a new one created together with its starter roles in one transaction. */
   findOrCreateHousehold(input: { householdId?: string; newHousehold?: string }): Promise<string>;
   findOrCreateMember(input: { householdId: string; displayName: string; roleName: string }): Promise<string>;
   findLink(sub: string): Promise<{ memberId: string } | null>;
@@ -37,6 +42,9 @@ export async function addMember(
   input: AddMemberInput,
 ): Promise<{ memberId: string; password?: string; repaired: boolean }> {
   if (!input.householdId === !input.newHousehold) throw new Error("Give exactly one of --household or --new-household");
+  if (input.newHousehold && !Object.hasOwn(STARTER_ROLES, input.roleName)) {
+    throw new Error(`A new household starts with the roles ${Object.keys(STARTER_ROLES).join(", ")}, not ${input.roleName}`);
+  }
   const username = input.username.toLowerCase();
   const email = input.email?.toLowerCase();
 
@@ -51,6 +59,9 @@ export async function addMember(
   if (existingLink) return { memberId: existingLink.memberId, repaired: false };
 
   const householdId = await deps.findOrCreateHousehold(input);
+  if (!(await deps.roleExists(householdId, input.roleName))) {
+    throw new Error(`There is no role named ${input.roleName} in this household`);
+  }
   const memberId = await deps.findOrCreateMember({ householdId, displayName: input.name, roleName: input.roleName });
   if (await deps.findLinkByMember(memberId)) throw new Error(`${input.name} already has an account`);
 

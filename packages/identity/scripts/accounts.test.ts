@@ -6,6 +6,7 @@ import { addMember, setUsername, type AccountDeps, type CognitoUser } from "./ac
 function fakes() {
   const users: (CognitoUser & { attributes: Record<string, string>; password?: string })[] = [];
   const households = new Map<string, string>([[PLACEHOLDER_HOUSEHOLD.id, PLACEHOLDER_HOUSEHOLD.name]]);
+  const roleNames = new Map<string, string[]>([[PLACEHOLDER_HOUSEHOLD.id, ["parent", "kid"]]]);
   const members: { id: string; householdId: string; displayName: string; roleName: string }[] = [];
   const links: { provider: string; providerUserId: string; memberId: string }[] = [];
   let next = 0;
@@ -25,6 +26,7 @@ function fakes() {
     setAttributes: async (username, attributes) => {
       Object.assign(users.find((x) => x.username === username)!.attributes, attributes);
     },
+    roleExists: async (householdId, name) => (roleNames.get(householdId) ?? []).includes(name),
     findOrCreateHousehold: async ({ householdId, newHousehold }) => {
       if (householdId) {
         if (!households.has(householdId)) throw new Error("no such household");
@@ -32,6 +34,7 @@ function fakes() {
       }
       const created = id();
       households.set(created, newHousehold!);
+      roleNames.set(created, ["parent", "kid"]);
       return created;
     },
     findOrCreateMember: async ({ householdId, displayName, roleName }) => {
@@ -88,6 +91,24 @@ describe("addMember", () => {
     expect(users).toHaveLength(1);
     expect(members).toHaveLength(1);
     expect(links).toHaveLength(1);
+  });
+
+  it("a role name that is not a starter role with --new-household creates nothing", async () => {
+    const { deps, households, users, members } = fakes();
+    const input = { name: "Parent A", roleName: "parnet", username: "parent-a", newHousehold: "Home" };
+    await expect(addMember(deps, input)).rejects.toThrow(/parnet/);
+    expect(households.size).toBe(1);
+    expect(users).toHaveLength(0);
+    expect(members).toHaveLength(0);
+  });
+
+  it("an unknown role in an existing household creates no member or account", async () => {
+    const { deps, users, members } = fakes();
+    await expect(addMember(deps, { ...parentInput, roleName: "nope" })).rejects.toThrow(
+      "There is no role named nope in this household",
+    );
+    expect(users).toHaveLength(0);
+    expect(members).toHaveLength(0);
   });
 
   it("re-run with --new-household creates no second household or member", async () => {

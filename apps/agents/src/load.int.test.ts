@@ -1,5 +1,5 @@
 import { HOUSE_AGENT, HOUSE_AGENT_CONFIG, PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
-import { createPrismaClient, upsertAgent, upsertMember } from "@maple/prisma";
+import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember } from "@maple/prisma";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames } from "./load.js";
 
@@ -26,6 +26,7 @@ describe.skipIf(!process.env.DATABASE_URL)("loading agents (local Postgres)", ()
 
   beforeAll(async () => {
     await prisma.household.upsert({ where: { id: PLACEHOLDER_HOUSEHOLD.id }, create: PLACEHOLDER_HOUSEHOLD, update: {} });
+    await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
     for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
     await upsertAgent(prisma, HOUSE_AGENT, HOUSE_AGENT_CONFIG);
   });

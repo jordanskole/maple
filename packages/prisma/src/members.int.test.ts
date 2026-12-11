@@ -77,6 +77,33 @@ describe.skipIf(!process.env.DATABASE_URL)("members and roles (local Postgres)",
     expect([...roles.find((r) => r.name === "parent")!.permissions].sort()).toEqual([...STARTER_ROLES.parent].sort());
   });
 
+  it("createMember given a transaction joins it: a later throw writes nothing", async () => {
+    const householdId = await newHousehold();
+    const kid = await roleId(householdId, "kid");
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await createMember(tx, { householdId, displayName: "Rolled back", roleIds: [kid] });
+        throw new Error("abort");
+      }),
+    ).rejects.toThrow("abort");
+    expect(await prisma.member.count({ where: { householdId } })).toBe(0);
+    expect(await prisma.principal.count({ where: { householdId } })).toBe(0);
+  });
+
+  it("createMember given a transaction does not open a nested one", async () => {
+    const householdId = await newHousehold();
+    const kid = await roleId(householdId, "kid");
+    // Overlapping nested transactions are rejected by Prisma; joining the outer one is not.
+    const ids = await prisma.$transaction(async (tx) =>
+      Promise.all([
+        createMember(tx, { householdId, displayName: "One", roleIds: [kid] }),
+        createMember(tx, { householdId, displayName: "Two", roleIds: [kid] }),
+      ]),
+    );
+    expect(ids).toHaveLength(2);
+    expect(await prisma.member.count({ where: { householdId } })).toBe(2);
+  });
+
   it("listMembers sorts by name and findMember includes removed members", async () => {
     const householdId = await newHousehold();
     const kid = await roleId(householdId, "kid");

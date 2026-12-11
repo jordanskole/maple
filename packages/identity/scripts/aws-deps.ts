@@ -98,15 +98,19 @@ export async function awsAccountDeps(): Promise<AccountDeps & { close(): Promise
         }),
       );
     },
+    roleExists: async (householdId, name) =>
+      (await prisma.role.count({ where: { householdId, name } })) > 0,
     findOrCreateHousehold: async ({ householdId, newHousehold }) => {
       if (householdId) {
         const found = await prisma.household.findUnique({ where: { id: householdId } });
         if (!found) throw new Error(`There is no household ${householdId}`);
         return found.id;
       }
-      const created = await prisma.household.create({ data: { name: newHousehold! } });
-      await ensureStarterRoles(prisma, created.id);
-      return created.id;
+      return prisma.$transaction(async (tx) => {
+        const created = await tx.household.create({ data: { name: newHousehold! } });
+        await ensureStarterRoles(tx, created.id);
+        return created.id;
+      });
     },
     findOrCreateMember: async ({ householdId, displayName, roleName }) => {
       const role = await prisma.role.findUnique({ where: { householdId_name: { householdId, name: roleName } } });

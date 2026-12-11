@@ -65,7 +65,8 @@ export async function createMember(
   db: Db,
   data: { householdId: string; displayName: string; roleIds: string[] },
 ): Promise<{ id: string }> {
-  if ("$transaction" in db) return db.$transaction((tx) => insertMember(tx, data));
+  // A transaction client has no $connect (Prisma removes it), so this tells the two apart; $transaction exists on both.
+  if ("$connect" in db) return db.$transaction((tx) => insertMember(tx, data));
   return insertMember(db, data);
 }
 
@@ -87,7 +88,7 @@ export async function listRoles(prisma: PrismaClient, householdId: string): Prom
 }
 
 /** Create the starter roles a household is missing. A role that exists is left exactly as it is, edited or not. */
-export async function ensureStarterRoles(prisma: PrismaClient, householdId: string): Promise<void> {
+export async function ensureStarterRoles(prisma: Db, householdId: string): Promise<void> {
   await prisma.role.createMany({
     data: Object.entries(STARTER_ROLES).map(([name, permissions]) => ({ householdId, name, permissions: [...permissions] })),
     skipDuplicates: true,
