@@ -15,7 +15,7 @@ export function useConversation(): { messages: Message[]; send: (body: string) =
       if (!can(PERMISSIONS.CREATE_MESSAGE_SELF)) return false;
       const message = createMessage({
         id: crypto.randomUUID(),
-        authorMemberId: session.memberId,
+        authorId: session.memberId,
         body,
         sentAt: new Date(),
       });

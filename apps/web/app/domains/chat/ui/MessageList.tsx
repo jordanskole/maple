@@ -18,7 +18,7 @@ export default function MessageList({ messages }: { messages: Message[] }) {
   return (
     <Stack direction="column" gap="4">
       {messages.map((message) => {
-        const author = members.find((member) => member.memberId === message.authorMemberId);
+        const author = members.find((member) => member.memberId === message.authorId);
         return (
           <Stack key={message.id} direction="column" gap="1">
             <Stack direction="row" gap="2" align="baseline">

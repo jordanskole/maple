@@ -55,8 +55,11 @@ describe("hasPermission", () => {
     expect(hasPermission(["read:calendar@owner"], "read:calendar@self")).toBe(true);
   });
 
-  it("refuses an owner requirement from a kids grant, and lets a kids grant satisfy owner", () => {
+  it("refuses a kids requirement from an owner grant", () => {
     expect(hasPermission(["read:calendar@owner"], "read:calendar@kids")).toBe(false);
+  });
+
+  it("lets a kids grant satisfy an owner requirement", () => {
     expect(hasPermission(["read:calendar@kids"], "read:calendar@owner")).toBe(true);
   });
 
