@@ -1,5 +1,3 @@
-import type { Role } from "@maple/schema";
-
 /** A Cognito account. `username` is the generated UUID nobody types; people sign in with preferred_username or email. */
 export type CognitoUser = { username: string; sub: string };
 
@@ -13,7 +11,7 @@ export interface AccountDeps {
   setPermanentPassword(username: string, password: string): Promise<void>;
   setAttributes(username: string, attributes: Record<string, string>): Promise<void>;
   findOrCreateHousehold(input: { householdId?: string; newHousehold?: string }): Promise<string>;
-  findOrCreateMember(input: { householdId: string; displayName: string; role: Role }): Promise<string>;
+  findOrCreateMember(input: { householdId: string; displayName: string; roleName: string }): Promise<string>;
   findLink(sub: string): Promise<{ memberId: string } | null>;
   findLinkByMember(memberId: string): Promise<{ providerUserId: string } | null>;
   createLink(sub: string, memberId: string): Promise<void>;
@@ -24,7 +22,7 @@ export type AddMemberInput = {
   householdId?: string;
   newHousehold?: string;
   name: string;
-  role: Role;
+  roleName: string;
   username: string;
   email?: string;
 };
@@ -53,7 +51,7 @@ export async function addMember(
   if (existingLink) return { memberId: existingLink.memberId, repaired: false };
 
   const householdId = await deps.findOrCreateHousehold(input);
-  const memberId = await deps.findOrCreateMember({ householdId, displayName: input.name, role: input.role });
+  const memberId = await deps.findOrCreateMember({ householdId, displayName: input.name, roleName: input.roleName });
   if (await deps.findLinkByMember(memberId)) throw new Error(`${input.name} already has an account`);
 
   if (existing) {

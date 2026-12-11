@@ -9,7 +9,7 @@ import {
   type UserType,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { createMember, createPrismaClient } from "@maple/prisma";
+import { createMember, createPrismaClient, ensureStarterRoles, findMember } from "@maple/prisma";
 import { COGNITO_PROVIDER } from "../src/aws/claims.js";
 import type { AccountDeps, CognitoUser } from "./accounts.js";
 
@@ -104,12 +104,20 @@ export async function awsAccountDeps(): Promise<AccountDeps & { close(): Promise
         if (!found) throw new Error(`There is no household ${householdId}`);
         return found.id;
       }
-      return (await prisma.household.create({ data: { name: newHousehold! } })).id;
+      const created = await prisma.household.create({ data: { name: newHousehold! } });
+      await ensureStarterRoles(prisma, created.id);
+      return created.id;
     },
-    findOrCreateMember: async ({ householdId, displayName, role }) => {
+    findOrCreateMember: async ({ householdId, displayName, roleName }) => {
+      const role = await prisma.role.findUnique({ where: { householdId_name: { householdId, name: roleName } } });
+      if (!role) throw new Error(`There is no role named ${roleName} in this household`);
       const found = await prisma.member.findUnique({ where: { householdId_displayName: { householdId, displayName } } });
-      if (found && found.role !== role) throw new Error(`${displayName} already exists as a ${found.role}`);
-      return (found ?? (await createMember(prisma, { householdId, displayName, role }))).id;
+      if (found) {
+        const member = await findMember(prisma, found.id);
+        if (!member?.roles.some((r) => r.id === role.id)) throw new Error(`${displayName} does not hold the role ${roleName}`);
+        return found.id;
+      }
+      return (await createMember(prisma, { householdId, displayName, roleIds: [role.id] })).id;
     },
     findLink: (sub) =>
       prisma.identityLink.findUnique({

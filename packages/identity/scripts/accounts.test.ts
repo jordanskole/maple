@@ -6,7 +6,7 @@ import { addMember, setUsername, type AccountDeps, type CognitoUser } from "./ac
 function fakes() {
   const users: (CognitoUser & { attributes: Record<string, string>; password?: string })[] = [];
   const households = new Map<string, string>([[PLACEHOLDER_HOUSEHOLD.id, PLACEHOLDER_HOUSEHOLD.name]]);
-  const members: { id: string; householdId: string; displayName: string; role: string }[] = [];
+  const members: { id: string; householdId: string; displayName: string; roleName: string }[] = [];
   const links: { provider: string; providerUserId: string; memberId: string }[] = [];
   let next = 0;
   const id = () => `00000000-0000-7000-8000-${String(++next).padStart(12, "0")}`;
@@ -34,10 +34,10 @@ function fakes() {
       households.set(created, newHousehold!);
       return created;
     },
-    findOrCreateMember: async ({ householdId, displayName, role }) => {
+    findOrCreateMember: async ({ householdId, displayName, roleName }) => {
       const found = members.find((m) => m.householdId === householdId && m.displayName === displayName);
       if (found) return found.id;
-      const member = { id: id(), householdId, displayName, role };
+      const member = { id: id(), householdId, displayName, roleName };
       members.push(member);
       return member.id;
     },
@@ -49,7 +49,7 @@ function fakes() {
   return { deps, users, members, links, households };
 }
 
-const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", role: "parent" as const, username: "parent-a" };
+const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
 
 describe("addMember", () => {
   it("creates the member, the Cognito account and the link to its sub", async () => {
@@ -92,7 +92,7 @@ describe("addMember", () => {
 
   it("re-run with --new-household creates no second household or member", async () => {
     const { deps, members, links, households } = fakes();
-    const input = { name: "Parent A", role: "parent" as const, username: "parent-a", newHousehold: "Home" };
+    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home" };
     const first = await addMember(deps, input);
     const again = await addMember(deps, input);
     expect(again).toEqual({ memberId: first.memberId, repaired: false });

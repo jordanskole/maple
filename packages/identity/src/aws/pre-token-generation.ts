@@ -1,6 +1,6 @@
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { createPrismaClient, type PrismaClient } from "@maple/prisma";
-import type { Member } from "@maple/schema";
+import { RoleSchema, type Member } from "@maple/schema";
 import type { PreTokenGenerationTriggerEvent } from "aws-lambda";
 import { COGNITO_PROVIDER, memberClaims } from "./claims.js";
 
@@ -55,7 +55,8 @@ export async function findMemberBySub(sub: string): Promise<Member | null> {
   });
   if (!link) return null;
   const { id, householdId, displayName, role } = link.member;
-  return { id, householdId, displayName, role };
+  // Bridge until members' roles come from MemberRole (a later task): the legacy column is still filled for existing members.
+  return { id, householdId, displayName, role: RoleSchema.parse(role) };
 }
 
 export const handler = createHandler({ findMemberBySub });
