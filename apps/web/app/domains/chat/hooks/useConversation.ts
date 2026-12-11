@@ -8,12 +8,13 @@ import type { PendingReply } from "./pendingReplies";
 export function useConversation(): {
   messages: Message[];
   pending: PendingReply[];
+  cutOffIds: ReadonlySet<string>;
   send: (body: string) => boolean;
 } {
   const conversation = useContext(ConversationContext);
   if (conversation === null) throw new Error("useConversation must be used inside ConversationProvider");
   const { session, can } = useSession();
-  const { messages, pending, post } = conversation;
+  const { messages, pending, cutOffIds, post } = conversation;
 
   const send = useCallback(
     (body: string) => {
@@ -31,5 +32,5 @@ export function useConversation(): {
     [can, session.memberId, post],
   );
 
-  return { messages, pending, send };
+  return { messages, pending, cutOffIds, send };
 }

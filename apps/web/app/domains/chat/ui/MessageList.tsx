@@ -6,7 +6,15 @@ import type { PendingReply } from "../hooks/pendingReplies";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-export default function MessageList({ messages, pending }: { messages: Message[]; pending: PendingReply[] }) {
+export default function MessageList({
+  messages,
+  pending,
+  cutOffIds,
+}: {
+  messages: Message[];
+  pending: PendingReply[];
+  cutOffIds: ReadonlySet<string>;
+}) {
   const { members } = useSession();
   const agents = useAgents();
 
@@ -39,6 +47,11 @@ export default function MessageList({ messages, pending }: { messages: Message[]
             </Text>
           </Stack>
           <Text whiteSpace="pre-wrap">{message.body}</Text>
+          {cutOffIds.has(message.id) && (
+            <Text color="fg.muted" fontSize="xs">
+              Reply was cut off.
+            </Text>
+          )}
         </Stack>
       ))}
       {pending.map((reply) => {

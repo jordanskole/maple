@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAgents } from "../api/agents";
 import { startRun, streamRun } from "../api/runs";
 import { ConversationContext } from "./conversationContext";
-import { applyRunEvent, type PendingReply } from "./pendingReplies";
+import { applyRunEvent, settleReply, type PendingReply } from "./pendingReplies";
 
 const MAX_RUN_MESSAGES = 50;
 
@@ -16,6 +16,8 @@ export default function ConversationProvider({ children }: { children: React.Rea
   const agents = useAgents();
   const [messages, setMessages] = useState<Message[]>([]);
   const [pending, setPending] = useState<PendingReply[]>([]);
+  // Ids of agent messages that stopped early. UI state only: the message schema has no room for it.
+  const [cutOffIds, setCutOffIds] = useState<ReadonlySet<string>>(() => new Set());
   const messagesRef = useRef<Message[]>([]);
   const agentsRef = useRef(agents);
   useEffect(() => {
@@ -49,28 +51,35 @@ export default function ConversationProvider({ children }: { children: React.Rea
         setPending((previous) => [...previous, { runId: crypto.randomUUID(), agentId, text: "", failed: true }]);
         return;
       }
-      setPending((previous) => [...previous, { runId, agentId, text: "" }]);
+      let reply: PendingReply = { runId, agentId, text: "" };
+      setPending((previous) => [...previous, reply]);
 
       const settle = (event: RunEvent) => {
         if (event.type !== "final") {
-          updateReply(runId, (reply) => applyRunEvent(reply, event));
+          reply = applyRunEvent(reply, event);
+          const latest = reply;
+          updateReply(runId, () => latest);
           return;
         }
+        const outcome = settleReply(reply, event);
         const answer =
-          event.status === "complete"
+          outcome.kind === "message"
             ? createMessage({
                 id: crypto.randomUUID(),
                 authorId: agentId,
                 ...(event.agentVersionId !== undefined ? { agentVersionId: event.agentVersionId } : {}),
-                body: event.text,
+                body: outcome.body,
                 sentAt: new Date(),
               })
             : null;
         if (answer === null) {
-          updateReply(runId, (reply) => ({ ...reply, tool: undefined, failed: true }));
+          updateReply(runId, (current) => ({ ...current, tool: undefined, failed: true }));
         } else {
+          if (outcome.kind === "message" && outcome.cutOff) {
+            setCutOffIds((previous) => new Set(previous).add(answer.id));
+          }
           appendMessage(answer);
-          setPending((previous) => previous.filter((reply) => reply.runId !== runId));
+          setPending((previous) => previous.filter((current) => current.runId !== runId));
         }
       };
       const close = streamRun(runId, (event) => {
@@ -97,6 +106,6 @@ export default function ConversationProvider({ children }: { children: React.Rea
     [appendMessage, runAgent],
   );
 
-  const value = useMemo(() => ({ messages, pending, post }), [messages, pending, post]);
+  const value = useMemo(() => ({ messages, pending, cutOffIds, post }), [messages, pending, cutOffIds, post]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }
