@@ -24,12 +24,15 @@ export const nodeFunctionDefaults = {
 /** The SecureString parameter holding the Neon pooled connection string. Written by `deploy:secrets`, never by CDK. */
 export const DATABASE_URL_PARAMETER = "/maple/runner/database-url";
 
-/** Read access to DATABASE_URL_PARAMETER (and decryption through SSM only). */
-export function readDatabaseUrlStatements(stack: Stack): iam.PolicyStatement[] {
+/** The SecureString parameter holding the Neon direct connection string, for migrations in the deploy workflow. Written by `deploy:secrets`, never by CDK. */
+export const MIGRATE_DATABASE_URL_PARAMETER = "/maple/deploy/migrate-database-url";
+
+/** Read access to one SecureString parameter (and decryption through SSM only). */
+export function readParameterStatements(stack: Stack, name: string): iam.PolicyStatement[] {
   const parameterArn = stack.formatArn({
     service: "ssm",
     resource: "parameter",
-    resourceName: DATABASE_URL_PARAMETER.slice(1),
+    resourceName: name.slice(1),
   });
   return [
     new iam.PolicyStatement({ actions: ["ssm:GetParameter"], resources: [parameterArn] }),
@@ -39,4 +42,9 @@ export function readDatabaseUrlStatements(stack: Stack): iam.PolicyStatement[] {
       conditions: { StringEquals: { "kms:ViaService": `ssm.${stack.region}.amazonaws.com` } },
     }),
   ];
+}
+
+/** Read access to DATABASE_URL_PARAMETER (and decryption through SSM only). */
+export function readDatabaseUrlStatements(stack: Stack): iam.PolicyStatement[] {
+  return readParameterStatements(stack, DATABASE_URL_PARAMETER);
 }

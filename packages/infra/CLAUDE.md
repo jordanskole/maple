@@ -1,11 +1,13 @@
 # @maple/infra
 
-CDK in TypeScript for the AWS side. Two stacks:
+CDK in TypeScript for the AWS side. Two stacks, plus an optional third:
 
 - `MapleRunner` (`lib/runner-stack.ts`): the automation runner from `apps/durable-functions`.
 - `MapleIdentity` (`lib/identity-stack.ts`): sign-in. One Cognito user pool (Essentials plan), a prefix domain with managed login, the web app's public PKCE client, and the pre token generation trigger from `@maple/identity` (`src/aws/pre-token-generation.ts`), which puts the linked member into the ID token.
 
-Shared function settings and the database-URL grant live in `lib/node-function.ts`.
+- `MapleGitHubDeploy` (`lib/github-deploy-stack.ts`): only when deployed with `-c githubRepo=owner/name`. The GitHub Actions OIDC provider and a deploy role that trusts only `v*` tags of that repo, and can only assume the CDK bootstrap roles and read `/maple/deploy/migrate-database-url`. Deployed by hand once (ask Jordan first); `.github/workflows/deploy.yml` never deploys it, so CI cannot widen its own trust. Its `DeployRoleArn` output is the repository variable `AWS_DEPLOY_ROLE_ARN`.
+
+The stacks are wired in `lib/app.ts` (`addStacks`); `bin/app.ts` only calls it. Shared function settings and the database-URL grant live in `lib/node-function.ts`.
 
 - **Region** is the project's selected Region, `us-east-2`, set in `bin/app.ts`. The account comes from the active AWS profile (`CDK_DEFAULT_ACCOUNT`); never write an account id in this package.
 - **The EventBridge timer is created disabled.** `npm run deploy --workspace=@maple/infra -- -c timer=on` enables it; deploy again without the flag to turn it off. It keeps Neon awake while on.
