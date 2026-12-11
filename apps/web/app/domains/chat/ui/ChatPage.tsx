@@ -4,7 +4,7 @@ import Composer from "./Composer";
 import MessageList from "./MessageList";
 
 export default function ChatPage() {
-  const { messages, send } = useConversation();
+  const { messages, pending, send } = useConversation();
 
   return (
     <Stack direction="column" h="full" gap="0" maxW="3xl" mx="auto">
@@ -12,7 +12,7 @@ export default function ChatPage() {
         Family chat
       </Heading>
       <Box flex="1" minH="0" overflow="auto" px="4">
-        <MessageList messages={messages} />
+        <MessageList messages={messages} pending={pending} />
       </Box>
       <Box p="4" borderTopWidth="1px">
         <Composer onSend={send} />
