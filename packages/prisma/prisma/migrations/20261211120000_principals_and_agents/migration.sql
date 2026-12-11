@@ -1,7 +1,18 @@
 -- Hand-edited from Prisma's generated diff so existing members and automations
--- survive: every Member gets a Principal row with the same id before the
--- Member -> Principal foreign key, and createdByMemberId is renamed rather than
--- dropped and re-added.
+-- survive and the previous release keeps working on this schema (the Deploy
+-- workflow migrates before it deploys the stacks, and a failed stack deploy
+-- leaves the previous release running):
+-- - Every Member gets a Principal row with the same id before the
+--   Member -> Principal foreign key.
+-- - AutomationDefinition.createdById is added and backfilled; the legacy
+--   createdByMemberId stays (nullable, still referencing Member) for one release
+--   so the previous runner, which selects it, still reads it. Drop it in the
+--   next release. The previous release never inserts automations from
+--   deployed code (only its seed script does), so createdById can be NOT NULL.
+-- - Member.id loses its default. In the previous release only CLI scripts run
+--   from a checkout (the seeds, packages/identity's add-member) create members;
+--   the deployed runner and sign-in trigger never do. After this migration,
+--   create members with the current checkout (createMember/upsertMember).
 
 -- CreateEnum
 CREATE TYPE "PrincipalKind" AS ENUM ('member', 'agent');
@@ -23,9 +34,12 @@ SELECT "id", 'member', "householdId", "createdAt" FROM "Member";
 -- AlterTable: a member's id now comes from its principal
 ALTER TABLE "Member" ALTER COLUMN "id" DROP DEFAULT;
 
--- AlterTable: automations are created by a principal, not only a member
-ALTER TABLE "AutomationDefinition" DROP CONSTRAINT "AutomationDefinition_createdByMemberId_fkey";
-ALTER TABLE "AutomationDefinition" RENAME COLUMN "createdByMemberId" TO "createdById";
+-- AlterTable: automations are created by a principal, not only a member.
+-- createdByMemberId is kept (nullable, same foreign key) for one release.
+ALTER TABLE "AutomationDefinition" ADD COLUMN "createdById" UUID;
+UPDATE "AutomationDefinition" SET "createdById" = "createdByMemberId";
+ALTER TABLE "AutomationDefinition" ALTER COLUMN "createdById" SET NOT NULL;
+ALTER TABLE "AutomationDefinition" ALTER COLUMN "createdByMemberId" DROP NOT NULL;
 
 -- CreateTable
 CREATE TABLE "Agent" (

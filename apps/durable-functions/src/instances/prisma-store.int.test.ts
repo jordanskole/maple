@@ -24,6 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres
         householdId: PLACEHOLDER_HOUSEHOLD.id,
         name: "instance store test",
         createdById: parent.id,
+        createdByMemberId: parent.id,
         versions: { create: [{ version: 1, config: {} }, { version: 2, config: {} }] },
       },
       include: { versions: true },

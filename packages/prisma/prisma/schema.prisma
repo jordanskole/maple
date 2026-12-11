@@ -53,14 +53,16 @@ model Principal {
 }
 
 model Member {
-  id            String         @id @db.Uuid
-  principal     Principal      @relation(fields: [id], references: [id])
-  householdId   String         @db.Uuid
-  household     Household      @relation(fields: [householdId], references: [id])
+  id            String                 @id @db.Uuid
+  principal     Principal              @relation(fields: [id], references: [id])
+  householdId   String                 @db.Uuid
+  household     Household              @relation(fields: [householdId], references: [id])
   displayName   String
   role          Role
-  createdAt     DateTime       @default(now())
+  createdAt     DateTime               @default(now())
   identityLinks IdentityLink[]
+  // legacy: see AutomationDefinition.createdByMemberId
+  automations   AutomationDefinition[]
 
   @@unique([householdId, displayName])
 }
@@ -121,19 +123,23 @@ model IdentityLink {
 }
 
 model AutomationDefinition {
-  id          String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  householdId String               @db.Uuid
-  household   Household            @relation(fields: [householdId], references: [id])
-  name        String
-  enabled     Boolean              @default(false)
+  id                String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId       String               @db.Uuid
+  household         Household            @relation(fields: [householdId], references: [id])
+  name              String
+  enabled           Boolean              @default(false)
   // When the automation was last enabled. It runs only on events that happened
   // at or after this time, so enabling it never fires it on older events.
-  enabledAt   DateTime?
-  createdById String               @db.Uuid
-  createdBy   Principal            @relation(fields: [createdById], references: [id])
-  createdAt   DateTime             @default(now())
-  versions    AutomationVersion[]
-  instances   AutomationInstance[]
+  enabledAt         DateTime?
+  createdById       String               @db.Uuid
+  createdBy         Principal            @relation(fields: [createdById], references: [id])
+  // legacy: kept for one release so the previous runner still reads it; drop in
+  // the next release. New code writes it too when the creator is a member.
+  createdByMemberId String?              @db.Uuid
+  createdByMember   Member?              @relation(fields: [createdByMemberId], references: [id], onDelete: Restrict)
+  createdAt         DateTime             @default(now())
+  versions          AutomationVersion[]
+  instances         AutomationInstance[]
 }
 
 // Immutable once written: a new version is a new row. `config` is validated

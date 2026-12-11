@@ -16,7 +16,7 @@ describe.skipIf(!process.env.DATABASE_URL)("loadEnabledDefinitions (local Postgr
   it("returns enabled automations with their highest version only, and leaves out any with no enabledAt", async () => {
     const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent")!;
     await upsertMember(prisma, parent);
-    const base = { householdId: PLACEHOLDER_HOUSEHOLD.id, createdById: parent.id };
+    const base = { householdId: PLACEHOLDER_HOUSEHOLD.id, createdById: parent.id, createdByMemberId: parent.id };
     const enabled = await prisma.automationDefinition.create({
       data: { ...base, name: "enabled", enabled: true, enabledAt: new Date("2026-12-08T10:00:00Z"), versions: { create: [{ version: 1, config: { v: 1 } }, { version: 2, config: { v: 2 } }] } },
       include: { versions: true },

@@ -30,6 +30,7 @@ try {
         enabled: true,
         enabledAt: new Date(),
         createdById: author.id,
+        createdByMemberId: author.id, // legacy column, kept for one release
         versions: { create: { id: automation.versionId, version: 1, config: automation.config as Prisma.InputJsonValue } },
       },
     });

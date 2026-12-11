@@ -73,7 +73,7 @@ The order becomes **`self` < `owner` < `kids` < `household`** (agreed with Jorda
 - **`Agent`**: `id` (foreign key to `Principal.id`), `householdId`, `handle` (lowercase, unique per household, used for `@` mentions), `displayName`, `permissions` (`String[]`, each checked against the catalog before it is stored), `createdAt`.
 - **`AgentOwner`**: `agentId` (foreign key to `Agent`), `ownerId` (foreign key to `Principal`: a member or another agent), `createdAt`; primary key on the pair. See Owners below.
 - **`AgentVersion`**: immutable, a new row per change, like `AutomationVersion`: `id`, `agentId`, `version` (Int, unique per agent), `config` (Json, validated with `AgentConfigSchema` before it is stored), `createdAt`. The agent's current version is its highest version.
-- **Repoint automations:** `AutomationDefinition.createdByMemberId` becomes `createdById`, a foreign key to `Principal`. Update its users: the seed script in `apps/durable-functions/scripts/seed-test-automations.ts` and the two integration tests.
+- **Repoint automations:** `AutomationDefinition` gains `createdById`, a foreign key to `Principal`, backfilled from `createdByMemberId`. To keep the migration compatible with the previous release, `createdByMemberId` stays for one release (nullable, still referencing `Member`, also written when the creator is a member) and is dropped in the next. Update its users: the seed script in `apps/durable-functions/scripts/seed-test-automations.ts` and the two integration tests.
 - One migration, named `principals_and_agents`. Existing rows: insert a `Principal` for each existing `Member` with the same id before adding the foreign keys.
 - Update `packages/prisma/CLAUDE.md`'s "what lives here".
 
