@@ -6,3 +6,4 @@
 - Granting: an agent can hold more than its owners, but nobody grants a permission they don't hold (`canGrant`); an agent cannot grant beyond what it holds.
 - Copy rule: `permissionsForNewAgent` copies the creator's permissions (not the union of owners), turning `…@self` into `…@owner`, except `create:message@self`, which stays.
 - Granting gate (not built yet): `upsertAgent` in `@maple/prisma` writes permissions without a granter check, which is fine for the seed only. Before any non-seed create/edit path exists it must take the granter and check each permission with `canGrant`.
+- Grantors (not built yet): `Agent.permissions` does not record who granted each permission. When the granter check lands, each granted permission records its grantor (a `grantedById` on the planned `Grant` table, or per-permission rows), and revoking a permission removes everything granted downstream from it.

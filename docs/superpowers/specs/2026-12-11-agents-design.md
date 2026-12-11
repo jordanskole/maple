@@ -153,6 +153,7 @@ A Node app based on the Strands "Stream to the browser" guide (TypeScript), run 
 ## Later (left room for, not built)
 
 - **Per-resource grants**: a `Grant` table (`principalId`, resource type and id, verb) used by people and agents alike. Creating an agent copies the owner's grants as new rows; revoking one deletes that agent's row. `Principal` exists so this needs no reshaping.
+- **Grantors, so revokes cascade**: `Agent.permissions` is a plain `String[]` today, so nothing records who granted each permission. When the granter check lands, each granted permission records its grantor (a `grantedById` on the planned `Grant` table, or one row per permission), and revoking a permission removes everything granted downstream from it (for example, revoking from Kid 1's agent also removes it from a helper agent that Kid 1's agent copied it down to).
 - Tools, the first being "create an automation", gated by the agent's permissions.
 - Creating and editing agents in the UI, using `permissionsForNewAgent`.
 - Hosting `apps/agents` in `us-east-2` (a Lambda function URL with response streaming is the likely shape) behind the app's sign-in.
