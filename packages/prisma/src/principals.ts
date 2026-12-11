@@ -47,8 +47,8 @@ export async function upsertMember(prisma: PrismaClient, member: Member): Promis
 }
 
 /** Every principal in the household, with an agent's owners, as the lookup `validateOwnership` walks. */
-async function householdOwnerLookup(prisma: PrismaClient, householdId: string): Promise<OwnerLookup> {
-  const principals = await prisma.principal.findMany({
+async function householdOwnerLookup(tx: Prisma.TransactionClient, householdId: string): Promise<OwnerLookup> {
+  const principals = await tx.principal.findMany({
     where: { householdId },
     select: { id: true, kind: true, agent: { select: { owners: { select: { ownerId: true } } } } },
   });
@@ -72,33 +72,56 @@ export async function upsertAgent(prisma: PrismaClient, agentInput: Agent, confi
     throw new Error(`Agent ${agent.handle} has permissions not in the catalog: ${unknown.join(", ")}`);
   }
 
-  const existing = await prisma.principal.findUnique({ where: { id: agent.id }, select: { kind: true, householdId: true } });
-  if (existing && existing.kind !== "agent") throw new Error(`Principal ${agent.id} is a ${existing.kind}, not an agent`);
-  if (existing && existing.householdId !== agent.householdId) {
-    throw new Error(`Agent ${agent.id} belongs to household ${existing.householdId}, not ${agent.householdId}`);
-  }
-
-  const lookup = await householdOwnerLookup(prisma, agent.householdId);
-  const ownership = validateOwnership(agent.id, agent.ownerIds, lookup);
-  if (!ownership.ok) throw new Error(`Agent ${agent.handle} has invalid owners: ${ownership.reason}`);
-
   // JSONB drops undefined values; compare and store the same plain JSON.
   const configJson = JSON.parse(JSON.stringify(config)) as Prisma.InputJsonObject;
   const { id, householdId, handle, displayName, permissions, ownerIds } = agent;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.principal.upsert({ where: { id }, create: { id, kind: "agent", householdId }, update: {} });
-    await tx.agent.upsert({
-      where: { id },
-      create: { id, householdId, handle, displayName, permissions },
-      update: { handle, displayName, permissions },
-    });
+  // Read the owner graph and write in one serializable transaction, so two
+  // concurrent upserts cannot each pass the check and together form a cycle.
+  // Postgres aborts one of two conflicting serializable transactions; retry it.
+  await retrySerializationFailures(() =>
+    prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.principal.findUnique({ where: { id }, select: { kind: true, householdId: true } });
+        if (existing && existing.kind !== "agent") throw new Error(`Principal ${id} is a ${existing.kind}, not an agent`);
+        if (existing && existing.householdId !== householdId) {
+          throw new Error(`Agent ${id} belongs to household ${existing.householdId}, not ${householdId}`);
+        }
 
-    await tx.agentOwner.deleteMany({ where: { agentId: id } });
-    await tx.agentOwner.createMany({ data: ownerIds.map((ownerId) => ({ agentId: id, ownerId })) });
+        const lookup = await householdOwnerLookup(tx, householdId);
+        const ownership = validateOwnership(id, ownerIds, lookup);
+        if (!ownership.ok) throw new Error(`Agent ${handle} has invalid owners: ${ownership.reason}`);
 
-    const latest = await tx.agentVersion.findFirst({ where: { agentId: id }, orderBy: { version: "desc" } });
-    if (latest && isDeepStrictEqual(latest.config, configJson)) return;
-    await tx.agentVersion.create({ data: { agentId: id, version: (latest?.version ?? 0) + 1, config: configJson } });
-  });
+        await tx.principal.upsert({ where: { id }, create: { id, kind: "agent", householdId }, update: {} });
+        await tx.agent.upsert({
+          where: { id },
+          create: { id, householdId, handle, displayName, permissions },
+          update: { handle, displayName, permissions },
+        });
+
+        await tx.agentOwner.deleteMany({ where: { agentId: id } });
+        await tx.agentOwner.createMany({ data: ownerIds.map((ownerId) => ({ agentId: id, ownerId })) });
+
+        const latest = await tx.agentVersion.findFirst({ where: { agentId: id }, orderBy: { version: "desc" } });
+        if (latest && isDeepStrictEqual(latest.config, configJson)) return;
+        await tx.agentVersion.create({ data: { agentId: id, version: (latest?.version ?? 0) + 1, config: configJson } });
+      },
+      { isolationLevel: "Serializable" },
+    ),
+  );
+}
+
+/** Prisma's code for a transaction Postgres aborted on a write conflict or deadlock. */
+const SERIALIZATION_FAILURE = "P2034";
+const MAX_ATTEMPTS = 5;
+
+async function retrySerializationFailures<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code !== SERIALIZATION_FAILURE || attempt >= MAX_ATTEMPTS) throw error;
+    }
+  }
 }
