@@ -79,7 +79,8 @@ describe("RunRegistry", () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "final", status: "error", text: "", agentVersionId: VERSION_ID });
     expect(log).toHaveBeenCalledOnce();
-    expect(String(log.mock.calls[0]?.[0])).not.toContain("123456789012");
+    expect(log.mock.calls[0]?.[1]).toMatchObject({ message: "account 123456789012 denied" });
+    expect(JSON.stringify(events)).not.toContain("123456789012");
   });
 
   it("forgets a run ttlMs after it ends", async () => {
@@ -93,8 +94,21 @@ describe("RunRegistry", () => {
     expect(registry.get(run.id)).toBeUndefined();
   });
 
+  it("keeps a run going when a subscriber throws", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const registry = new RunRegistry();
+    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID);
+    run.subscribe(0, () => {
+      throw new Error("bad subscriber");
+    });
+    const events = await collect(run);
+    expect(events.map((e) => e.type)).toEqual(["text", "final"]);
+    expect(log).toHaveBeenCalled();
+  });
+
   it("aborts the run after 30s with no subscriber", async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const registry = new RunRegistry();
     let signal: AbortSignal | undefined;
     const run = registry.start((s) => {
@@ -109,5 +123,6 @@ describe("RunRegistry", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect(signal?.aborted).toBe(true);
     expect(run.signal.aborted).toBe(true);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("no subscriber");
   });
 });

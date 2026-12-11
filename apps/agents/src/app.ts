@@ -1,7 +1,7 @@
 import { type PrismaClient } from "@maple/prisma";
-import { StartRunRequestSchema, hasPermission, type StartRunResponse } from "@maple/schema";
+import { PrincipalIdSchema, StartRunRequestSchema, hasPermission, type StartRunResponse } from "@maple/schema";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
-import express, { type Request } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames, type LoadedAgent } from "./load.js";
 import type { RunRegistry } from "./runs.js";
 import { buildTranscript } from "./transcript.js";
@@ -26,12 +26,12 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
   app.use(express.json({ limit: "256kb" }));
 
   app.get("/api/agents", async (req, res) => {
-    const householdId = req.query.householdId;
-    if (typeof householdId !== "string" || householdId === "") {
-      res.status(400).json({ error: "householdId is required" });
+    const householdId = PrincipalIdSchema.safeParse(req.query.householdId);
+    if (!householdId.success) {
+      res.status(400).json({ error: "householdId must be a valid id" });
       return;
     }
-    res.json(await listAgents(prisma, householdId));
+    res.json(await listAgents(prisma, householdId.data));
   });
 
   app.post("/api/runs", async (req, res) => {
@@ -105,6 +105,20 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
       clearInterval(heartbeat);
       unsubscribe();
     });
+  });
+
+  // Last: log with route context, answer in JSON, never leak a stack or HTML page.
+  app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    if (typeof error === "object" && error !== null && (error as { type?: unknown }).type === "entity.parse.failed") {
+      res.status(400).json({ error: "invalid JSON" });
+      return;
+    }
+    console.error(`${req.method} ${req.path} | request failed`, error);
+    res.status(500).json({ error: "internal error" });
   });
 
   return app;

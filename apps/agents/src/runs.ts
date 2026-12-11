@@ -40,7 +40,13 @@ export class AgentRun {
       this.ended = true;
       clearTimeout(this.graceTimer);
     }
-    for (const listener of this.listeners) listener(envelope);
+    for (const listener of this.listeners) {
+      try {
+        listener(envelope);
+      } catch (error) {
+        console.error(`run_id=${this.id} | run subscriber failed`, error);
+      }
+    }
   }
 
   /** Replays buffered events newer than `after`, then delivers live events. */
@@ -62,7 +68,10 @@ export class AgentRun {
 
   private startGraceTimer(): void {
     clearTimeout(this.graceTimer);
-    this.graceTimer = setTimeout(() => this.cancel(), GRACE_MS);
+    this.graceTimer = setTimeout(() => {
+      console.warn(`run_id=${this.id} | agent run cancelled: no subscriber`);
+      this.cancel();
+    }, GRACE_MS);
     this.graceTimer.unref();
   }
 }
@@ -105,8 +114,8 @@ export class RunRegistry {
         if (publicEvent) run.push(publicEvent);
       }
     } catch (error) {
-      // Details stay in the server log: a provider error can include account ids and resource names.
-      console.error(`run_id=${run.id}, error=${error instanceof Error ? error.name : "unknown"} | agent run failed`);
+      // The full error stays in the server log for the operator; the browser only gets the bare error final.
+      console.error(`run_id=${run.id} | agent run failed`, error);
       final = errorFinalEvent(agentVersionId);
     }
     // Exactly one final event per run: on success, cancellation and error.

@@ -129,6 +129,9 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
 
   it("lists agents and requires householdId", async () => {
     expect((await fetch(`${base}/api/agents`)).status).toBe(400);
+    const bad = await fetch(`${base}/api/agents?householdId=abc`);
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: expect.any(String) });
     const res = await fetch(`${base}/api/agents?householdId=${PLACEHOLDER_HOUSEHOLD.id}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toContainEqual({ id: HOUSE_AGENT.id, handle: "maple", displayName: "Maple" });
@@ -153,6 +156,16 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
     log.mockRestore();
   });
 
+  it("400s malformed JSON with a JSON body", async () => {
+    const res = await fetch(`${base}/api/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{not json",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid JSON" });
+  });
+
   it("404s events for an unknown run", async () => {
     expect((await fetch(`${base}/api/runs/nope/events`)).status).toBe(404);
   });
@@ -171,6 +184,39 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
       text: "Hi there",
       agentVersionId: expect.any(String),
     });
+  });
+
+  it("ends the stream with a single bare error final when the stream throws", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = createApp({
+      prisma,
+      registry: new RunRegistry(),
+      // eslint-disable-next-line require-yield
+      streamFor: async function* () {
+        throw new Error("secret provider detail");
+      },
+    });
+    const failServer = await new Promise<Server>((resolve) => {
+      const s = failing.listen(0, () => resolve(s));
+    });
+    try {
+      const failBase = `http://127.0.0.1:${(failServer.address() as AddressInfo).port}`;
+      const res = await fetch(`${failBase}/api/runs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(request(HOUSE_AGENT.id)),
+      });
+      const { runId } = (await res.json()) as { runId: string };
+      const body = await (await fetch(`${failBase}/api/runs/${runId}/events`)).text();
+      const events = parseSse(body);
+      expect(events).toHaveLength(1);
+      expect(events[0]?.event).toMatchObject({ type: "final", status: "error", text: "" });
+      expect(body).not.toContain("secret provider detail");
+      expect(log).toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => failServer.close(() => resolve()));
+      log.mockRestore();
+    }
   });
 
   it("resumes after Last-Event-ID", async () => {
