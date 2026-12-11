@@ -1,5 +1,6 @@
 import { PLACEHOLDER_HOUSEHOLD } from "@maple/schema";
-import { describe, expect, it } from "vitest";
+import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addMember,
   assertAccountAvailable,
@@ -13,6 +14,7 @@ import {
   type Accounts,
   type MemberDeps,
 } from "./accounts.js";
+import { cognitoAccountStore } from "./cognito-accounts.js";
 import { memoryAccountStore, memoryLinkStore } from "./memory-accounts.js";
 
 function fakes() {
@@ -179,6 +181,37 @@ describe("setUsername", () => {
   });
 });
 
+describe("addMember retry after a partial failure", () => {
+  it.each(["setPermanentPassword", "setAttributes", "createLink"])(
+    "with an email succeeds on re-run after %s fails once, with one account and one link",
+    async (step) => {
+      const { accounts, memberDeps, failures, users, members } = fakes();
+      const input = { ...parentInput, email: "a@example.com" };
+      failures.add(step);
+      await expect(addMember(accounts, memberDeps, input)).rejects.toThrow(`${step} failed`);
+      const result = await addMember(accounts, memberDeps, input);
+      const all = await users();
+      expect(all).toHaveLength(1);
+      expect(all[0]!.preferredUsername).toBe("parent-a");
+      expect(members).toHaveLength(1);
+      expect(await accounts.links.findLink(all[0]!.sub)).toEqual({ memberId: result.memberId });
+    },
+  );
+
+  it("still refuses an email that belongs to a different account than the username", async () => {
+    const { accounts, memberDeps } = fakes();
+    const other = await accounts.store.createUser({ email: "a@example.com" });
+    await accounts.store.setPermanentPassword(other.username, "Old-Pass-1");
+    await accounts.store.setAttributes(other.username, { preferred_username: "someone" });
+    const mine = await accounts.store.createUser({});
+    await accounts.store.setPermanentPassword(mine.username, "Old-Pass-1");
+    await accounts.store.setAttributes(mine.username, { preferred_username: "parent-a" });
+    await expect(addMember(accounts, memberDeps, { ...parentInput, email: "a@example.com" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+  });
+});
+
 describe("setUpAccount", () => {
   it("sets the username last", async () => {
     const { accounts, calls } = fakes();
@@ -209,11 +242,31 @@ describe("setUpAccount", () => {
   it("adopts an unlinked account with the same username and sets a new password", async () => {
     const { accounts, passwords, users } = fakes();
     const orphan = await accounts.store.createUser({});
+    await accounts.store.setPermanentPassword(orphan.username, "Old-Pass-1");
     await accounts.store.setAttributes(orphan.username, { preferred_username: "parent-a" });
     await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
     expect(await users()).toHaveLength(1);
-    expect(passwords).toEqual(["Generated-Pass-1"]);
+    expect(passwords.at(-1)).toBe("Generated-Pass-1");
     expect(await accounts.links.findLink(orphan.sub)).toEqual({ memberId: MEMBER });
+  });
+
+  it("adopting by username also sets the supplied email, so the person can be found by it", async () => {
+    const { accounts, users } = fakes();
+    const orphan = await accounts.store.createUser({});
+    await accounts.store.setPermanentPassword(orphan.username, "Old-Pass-1");
+    await accounts.store.setAttributes(orphan.username, { preferred_username: "parent-a" });
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a", email: "New@Example.com" });
+    expect(await users()).toHaveLength(1);
+    expect(await accounts.store.findByEmail("new@example.com")).toMatchObject({ sub: orphan.sub });
+  });
+
+  it("adopting without an email leaves the account's old email alone", async () => {
+    const { accounts } = fakes();
+    const orphan = await accounts.store.createUser({ email: "old@example.com" });
+    await accounts.store.setPermanentPassword(orphan.username, "Old-Pass-1");
+    await accounts.store.setAttributes(orphan.username, { preferred_username: "parent-a" });
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" });
+    expect(await accounts.store.findByEmail("old@example.com")).toMatchObject({ sub: orphan.sub });
   });
 
   it("refuses a username or email that belongs to a linked account", async () => {
@@ -237,6 +290,7 @@ describe("setUpAccount", () => {
   it("refuses when username and email match two different accounts", async () => {
     const { accounts } = fakes();
     const byName = await accounts.store.createUser({});
+    await accounts.store.setPermanentPassword(byName.username, "Old-Pass-1");
     await accounts.store.setAttributes(byName.username, { preferred_username: "parent-a" });
     await accounts.store.createUser({ email: "a@example.com" });
     await expect(
@@ -328,5 +382,60 @@ describe("memoryLinkStore", () => {
     await links.createLink("sub-1", "member-1");
     await links.createLink("sub-2", "member-2");
     expect(await links.linksForMembers(["member-1", "member-3"])).toEqual(new Map([["member-1", "sub-1"]]));
+  });
+});
+
+describe("memoryAccountStore is as strict as Cognito", () => {
+  it("refuses preferred_username before a permanent password is set", async () => {
+    const store = memoryAccountStore();
+    const user = await store.createUser({});
+    await expect(store.setAttributes(user.username, { preferred_username: "x" })).rejects.toThrow();
+    await store.setPermanentPassword(user.username, "Pass-1-Aa");
+    await expect(store.setAttributes(user.username, { preferred_username: "x" })).resolves.toBeUndefined();
+  });
+
+  it("refuses a duplicate email on create and on update, and a duplicate username", async () => {
+    const store = memoryAccountStore();
+    const first = await store.createUser({ email: "a@example.com" });
+    await expect(store.createUser({ email: "a@example.com" })).rejects.toMatchObject({ code: "email-taken" });
+    const second = await store.createUser({});
+    await expect(store.setAttributes(second.username, { email: "a@example.com" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+    await store.setPermanentPassword(first.username, "Pass-1-Aa");
+    await store.setPermanentPassword(second.username, "Pass-1-Aa");
+    await store.setAttributes(first.username, { preferred_username: "x" });
+    await expect(store.setAttributes(second.username, { preferred_username: "x" })).rejects.toMatchObject({
+      code: "username-taken",
+    });
+  });
+});
+
+describe("memoryLinkStore createLink", () => {
+  it("throws on a sub that is already linked, like the unique constraint", async () => {
+    const links = memoryLinkStore();
+    await links.createLink("sub-1", "member-1");
+    await expect(links.createLink("sub-1", "member-2")).rejects.toThrow();
+  });
+});
+
+describe("cognitoAccountStore maps duplicate errors", () => {
+  const failWith = (name: string) => {
+    vi.spyOn(CognitoIdentityProviderClient.prototype, "send").mockRejectedValue(Object.assign(new Error(name), { name }));
+    return cognitoAccountStore({ userPoolId: "pool", region: "us-east-2" });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("createUser: a taken email is email-taken", async () => {
+    await expect(failWith("UsernameExistsException").createUser({ email: "a@example.com" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+  });
+  it("setAttributes: an alias clash is email-taken for an email and username-taken for a username", async () => {
+    const store = failWith("AliasExistsException");
+    await expect(store.setAttributes("u", { email: "a@example.com", email_verified: "true" })).rejects.toMatchObject({
+      code: "email-taken",
+    });
+    await expect(store.setAttributes("u", { preferred_username: "x" })).rejects.toMatchObject({ code: "username-taken" });
   });
 });

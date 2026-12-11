@@ -44,8 +44,8 @@ export class AccountError extends Error {
   }
 }
 
-const usernameTaken = () => new AccountError("username-taken", "That username is already taken.");
-const emailTaken = () => new AccountError("email-taken", "That email is already used by another account.");
+export const usernameTaken = () => new AccountError("username-taken", "That username is already taken.");
+export const emailTaken = () => new AccountError("email-taken", "That email is already used by another account.");
 
 async function isLinked(a: Accounts, user: CognitoUser | null): Promise<boolean> {
   return user !== null && (await a.links.findLink(user.sub)) !== null;
@@ -82,6 +82,10 @@ export async function setUpAccount(
   const user = byUsername ?? byEmail ?? (await a.store.createUser(email ? { email } : {}));
   const password = a.generatePassword();
   await a.store.setPermanentPassword(user.username, password);
+  // An adopted account may not have this email yet. Without one given, an old email stays as it is.
+  if (email && !byEmail && byUsername) {
+    await a.store.setAttributes(user.username, { email, email_verified: "true" });
+  }
   await a.store.setAttributes(user.username, { preferred_username: username });
   await a.links.createLink(user.sub, input.memberId);
   return { password };
@@ -170,7 +174,9 @@ export async function addMember(
   const existing = await a.store.findByPreferredUsername(username);
   if (email) {
     const byEmail = await a.store.findByEmail(email);
-    if (byEmail && byEmail.sub !== existing?.sub) throw emailTaken();
+    // Another account's email, or a linked one, is taken. An unlinked account with no username (left by an
+    // earlier failed run) falls through to be adopted by setUpAccount.
+    if (byEmail && byEmail.sub !== existing?.sub && (existing || (await isLinked(a, byEmail)))) throw emailTaken();
   }
   // A linked account is done: create nothing, even if the name or household given differ.
   const existingLink = existing ? await a.links.findLink(existing.sub) : null;

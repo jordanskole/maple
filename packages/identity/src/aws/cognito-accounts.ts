@@ -10,7 +10,7 @@ import {
   ListUsersCommand,
   type UserType,
 } from "@aws-sdk/client-cognito-identity-provider";
-import { AccountError, type AccountStore, type CognitoUser } from "./accounts.js";
+import { emailTaken, usernameTaken, type AccountStore, type CognitoUser } from "./accounts.js";
 
 function toUser(user: UserType | undefined): CognitoUser | null {
   const attribute = (name: string) => user?.Attributes?.find((a) => a.Name === name)?.Value;
@@ -47,22 +47,28 @@ export function cognitoAccountStore(options: { userPoolId: string; region?: stri
       return users;
     },
     createUser: async ({ email }) => {
-      const result = await cognito.send(
-        new AdminCreateUserCommand({
-          UserPoolId,
-          Username: randomUUID(),
-          MessageAction: "SUPPRESS",
-          UserAttributes: email
-            ? [
-                { Name: "email", Value: email },
-                { Name: "email_verified", Value: "true" },
-              ]
-            : [],
-        }),
-      );
-      const user = toUser(result.User);
-      if (!user) throw new Error("Cognito returned no user");
-      return user;
+      try {
+        const result = await cognito.send(
+          new AdminCreateUserCommand({
+            UserPoolId,
+            Username: randomUUID(),
+            MessageAction: "SUPPRESS",
+            UserAttributes: email
+              ? [
+                  { Name: "email", Value: email },
+                  { Name: "email_verified", Value: "true" },
+                ]
+              : [],
+          }),
+        );
+        const user = toUser(result.User);
+        if (!user) throw new Error("Cognito returned no user");
+        return user;
+      } catch (error) {
+        // The username is a fresh UUID, so a clash can only be the email, which is a sign-in alias.
+        if (error instanceof Error && error.name === "UsernameExistsException") throw emailTaken();
+        throw error;
+      }
     },
     setPermanentPassword: async (username, password) => {
       await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId, Username: username, Password: password, Permanent: true }));
@@ -77,9 +83,9 @@ export function cognitoAccountStore(options: { userPoolId: string; region?: stri
           }),
         );
       } catch (error) {
-        // Someone took the username between the check and the write.
+        // Someone took the email or username between the check and the write. Callers set one alias at a time.
         if (error instanceof Error && error.name === "AliasExistsException") {
-          throw new AccountError("username-taken", "That username is already taken.");
+          throw "email" in attributes && !("preferred_username" in attributes) ? emailTaken() : usernameTaken();
         }
         throw error;
       }
