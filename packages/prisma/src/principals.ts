@@ -67,9 +67,13 @@ export async function upsertAgent(prisma: PrismaClient, agentInput: Agent, confi
     throw new Error(`Agent ${agent.handle} has permissions not in the catalog: ${unknown.join(", ")}`);
   }
 
-  const lookup = await householdOwnerLookup(prisma, agent.householdId);
-  const existing = lookup(agent.id);
+  const existing = await prisma.principal.findUnique({ where: { id: agent.id }, select: { kind: true, householdId: true } });
   if (existing && existing.kind !== "agent") throw new Error(`Principal ${agent.id} is a ${existing.kind}, not an agent`);
+  if (existing && existing.householdId !== agent.householdId) {
+    throw new Error(`Agent ${agent.id} belongs to household ${existing.householdId}, not ${agent.householdId}`);
+  }
+
+  const lookup = await householdOwnerLookup(prisma, agent.householdId);
   const ownership = validateOwnership(agent.id, agent.ownerIds, lookup);
   if (!ownership.ok) throw new Error(`Agent ${agent.handle} has invalid owners: ${ownership.reason}`);
 

@@ -1,11 +1,12 @@
-import { HOUSE_AGENT, HOUSE_AGENT_CONFIG, PLACEHOLDER_HOUSEHOLD, type Agent } from "@maple/schema";
-import { afterAll, describe, expect, it } from "vitest";
+import { HOUSE_AGENT, HOUSE_AGENT_CONFIG, PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS, type Agent } from "@maple/schema";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "./index.js";
-import { createMember, upsertAgent } from "./principals.js";
+import { createMember, upsertAgent, upsertMember } from "./principals.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => {
   const prisma = createPrismaClient();
   const principalIds: string[] = [];
+  const householdIds: string[] = [];
 
   /** A copy of the house agent with its own id and handle, so the seeded one is left alone. */
   async function testAgent(overrides: Partial<Agent> = {}): Promise<Agent> {
@@ -15,6 +16,11 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     return { ...HOUSE_AGENT, id, handle: `test-${id.slice(-8)}`, ...overrides };
   }
 
+  beforeAll(async () => {
+    await prisma.household.upsert({ where: { id: PLACEHOLDER_HOUSEHOLD.id }, create: PLACEHOLDER_HOUSEHOLD, update: {} });
+    for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
+  });
+
   afterAll(async () => {
     const where = { in: principalIds };
     await prisma.agentVersion.deleteMany({ where: { agentId: where } });
@@ -22,6 +28,7 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     await prisma.agent.deleteMany({ where: { id: where } });
     await prisma.member.deleteMany({ where: { id: where } });
     await prisma.principal.deleteMany({ where: { id: where } });
+    await prisma.household.deleteMany({ where: { id: { in: householdIds } } });
     await prisma.$disconnect();
   });
 
@@ -77,5 +84,38 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     const agent = await testAgent({ permissions: ["fly:rocket@self"] });
     await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/fly:rocket@self/);
     expect(await prisma.principal.findUnique({ where: { id: agent.id } })).toBeNull();
+  });
+
+  it("refuses an id that belongs to a member", async () => {
+    const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent")!;
+    const agent = await testAgent({ id: parent.id });
+    await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/member/);
+    expect(await prisma.agent.findUnique({ where: { id: parent.id } })).toBeNull();
+  });
+
+  it("refuses an id that belongs to a member of another household", async () => {
+    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
+    householdIds.push(household.id);
+    const { id } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
+    principalIds.push(id);
+
+    const agent = await testAgent({ id });
+    await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/member/);
+    expect(await prisma.agent.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it("refuses to move an existing agent to another household", async () => {
+    const agent = await testAgent();
+    await upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG);
+    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
+    householdIds.push(household.id);
+    const { id: ownerId } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
+    principalIds.push(ownerId);
+
+    const moved = { ...agent, householdId: household.id, ownerIds: [ownerId] };
+    await expect(upsertAgent(prisma, moved, HOUSE_AGENT_CONFIG)).rejects.toThrow(/household/);
+    const stored = await prisma.agent.findUnique({ where: { id: agent.id }, include: { owners: true } });
+    expect(stored?.householdId).toBe(PLACEHOLDER_HOUSEHOLD.id);
+    expect(stored?.owners.map((o) => o.ownerId).sort()).toEqual([...HOUSE_AGENT.ownerIds].sort());
   });
 });
