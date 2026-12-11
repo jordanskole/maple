@@ -10,4 +10,4 @@ The generic agent runner: it loads any stored agent (definition plus latest vers
 
 ## Before tools/auth
 
-- Harden the transcript format (`src/transcript.ts`) first: a multi-line message body can forge `Name:` lines.
+- The transcript (`src/transcript.ts`) is hardened: history goes to the model as a JSON array whose `from`/`kind` come from the stored author, so a message body cannot forge a speaker. Still open until auth: the client asserts each message's `authorId`.

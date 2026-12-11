@@ -70,7 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL)("loading agents (local Postgres)", ()
     const [member] = PLACEHOLDER_MEMBERS;
     if (!member) throw new Error("no placeholder members");
     const names = await principalNames(prisma, [member.id, HOUSE_AGENT.id]);
-    expect(names.get(member.id)).toBe(member.displayName);
-    expect(names.get(HOUSE_AGENT.id)).toBe("Maple");
+    expect(names.get(member.id)).toEqual({ name: member.displayName, kind: "member" });
+    expect(names.get(HOUSE_AGENT.id)).toEqual({ name: "Maple", kind: "agent" });
   });
 });

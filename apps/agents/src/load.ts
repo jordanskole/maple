@@ -64,12 +64,20 @@ export async function listAgents(prisma: PrismaClient, householdId: string): Pro
   });
 }
 
-/** Display names of the members and agents with these ids. */
-export async function principalNames(prisma: PrismaClient, ids: readonly string[]): Promise<Map<string, string>> {
+export type PrincipalName = { name: string; kind: "member" | "agent" };
+
+/** Display names and kinds of the members and agents with these ids. */
+export async function principalNames(
+  prisma: PrismaClient,
+  ids: readonly string[],
+): Promise<Map<string, PrincipalName>> {
   const where = { id: { in: [...ids] } };
   const [members, agents] = await Promise.all([
     prisma.member.findMany({ where, select: { id: true, displayName: true } }),
     prisma.agent.findMany({ where, select: { id: true, displayName: true } }),
   ]);
-  return new Map([...members, ...agents].map((p) => [p.id, p.displayName]));
+  return new Map<string, PrincipalName>([
+    ...members.map((m) => [m.id, { name: m.displayName, kind: "member" }] as const),
+    ...agents.map((a) => [a.id, { name: a.displayName, kind: "agent" }] as const),
+  ]);
 }

@@ -125,7 +125,7 @@ A Node app based on the Strands "Stream to the browser" guide (TypeScript), run 
 
 - `src/load.ts`: load an agent and its latest version from Prisma (through `@maple/prisma`), parse with `AgentSchema` / `AgentConfigSchema`, and return a typed definition. An agent with no version, or a config that fails to parse, is an error, never a default.
 - `src/build.ts`: turn a definition into a Strands `Agent` (`BedrockModel` from the config, `systemPrompt`, no tools). This is the only file that knows about Strands configuration. Build a new Strands agent per run (they hold conversation state).
-- `src/transcript.ts`: turn the posted messages into one prompt: "Name: text" lines, with names resolved from principals in the database (members and agents), ending with an instruction to reply to the latest message that mentioned the agent.
+- `src/transcript.ts`: turn the posted messages into one prompt: a JSON array of `{ from, kind, text }` entries (so a multi-line body cannot forge a `Name:` line), with names resolved from principals in the database (members and agents), ending with an instruction to reply to the latest message that mentioned the agent.
 - `src/publicEvents.ts`: the allowlist mapper from Strands events to `@maple/schema` run events, as in the guide. Reasoning, tool input and lifecycle events are dropped. The final text comes from text blocks of the last message only.
 - `src/runs.ts`: an in-process run registry. Each event gets an increasing id, kept in a replay buffer so `Last-Event-ID` resumes. A finished run is deleted after a grace period (about 60s).
 - `src/server.ts`: Express 5 on port 3100.
