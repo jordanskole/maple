@@ -35,8 +35,8 @@ Who creates the tag: Jordan picked pr-shepherd over the release workflow tagging
 
 ## Design
 
-1. **Changesets.** `@changesets/cli` at the root. `.changeset/config.json`: `baseBranch: main`, every `@maple/*` workspace in one `fixed` group, `privatePackages: { version: true, tag: false }`, `access: restricted`. Root scripts `changeset` and `version` (`changeset version`).
-2. **`.github/workflows/release.yml`.** On push to `main`: `changesets/action` with `version: npm run version` and no `publish`, so it keeps one "Version Packages" PR (branch `changeset-release/main`) open with the bump and changelog. Merging that PR is the release decision.
+1. **Changesets.** `@changesets/cli` at the root. `.changeset/config.json`: `baseBranch: main`, every `@maple/*` workspace in one `fixed` group, `privatePackages: { version: true, tag: false }`, `access: restricted`. Root scripts `changeset` and `release:version`.
+2. **`.github/workflows/release.yml`.** On push to `main`: `changesets/action` with `version-script: npm run release:version` and no `publish`, so it keeps one "Version Packages" PR (branch `changeset-release/main`) open with the bump and changelog. Merging that PR is the release decision.
 3. **`MapleGitHubDeploy` stack** (`packages/infra`), deployed once by hand with Jordan's yes:
    - The GitHub Actions OIDC provider (`token.actions.githubusercontent.com`).
    - A deploy role trusting only `repo:<owner>/<repo>:ref:refs/tags/v*` with audience `sts.amazonaws.com`. The repo comes from CDK context (`-c githubRepo=owner/name`); the app adds this stack only when that context is set, so a clone that doesn't use GitHub deploys never sees it.

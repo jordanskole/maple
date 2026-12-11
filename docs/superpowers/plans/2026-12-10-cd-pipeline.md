@@ -38,12 +38,12 @@
 - Create: `.github/workflows/release.yml`
 
 **Interfaces:**
-- Produces: root scripts `changeset` (`changeset`) and `version` (`changeset version && npm install --package-lock-only`); Version PR branch `changeset-release/main`; version readable at `packages/schema/package.json`.
+- Produces: root scripts `changeset` (`changeset`) and `release:version` (`changeset version && npm install --package-lock-only`); Version PR branch `changeset-release/main`; version readable at `packages/schema/package.json`.
 
 - [ ] **Step 1:** `npm install -D @changesets/cli` at the root, then `npx changeset init`.
 - [ ] **Step 2:** Set `.changeset/config.json`: `"baseBranch": "main"`, `"access": "restricted"`, `"fixed": [["@maple/*"]]`, `"privatePackages": { "version": true, "tag": false }`, `"changelog": "@changesets/cli/changelog"`, `"commit": false`.
-- [ ] **Step 3: Verify.** Write a throwaway `minor` changeset for `@maple/schema`, run `npm run version`, check that **all six** workspaces moved to `0.1.0`, that one changelog entry was written and that `package-lock.json` still passes `npm ci`. Then `git checkout -- . && git clean -fd packages apps .changeset` to throw it away (keep config and README).
-- [ ] **Step 4:** Write `release.yml`: on `push: branches: [main]`; `permissions: contents: write, pull-requests: write`; `concurrency: release-${{ github.ref }}`; checkout (fetch-depth 0), setup-node from `.nvmrc` with npm cache, the packageManager npm install step from `ci.yml`, `npm ci`, then `changesets/action` pinned by SHA with `version: npm run version`, `title: "chore: release"`, `commit: "chore: release"`, no `publish`. Header comment: what it does, and that merging the PR is the release (pr-shepherd tags it).
+- [ ] **Step 3: Verify.** Write a throwaway `minor` changeset for `@maple/schema`, run `npm run release:version`, check that **all six** workspaces moved to `0.1.0`, that one changelog entry was written and that `package-lock.json` still passes `npm ci`. Then `git checkout -- . && git clean -fd packages apps .changeset` to throw it away (keep config and README).
+- [ ] **Step 4:** Write `release.yml`: on `push: branches: [main]`; `permissions: contents: write, pull-requests: write`; `concurrency: release-${{ github.ref }}`; checkout (fetch-depth 0), setup-node from `.nvmrc` with npm cache, the packageManager npm install step from `ci.yml`, `npm ci`, then `changesets/action` pinned by SHA with `version-script: npm run release:version`, `title: "chore: release"`, `commit: "chore: release"`, no `publish`. Header comment: what it does, and that merging the PR is the release (pr-shepherd tags it).
 - [ ] **Step 5:** `npx --yes actionlint .github/workflows/release.yml` (or `gh` YAML check if unavailable). Expected: no errors.
 - [ ] **Step 6:** Add the real changeset for this branch, `.changeset/cd-pipeline.md`: `minor` for `@maple/infra`, summary "Versioned releases with changesets; deploy on v tags." Merging this PR then opens the first Version Packages PR (`0.1.0`).
 - [ ] **Step 7: Commit** `feat: changesets with one fixed version for every workspace`.

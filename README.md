@@ -55,6 +55,8 @@ Every workspace shares one version, released as a `vX.Y.Z` tag. A tag deploys; n
 3. Merging that PR is the release. pr-shepherd tags the merge commit `vX.Y.Z`; without it, tag by hand: `git tag -a vX.Y.Z <merge sha> -m vX.Y.Z && git push origin vX.Y.Z`.
 4. The tag runs the Deploy workflow: it refuses a commit that is not on `main`, builds, runs Neon migrations, then deploys `MapleRunner` and `MapleIdentity` with their defaults (timer and test entries off).
 
+Migrations run before the stacks deploy and are not rolled back, so a failed deploy leaves the previous release running on the new schema. Keep every migration compatible with the previous release (add first; drop or rename in a later release).
+
 The deploy role reaches CDK's bootstrap roles, which can change anything in the account, so anyone who can push a `v*` tag can deploy. Keep tag creation restricted to the owner (below).
 
 One-time setup for a new AWS project (each creates resources; all free at rest):

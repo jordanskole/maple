@@ -17,7 +17,7 @@
     "db:migrate": "npm run migrate --workspace=@maple/prisma",
     "db:seed": "turbo run build --filter=@maple/prisma --output-logs=errors-only && npm run seed --workspace=@maple/prisma",
     "changeset": "changeset",
-    "version": "changeset version && npm install --package-lock-only"
+    "release:version": "changeset version && npm install --package-lock-only"
   },
   "devDependencies": {
     "@aws/durable-execution-sdk-js-eslint-plugin": "^2.0.0",
