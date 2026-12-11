@@ -7,6 +7,8 @@ const BUFFER_SIZE = 500; // most recent events kept for replay
 const GRACE_MS = 30_000; // cancel when nobody has listened for this long
 const DEFAULT_TTL_MS = 300_000; // forget the run this long after it ends
 const DEFAULT_MAX_OPEN_RUNS = 4; // unfinished runs at once; each holds a model call
+const DEFAULT_RUN_TIMEOUT_MS = 120_000; // wall-clock limit per run, subscriber or not
+const CANCEL_GRACE_MS = 5_000; // after a timeout cancel, how long the stream gets to stop on its own
 
 /** Thrown by `RunRegistry.start` when `maxOpenRuns` runs are still unfinished. */
 export class TooManyRunsError extends Error {
@@ -94,10 +96,12 @@ export class RunRegistry {
   private readonly runs = new Map<string, AgentRun>();
   private readonly ttlMs: number;
   private readonly maxOpenRuns: number;
+  private readonly runTimeoutMs: number;
 
-  constructor(options: { ttlMs?: number; maxOpenRuns?: number } = {}) {
+  constructor(options: { ttlMs?: number; maxOpenRuns?: number; runTimeoutMs?: number } = {}) {
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.maxOpenRuns = options.maxOpenRuns ?? DEFAULT_MAX_OPEN_RUNS;
+    this.runTimeoutMs = options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS;
   }
 
   /** Runs that have not sent their final event yet. Finished runs kept for replay don't count. */
@@ -133,8 +137,37 @@ export class RunRegistry {
   ): Promise<void> {
     const toPublicEvent = createEventMapper();
     let final = errorFinalEvent(agentVersionId);
+
+    // Past the deadline the run is cancelled like any other cancel. If the stream
+    // ignores the abort (a hung model call), stop waiting for it after a short grace
+    // so the run still ends and frees its slot.
+    let abandon = () => {};
+    const abandoned = new Promise<"abandoned">((resolve) => {
+      abandon = () => resolve("abandoned");
+    });
+    let graceTimer: NodeJS.Timeout | undefined;
+    const deadline = setTimeout(() => {
+      console.warn(`run_id=${run.id} | agent run cancelled: over ${this.runTimeoutMs} ms`);
+      run.cancel();
+      graceTimer = setTimeout(abandon, CANCEL_GRACE_MS);
+      graceTimer.unref();
+    }, this.runTimeoutMs);
+    deadline.unref();
+
     try {
-      for await (const event of produce(run.signal)) {
+      const iterator = produce(run.signal)[Symbol.asyncIterator]();
+      for (;;) {
+        const pending = iterator.next();
+        pending.catch(() => {}); // an abandoned call may still reject later
+        const next = await Promise.race([pending, abandoned]);
+        if (next === "abandoned") {
+          console.error(`run_id=${run.id} | agent run ignored cancel; abandoning it`);
+          iterator.return?.().catch(() => {});
+          final = errorFinalEvent(agentVersionId);
+          break;
+        }
+        if (next.done) break;
+        const event = next.value;
         if (event.type === "agentResultEvent") {
           final = toFinalEvent(event.result, agentVersionId);
           continue;
@@ -146,8 +179,11 @@ export class RunRegistry {
       // The full error stays in the server log for the operator; the browser only gets the bare error final.
       console.error(`run_id=${run.id} | agent run failed`, error);
       final = errorFinalEvent(agentVersionId);
+    } finally {
+      clearTimeout(deadline);
+      clearTimeout(graceTimer);
     }
-    // Exactly one final event per run: on success, cancellation and error.
+    // Exactly one final event per run: on success, cancellation, timeout and error.
     run.push(final);
   }
 }

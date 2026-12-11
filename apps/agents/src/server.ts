@@ -14,9 +14,14 @@ if (maxOpenRuns !== undefined && !(Number.isInteger(maxOpenRuns) && maxOpenRuns 
   throw new Error("AGENTS_MAX_RUNS must be a positive whole number");
 }
 
+const runTimeoutMs = process.env.AGENTS_RUN_TIMEOUT_MS ? Number(process.env.AGENTS_RUN_TIMEOUT_MS) : undefined;
+if (runTimeoutMs !== undefined && !(Number.isInteger(runTimeoutMs) && runTimeoutMs > 0)) {
+  throw new Error("AGENTS_RUN_TIMEOUT_MS must be a positive whole number");
+}
+
 const app = createApp({
   prisma: createPrismaClient(),
-  registry: new RunRegistry({ maxOpenRuns }),
+  registry: new RunRegistry({ maxOpenRuns, runTimeoutMs }),
   streamFor: (loaded, prompt, signal) => buildStrandsAgent(loaded).stream(prompt, { cancelSignal: signal }),
 });
 

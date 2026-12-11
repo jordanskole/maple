@@ -173,4 +173,59 @@ describe("RunRegistry", () => {
     for (let i = 0; i < 4; i++) registry.start(hang, VERSION_ID);
     expect(() => registry.start(hang, VERSION_ID)).toThrow(TooManyRunsError);
   });
+
+  it("cancels a run that has a subscriber once runTimeoutMs passes, with one final, and frees its slot", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const registry = new RunRegistry({ maxOpenRuns: 1, runTimeoutMs: 1000 });
+    const run = registry.start(hang, VERSION_ID);
+    const seen: Envelope[] = [];
+    run.subscribe(0, (event) => seen.push(event));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.signal.aborted).toBe(true);
+    expect(seen).toEqual([{ id: 1, v: 1, type: "final", status: "error", text: "", agentVersionId: VERSION_ID }]);
+    expect(registry.full).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("ends a run whose stream ignores the cancel, with one final", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const registry = new RunRegistry({ maxOpenRuns: 1, runTimeoutMs: 1000 });
+    let release = () => {};
+    const run = registry.start(
+      () =>
+        (async function* () {
+          await new Promise<void>((resolve) => (release = resolve));
+          yield resultEvent("too late");
+        })(),
+      VERSION_ID,
+    );
+    const seen: Envelope[] = [];
+    run.subscribe(0, (event) => seen.push(event));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run.finished).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seen.map((e) => [e.type, "status" in e ? e.status : undefined])).toEqual([["final", "error"]]);
+    expect(registry.full).toBe(false);
+    expect(log).toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("clears the deadline when a run finishes", async () => {
+    vi.useFakeTimers();
+    const registry = new RunRegistry({ runTimeoutMs: 1000, ttlMs: 60_000 });
+    const run = registry.start(() => stream(resultEvent("x")), VERSION_ID);
+    run.subscribe(0, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(run.finished).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run.signal.aborted).toBe(false);
+  });
 });
