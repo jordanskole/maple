@@ -22,7 +22,8 @@ export function addStacks(app: App): void {
     .filter(Boolean);
   new IdentityStack(app, "MapleIdentity", { env, webUrls: ["http://localhost:3000/", ...extraWebUrls] });
 
-  // Only for a clone that deploys from GitHub Actions (`-c githubRepo=owner/name`). Deployed by hand, never by CD.
-  const githubRepo = String(app.node.tryGetContext("githubRepo") ?? "").trim();
-  if (githubRepo) new GitHubDeployStack(app, "MapleGitHubDeploy", { env, githubRepo });
+  // Only for a clone that deploys from GitHub Actions (`-c githubSubject=<the repo's OIDC sub_claim_prefix>`).
+  // Deployed by hand, never by CD.
+  const githubSubject = String(app.node.tryGetContext("githubSubject") ?? "").trim();
+  if (githubSubject) new GitHubDeployStack(app, "MapleGitHubDeploy", { env, githubSubject });
 }

@@ -62,7 +62,9 @@ The deploy role reaches CDK's bootstrap roles, which can change anything in the 
 One-time setup for a new AWS project (each creates resources; all free at rest):
 
 ```bash
-npm run deploy --workspace=@maple/infra -- MapleGitHubDeploy -c githubRepo=<owner>/<repo>
+# githubSubject is the repo's OIDC subject prefix, e.g. repo:owner@123/name@456 with GitHub's immutable subjects:
+#   gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+npm run deploy --workspace=@maple/infra -- MapleGitHubDeploy -c githubSubject=<sub_claim_prefix>
 npm run deploy:secrets --workspace=@maple/durable-functions   # needs NEON_DATABASE_URL and NEON_DATABASE_URL_POOLED in .env
 gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn output>
 gh variable set WEB_URLS --body https://your.app/   # deployed sign-in origins; unset means localhost only
