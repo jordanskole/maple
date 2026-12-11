@@ -1,0 +1,50 @@
+# Keeps one "chore: release" pull request open on main (branch
+# changeset-release/main) with the next version and changelog, built from the
+# changesets in .changeset/. Every workspace shares one version. Nothing is
+# published to npm.
+#
+# Merging that pull request is the release: pr-shepherd then tags the merge
+# commit vX.Y.Z, and the tag runs deploy.yml. A pull request opened with the
+# built-in token does not start CI, so the checks do not run on it.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version-pr:
+    name: version pr
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Use the npm version in package.json
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      # The action commits and pushes through the GitHub API with the built-in token.
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version-script: npm run release:version
+          pr-title: "chore: release"
+          commit-message: "chore: release"

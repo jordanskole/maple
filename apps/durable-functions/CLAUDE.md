@@ -21,7 +21,7 @@ The automation runner: Prior Art's three layers (timer client → per-household 
 | Script | What it does | Touches AWS? |
 | --- | --- | --- |
 | `seed:test-automations -- --target local\|neon` | Upserts the placeholder household and the test automations (fixed ids, enabled, version 1) | No |
-| `deploy:secrets` | Writes `NEON_DATABASE_URL_POOLED` to the SecureString parameter `/maple/runner/database-url` | Yes |
+| `deploy:secrets` | Writes `NEON_DATABASE_URL_POOLED` to the SecureString `/maple/runner/database-url` (the functions) and `NEON_DATABASE_URL` to `/maple/deploy/migrate-database-url` (migrations in the Deploy workflow) | Yes |
 | `event:put -- [--household <id>] [--note <text>]` | Puts one `Maple.Test.Triggered` event in the deployed events bucket | Yes |
 | `run:start -- --automation "<test automation name>"` | Starts one reactor run on the deployed function | Yes |
 | `test:cloud` | The shared scenarios plus an operation count, against the deployed `MapleRunner` stack | Yes |
