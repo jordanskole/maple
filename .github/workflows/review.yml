@@ -26,10 +26,13 @@ jobs:
   review:
     name: review
     # Dependabot's pull requests get no repository secrets, so they are skipped too.
+    # So is the changesets release PR: it only bumps versions and changelogs, and
+    # the Claude action refuses to run on a PR opened by a bot.
     if: >-
       ${{ !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
-      && github.actor != 'dependabot[bot]' }}
+      && github.actor != 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'changeset-release/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
