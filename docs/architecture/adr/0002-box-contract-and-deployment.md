@@ -57,7 +57,7 @@ Other devices at home fit this contract without change: any machine that can be 
 
 | Option | Verdict | Tradeoff |
 | --- | --- | --- |
-| **A. One ARM64 container image per box.** On AWS a `function` box runs as a Lambda from that image and a `daemon` box runs on ECS (ADR 0008 proposes a small EC2 host running Docker Compose instead, the same way as the Orin). On the Orin both run under Docker. | **Recommend** | The Orin and AWS Graviton are both ARM64, so one image runs in both places. Lambda keeps AWS-side cost at zero when idle. Two thin entry points per box (Lambda handler, queue poller). |
+| **A. One ARM64 container image per box.** On AWS a `function` box runs as a Lambda from that image and a `daemon` box runs on ECS. On the Orin both run under Docker. | **Recommend** | The Orin and AWS Graviton are both ARM64, so one image runs in both places. Lambda keeps AWS-side cost at zero when idle. Two thin entry points per box (Lambda handler, queue poller). |
 | B. ECS everywhere, with ECS Anywhere on the Orin | Not now; worth a spike later | One CDK construct for both targets and a separate IAM role per box on the Orin. Costs about $7 a month for the external instance, and I have not verified the ECS agent on the Jetson's kernel. Everything on AWS would be always-on containers, which costs more than Lambda. |
 | C. k3s on the Orin, EKS or k3s on AWS | No | A cluster to run for a handful of processes. EKS alone exceeds the spend target. |
 | D. Lambda on AWS, hand-run processes on the Orin | No | This is hearth plus launchd again. No shared definition. |
@@ -73,7 +73,7 @@ Other devices at home fit this contract without change: any machine that can be 
 
 ### Link between the Orin and AWS
 
-Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN, no tunnel. (The first-pass Matrix homeserver in ADR 0008 listens on the home network only; nothing is opened to the internet.)
+Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN, no tunnel.
 
 | Option for the Orin's credentials | Verdict | Tradeoff |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ Outbound HTTPS only, from the Orin to AWS APIs. No inbound port at home, no VPN,
 ## Recommendation
 
 1. **CDK in TypeScript.**
-2. **A box is a manifest plus one ARM64 image.** Lambda or ECS on AWS, Docker on the Orin. (ADR 0008, still proposed, would replace ECS here with a small host running Docker Compose. This line changes only if that ADR is accepted.)
+2. **A box is a manifest plus one ARM64 image.** Lambda or ECS on AWS, Docker on the Orin.
 3. **The Orin runs Docker Compose under systemd**, enrolled with Systems Manager. No Kubernetes.
 4. **Boxes talk through queues.** The Orin only makes outbound calls.
 5. **`deploy` is one command** that reads household config (account, Region, domain, family members, which boxes are on and where) and does both sides: CDK for AWS, then a Systems Manager command that makes the Orin pull images and apply the generated Compose file.
@@ -106,7 +106,7 @@ What the Orin's role may do in slice one, and nothing else: send to the event in
 
 - One mechanism for both locations, at the price of queue latency (a second or two) on every action call. Fine for mail and calendar; chat replies do not go through it.
 - Clone-and-deploy is a config file, AWS credentials and an Orin enrolment code.
-- No fixed cost, except a few cents a month to store the Orin's images in the AWS registry. (ADR 0008, still proposed, would add about $11 a month for a chat server.) Building the images on the Orin from the repo would make that zero; I would pay the cents.
+- No fixed cost, except a few cents a month to store the Orin's images in the AWS registry. Building the images on the Orin from the repo would make that zero; I would pay the cents.
 - The Orin can be rebuilt from the repo: flash, install the agent, enrol, deploy. Proton Bridge's sign-in is the one step that stays by hand (ADR 0005).
 - Losing the internet at home stops Orin boxes from publishing; they keep a local outbox and catch up. Queues hold work for the Orin for up to 14 days (from memory).
 
@@ -129,3 +129,5 @@ What the Orin's role may do in slice one, and nothing else: send to the event in
 - [AWS: supported services for the new sign-up experience](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
 - [AWS: Systems Manager instance tiers](https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-configure-instance-tiers.html)
 - [AWS blog: Systems Manager multicloud pricing change](https://aws.amazon.com/blogs/multicloud/centralize-your-multicloud-management-in-aws-systems-manager-with-automated-onboarding-and-simplified-pricing/)
+
+**Update 2026-12-10:** ADR 0008 (family chat on Matrix) was rejected (see its "Outcome" section), so the asides here that referred to it were removed: there is no chat server, EC2 host or fixed cost from it.
