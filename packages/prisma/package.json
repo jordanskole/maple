@@ -13,8 +13,9 @@
   },
   "scripts": {
     "generate": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
     "lint": "eslint .",
     "migrate": "prisma migrate dev",
     "seed": "tsx src/seed.ts"
@@ -22,7 +23,8 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "prisma": "~7.10",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@prisma/adapter-pg": "~7.10",

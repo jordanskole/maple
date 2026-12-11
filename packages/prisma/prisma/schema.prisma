@@ -1,5 +1,6 @@
-// Config and operational state only (including the live snapshot of each
-// automation run). Empirical data (events, run history,
+// Config and operational state only: households, principals (members and
+// agents), agent and automation definitions with their versions, and the live
+// snapshot of each automation run. Empirical data (events, run history,
 // chat messages) does not live here: there is no Message table on purpose,
 // because where chat messages are stored is still open (ADR 0004).
 //
@@ -21,26 +22,89 @@ enum Role {
   kid
 }
 
+enum PrincipalKind {
+  member
+  agent
+}
+
 model Household {
   id                  String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name                String
   createdAt           DateTime               @default(now())
+  principals          Principal[]
   members             Member[]
+  agents              Agent[]
   automations         AutomationDefinition[]
   automationInstances AutomationInstance[]
 }
 
+// Anyone who can act: a member or an agent. A Member or Agent row shares its
+// principal's id, so create the principal first (createMember, upsertAgent).
+model Principal {
+  id          String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind        PrincipalKind
+  householdId String                 @db.Uuid
+  household   Household              @relation(fields: [householdId], references: [id])
+  createdAt   DateTime               @default(now())
+  member      Member?
+  agent       Agent?
+  ownedAgents AgentOwner[]
+  automations AutomationDefinition[]
+}
+
 model Member {
-  id            String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  householdId   String                 @db.Uuid
-  household     Household              @relation(fields: [householdId], references: [id])
+  id            String         @id @db.Uuid
+  principal     Principal      @relation(fields: [id], references: [id])
+  householdId   String         @db.Uuid
+  household     Household      @relation(fields: [householdId], references: [id])
   displayName   String
   role          Role
-  createdAt     DateTime               @default(now())
+  createdAt     DateTime       @default(now())
   identityLinks IdentityLink[]
-  automations   AutomationDefinition[]
 
   @@unique([householdId, displayName])
+}
+
+// An agent's definition. Its behaviour lives in immutable AgentVersion rows.
+// `permissions` are validated against the catalog in @maple/schema.
+model Agent {
+  id          String         @id @db.Uuid
+  principal   Principal      @relation(fields: [id], references: [id])
+  householdId String         @db.Uuid
+  household   Household      @relation(fields: [householdId], references: [id])
+  handle      String
+  displayName String
+  permissions String[]
+  createdAt   DateTime       @default(now())
+  owners      AgentOwner[]
+  versions    AgentVersion[]
+
+  @@unique([householdId, handle])
+}
+
+// Who an agent answers to: members or other agents. Every chain of owners ends
+// at a member (validateOwnership in @maple/schema).
+model AgentOwner {
+  agentId   String    @db.Uuid
+  agent     Agent     @relation(fields: [agentId], references: [id])
+  ownerId   String    @db.Uuid
+  owner     Principal @relation(fields: [ownerId], references: [id])
+  createdAt DateTime  @default(now())
+
+  @@id([agentId, ownerId])
+}
+
+// Immutable once written: a new version is a new row. `config` is validated
+// with AgentConfigSchema from @maple/schema before it is stored.
+model AgentVersion {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  agentId   String   @db.Uuid
+  agent     Agent    @relation(fields: [agentId], references: [id])
+  version   Int
+  config    Json
+  createdAt DateTime @default(now())
+
+  @@unique([agentId, version])
 }
 
 // Maps an identity provider's user id to a member. Nothing else may key on
@@ -57,19 +121,19 @@ model IdentityLink {
 }
 
 model AutomationDefinition {
-  id                String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  householdId       String               @db.Uuid
-  household         Household            @relation(fields: [householdId], references: [id])
-  name              String
-  enabled           Boolean              @default(false)
+  id          String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String               @db.Uuid
+  household   Household            @relation(fields: [householdId], references: [id])
+  name        String
+  enabled     Boolean              @default(false)
   // When the automation was last enabled. It runs only on events that happened
   // at or after this time, so enabling it never fires it on older events.
-  enabledAt         DateTime?
-  createdByMemberId String               @db.Uuid
-  createdBy         Member               @relation(fields: [createdByMemberId], references: [id])
-  createdAt         DateTime             @default(now())
-  versions          AutomationVersion[]
-  instances         AutomationInstance[]
+  enabledAt   DateTime?
+  createdById String               @db.Uuid
+  createdBy   Principal            @relation(fields: [createdById], references: [id])
+  createdAt   DateTime             @default(now())
+  versions    AutomationVersion[]
+  instances   AutomationInstance[]
 }
 
 // Immutable once written: a new version is a new row. `config` is validated

@@ -8,3 +8,4 @@ export function createPrismaClient(databaseUrl: string | undefined = process.env
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 }
+export * from "./principals.js";
