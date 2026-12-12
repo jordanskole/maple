@@ -64,24 +64,42 @@ function scheduleOf({ trigger: { eventType, ...settings } }: AutomationConfig): 
   return eventType === scheduleFired.type ? ScheduleSettingsSchema.parse(settings) : null;
 }
 
+/** Do `work` while nobody else can switch the automation: its schedule is on AWS, so the two must change together. */
+function whileLocked(prisma: PrismaClient, id: string, work: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`select id from "AutomationDefinition" where id = ${id}::uuid for update`;
+      await work(tx);
+    },
+    { timeout: 15_000 },
+  );
+}
+
 /** The schedule first, so an automation never says it is on when nothing will start it. */
-async function switchOn(deps: AutomationDeps, { id, config }: AutomationDetail): Promise<void> {
+async function switchOn({ prisma, putSchedule }: AutomationDeps, { id, config }: AutomationDetail): Promise<void> {
   const schedule = scheduleOf(config);
-  if (schedule) await deps.putSchedule(id, schedule);
-  // Already on: leave `enabledAt`, which decides which events it runs on.
-  await deps.prisma.automationDefinition.updateMany({ where: { id, enabled: false }, data: { enabled: true, enabledAt: new Date() } });
+  await whileLocked(prisma, id, async (tx) => {
+    if (schedule) await putSchedule(id, schedule);
+    // Already on: leave `enabledAt`, which decides which events it runs on.
+    await tx.automationDefinition.updateMany({ where: { id, enabled: false }, data: { enabled: true, enabledAt: new Date() } });
+  });
 }
 
-/** The row first: the starter checks it, so a schedule left behind does nothing. */
-async function switchOff(deps: AutomationDeps, { id, config }: AutomationDetail): Promise<void> {
-  await deps.prisma.automationDefinition.update({ where: { id }, data: { enabled: false } });
+/**
+ * The row first: the starter checks it, so a schedule left behind does nothing. Deleting it is tidying up, so a failure
+ * is only logged. Someone may have switched it on again in between: then the schedule is theirs, and stays.
+ */
+async function switchOff({ prisma, deleteSchedule }: AutomationDeps, { id, config }: AutomationDetail): Promise<void> {
+  await prisma.automationDefinition.update({ where: { id }, data: { enabled: false } });
   if (!scheduleOf(config)) return;
-  await deps.deleteSchedule(id).catch((error: unknown) => console.error(`Schedule of automation ${id} was not deleted:`, error));
+  await whileLocked(prisma, id, async (tx) => {
+    if (await tx.automationDefinition.count({ where: { id, enabled: false } })) await deleteSchedule(id);
+  }).catch((error: unknown) => console.error(`Schedule of automation ${id} was not deleted:`, error));
 }
 
-/** Refuse unless the author holds the permission of every action they use. */
+/** Refuse unless the caller holds the permission of every action. One no library has any more can't run, so it needs none. */
 export function assertMayUse(caller: Caller, config: AutomationConfig, actions: ActionRegistry): void {
-  assertHolds(caller, config.actions.map(({ action }) => actions.get(action.type)!.permission));
+  assertHolds(caller, config.actions.flatMap(({ action }) => actions.get(action.type)?.permission ?? []));
 }
 
 export async function saveAutomation(deps: AutomationDeps, caller: Caller, input: SaveAutomationRequest): Promise<SaveAutomationResponse> {
@@ -115,6 +133,7 @@ export async function saveAutomation(deps: AutomationDeps, caller: Caller, input
 export async function setEnabled(deps: AutomationDeps, caller: Caller, id: string, enabled: boolean): Promise<AutomationDetail> {
   const automation = await findAutomation(deps.prisma, caller, id);
   if (enabled) {
+    assertMayUse(caller, automation.config, registries.actions);
     await switchOn(deps, automation).catch((cause: unknown) => {
       throw new ApiError("INTERNAL_ERROR", "It couldn't be switched on. Try again in a moment.", undefined, { cause });
     });
@@ -128,5 +147,6 @@ export async function setEnabled(deps: AutomationDeps, caller: Caller, id: strin
 export async function runNow(deps: AutomationDeps, caller: Caller, id: string): Promise<void> {
   const automation = await findAutomation(deps.prisma, caller, id);
   if (!scheduleOf(automation.config)) throw new ApiError("CONFLICT", "Only an automation that runs on a schedule can be run by hand.");
+  assertMayUse(caller, automation.config, registries.actions);
   await deps.startRun({ automationId: automation.id, manualRunId: randomUUID() });
 }

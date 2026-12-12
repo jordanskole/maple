@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createMember, createPrismaClient } from "@maple/prisma";
+import { registries } from "@maple/library";
 import { ApiErrorBodySchema, AutomationDetailSchema, AutomationSummarySchema, SaveAutomationResponseSchema } from "@maple/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -144,6 +145,28 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
       expect((await rowOf(id)).enabled).toBe(false);
     });
 
+    it("on and off at the same moment: ends on with a schedule, or off without one", async () => {
+      const { id } = (await save()).body.automation;
+      await send("PATCH", `/v1/automations/${id}`, { enabled: false });
+      let scheduled = false;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      putSchedule.mockImplementation(async () => {
+        scheduled = true;
+        await held;
+      });
+      deleteSchedule.mockImplementation(async () => void (scheduled = false));
+
+      const on = send("PATCH", `/v1/automations/${id}`, { enabled: true });
+      await vi.waitFor(() => expect(scheduled).toBe(true));
+      const off = send("PATCH", `/v1/automations/${id}`, { enabled: false });
+      // Long enough for switching off to get as far as it can.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      release();
+      expect([(await on).status, (await off).status]).toEqual([200, 200]);
+      expect((await rowOf(id)).enabled).toBe(scheduled);
+    });
+
     it("touches no schedule when the trigger isn't one", async () => {
       const id = await testAutomation(false);
       for (const enabled of [true, false]) {
@@ -233,6 +256,21 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
       const statuses = [];
       for (const [method, path, body] of requests(id)) statuses.push((await send(method, path, body, reader)).status);
       expect(statuses).toEqual([200, 403, 403]);
+    });
+
+    it("switching on and running need every action's own permission, as saving does; switching off doesn't", async () => {
+      const { id } = (await save()).body.automation;
+      const role = await prisma.role.create({ data: { householdId: home.id, name: "maker", permissions: ["read:automation@household", "create:automation@household"] } });
+      const maker = (await createMember(prisma, { householdId: home.id, displayName: "Maker", roleIds: [role.id] })).id;
+      const statuses = async () => [
+        (await send("PATCH", `/v1/automations/${id}`, { enabled: true }, maker)).status,
+        (await send("POST", `/v1/automations/${id}/runs`, undefined, maker)).status,
+        (await send("PATCH", `/v1/automations/${id}`, { enabled: false }, maker)).status,
+      ];
+      expect(await statuses()).toEqual([200, 202, 200]);
+      const forecast = registries.actions.get("getForecast")!;
+      vi.spyOn(registries.actions as Map<string, typeof forecast>, "get").mockReturnValue({ ...forecast, permission: "create:member@household" });
+      expect(await statuses()).toEqual([403, 403, 200]);
     });
 
     it("another household's automation, or an id that isn't one, is not found", async () => {
