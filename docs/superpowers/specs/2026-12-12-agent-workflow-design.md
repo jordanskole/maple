@@ -68,7 +68,8 @@ Delete the chief-of-staff, product and architect agents (`.claude/agents/`). Jor
 
 - The workflow passes the PR's base and head SHAs in the prompt, so the denied `gh api` call is no longer a coverage gap.
 - The structured output gains `unreadFiles`. The review shows a "Split this PR" section only when that list is not empty. Lockfiles and generated files do not count.
-- The job checks out `main` for its instructions. Today it checks out the PR's base, which for a stacked PR is another unmerged branch.
+- The job checks out `main`. The Claude action then takes `.claude/` and `CLAUDE.md` from the PR's base branch, so a layer of a stack is reviewed with the instructions of the layer below it. Never from the PR itself, and never for a fork, which is not reviewed.
+- The `branches: [main]` triggers stay. GitHub checks every layer of a `gh stack` as if it targeted the stack's trunk, so CI and reviews run on all of them (seen on #26 to #34 and #37 to #41). A PR based on another branch without `gh stack` gets neither.
 - Each run posts a new pull request review (event `COMMENT`, so it neither approves nor blocks) on the commit it read. Earlier reviews are never edited or deleted. Today each push posts an issue comment and deletes the previous one.
 
 ### 4. New reviewers
@@ -85,7 +86,7 @@ Both use the current review's locked-down setup, moved somewhere shared rather t
 
 ### 5. Lint
 
-ESLint rejects the `unknown` type, `z.unknown()` and `z.any()` in non-test source; explicit `any` is already rejected. Error callbacks such as `.catch((error: unknown) => …)` are allowed, because JavaScript can throw anything. ESLint's suppressions file records existing uses, so new ones fail the required `checks` job.
+ESLint rejects the `unknown` type, `z.unknown()` and `z.any()` in non-test source; explicit `any` is already rejected. Error callbacks such as `.catch((error: unknown) => …)` are allowed, because JavaScript can throw anything. ESLint's suppressions file records existing uses, so new ones fail the required `checks` job. Casts, and outside data used without parsing, are left to the seam reviewer: lint does not catch them.
 
 ### 6. pr-shepherd (`~/.claude`, outside this repo)
 
