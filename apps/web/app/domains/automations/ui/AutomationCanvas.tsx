@@ -2,36 +2,59 @@ import { Background, ReactFlow, type Edge, type Node, type NodeMouseHandler } fr
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
 import { useColorMode } from "~/lib/useColorMode";
-import type { DraftAction } from "../hooks/useAutomationDraft";
+import { describeParams, describeTrigger } from "../hooks/describe";
+import { settingsFields } from "../hooks/settingsFields";
+import { problemsOf, schemaFor, type CardId, type DraftStep } from "../hooks/useAutomationDraft";
 import ActionNode from "./ActionNode";
 import AddActionNode from "./AddActionNode";
+import type { StepCardData } from "./StepCard";
 import TriggerNode from "./TriggerNode";
 
 const nodeTypes = { trigger: TriggerNode, action: ActionNode, addAction: AddActionNode };
 
-const ROW_HEIGHT = 120;
+const ROW_HEIGHT = 140;
+
+/** `Place: Enter a place`, for the first setting that is wrong. */
+function problemOf(card: CardId, step: DraftStep): string | null {
+  const [first] = Object.entries(problemsOf(card, step));
+  if (!first) return null;
+  const [name, message] = first;
+  const title = settingsFields(schemaFor(card, step.type)!).find((field) => field.name === name)?.title ?? name;
+  return `${title}: ${message}`;
+}
+
+function cardData(card: CardId, step: DraftStep): StepCardData {
+  const { type, values } = step;
+  const summary = card === "trigger" ? describeTrigger({ ...values, eventType: type }) : describeParams({ ...values, type });
+  return { title: type, summary: summary === type ? null : summary, problem: problemOf(card, step) };
+}
 
 export default function AutomationCanvas({
-  triggerEventType,
+  trigger,
   actions,
-  onPickTrigger,
+  onOpen,
   onAddAction,
 }: {
-  triggerEventType: string | null;
-  actions: DraftAction[];
-  onPickTrigger: () => void;
+  trigger: DraftStep | null;
+  actions: DraftStep[];
+  onOpen: (card: CardId) => void;
   onAddAction: () => void;
 }) {
   const { colorMode } = useColorMode();
 
   const { nodes, edges } = useMemo(() => {
     const nodes: Node[] = [
-      { id: "trigger", type: "trigger", position: { x: 0, y: 0 }, data: { eventType: triggerEventType } },
-      ...actions.map((entry, index) => ({
+      {
+        id: "trigger",
+        type: "trigger",
+        position: { x: 0, y: 0 },
+        data: trigger ? cardData("trigger", trigger) : { title: "Choose a trigger", summary: null, problem: null },
+      },
+      ...actions.map((step, index) => ({
         id: `action-${index}`,
         type: "action",
         position: { x: 0, y: (index + 1) * ROW_HEIGHT },
-        data: { actionType: entry.action.type },
+        data: cardData(index, step),
       })),
       { id: "add-action", type: "addAction", position: { x: 0, y: (actions.length + 1) * ROW_HEIGHT }, data: {} },
     ];
@@ -41,10 +64,11 @@ export default function AutomationCanvas({
       target: node.id,
     }));
     return { nodes, edges };
-  }, [triggerEventType, actions]);
+  }, [trigger, actions]);
 
   const onNodeClick: NodeMouseHandler = (_event, node) => {
-    if (node.type === "trigger") onPickTrigger();
+    if (node.type === "trigger") onOpen("trigger");
+    if (node.type === "action") onOpen(Number(node.id.replace("action-", "")));
     if (node.type === "addAction") onAddAction();
   };
 
@@ -56,6 +80,8 @@ export default function AutomationCanvas({
       onNodeClick={onNodeClick}
       nodesDraggable={false}
       nodesConnectable={false}
+      // Each card is a button, which takes the focus itself.
+      nodesFocusable={false}
       forceColorMode={colorMode}
       fitView
       fitViewOptions={{ maxZoom: 1 }}
