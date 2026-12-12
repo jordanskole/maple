@@ -12,7 +12,7 @@
 
 ## Global constraints
 
-- Region `us-east-2`. AWS profile `skole-family`. Never the `jarvis` profile. Never write an account id in the repo.
+- Region `us-east-2`. AWS profile: the one in `CLAUDE.local.md`, no other. Never write an account id in the repo.
 - **Never** run `cdk deploy`, `cdk bootstrap`, or any script that calls AWS write APIs without Jordan's go-ahead in the conversation. `synth`, `diff` and tests are fine.
 - Nothing outside `IdentityLink` and the trigger keys on the Cognito `sub` or username. Permissions come only from `permissionsForRole(role)`.
 - No real family names in the repo. Tests use the placeholder members from `@maple/schema`.
@@ -215,8 +215,8 @@ These are input classes the spec implies but nothing else tests. Each has a test
 
 ### Task 7: Deploy and verify (each step gated on Jordan)
 
-- [ ] **Step 1:** Run `AWS_PROFILE=skole-family npm run diff --workspace=@maple/infra -- MapleIdentity` and show Jordan the resources it would create.
-- [ ] **Step 2:** **Ask Jordan.** Then run `AWS_PROFILE=skole-family npm run deploy --workspace=@maple/infra -- MapleIdentity`.
+- [ ] **Step 1:** Run `AWS_PROFILE=<profile> npm run diff --workspace=@maple/infra -- MapleIdentity` and show Jordan the resources it would create.
+- [ ] **Step 2:** **Ask Jordan.** Then run `AWS_PROFILE=<profile> npm run deploy --workspace=@maple/infra -- MapleIdentity`.
 - [ ] **Step 3:** **Ask Jordan.** Then create one test parent with `add-member`, using a placeholder name such as "Test Parent", in a placeholder household.
 - [ ] **Step 4:** Fill in `apps/web/.env` from the outputs. Then, in a browser:
   - sign in;
