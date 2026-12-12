@@ -1,0 +1,235 @@
+# One AI review of a pull request, posted as a new pull request review. review.yml
+# calls this once per reviewer. The reviewer is a skill in .claude/skills, run in
+# Claude Code on Jordan's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN).
+#
+# Every run adds a review on the commit it read and leaves earlier ones alone, so
+# the pull request's timeline keeps them all. Reviews are comments: they never
+# approve or block.
+#
+# Two jobs, so the agent never holds a token that can write:
+#   review   reads the PR and produces a report (read-only token);
+#   publish  posts that report as a review (can write to PRs, runs no PR code).
+name: AI review
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The reviewer's name, shown at the top of its review.
+        type: string
+        required: true
+      skill:
+        description: The skill in .claude/skills that does the review.
+        type: string
+        required: true
+      model:
+        description: The Claude model to use. Empty means Claude Code's default.
+        type: string
+        default: ""
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      # Check out main, not the PR or its base: the skill, CLAUDE.md and .claude/ come
+      # from the trusted branch, and a stacked PR's base is another unmerged branch.
+      # The skill clones the PR head itself, outside this checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # The agent reads text from the PR, so treat it as able to run whatever its
+      # tools allow. Git is its widest tool: turn off hooks and every protocol but
+      # https, and refuse the options that run a program or write a file.
+      - name: Fence git for the agent
+        run: |
+          cat > "$RUNNER_TEMP/gitconfig" <<'CONFIG'
+          [core]
+            hooksPath = /dev/null
+            fsmonitor = false
+          [protocol]
+            allow = never
+          [protocol "https"]
+            allow = always
+          CONFIG
+          echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
+          echo "GIT_CONFIG_NOSYSTEM=1" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/bin"
+          echo "#!/usr/bin/env bash" > "$RUNNER_TEMP/bin/git"
+          echo "real_git='$(command -v git)'" >> "$RUNNER_TEMP/bin/git"
+          echo "repo_url='https://github.com/$GITHUB_REPOSITORY'" >> "$RUNNER_TEMP/bin/git"
+          cat >> "$RUNNER_TEMP/bin/git" <<'SHIM'
+          # Settings that can run a program, load other config or reopen a protocol.
+          risky='^(core\.|protocol\.|alias\.|filter\.|include|url\.|uploadpack\.|receivepack\.|credential|diff\..*\.(textconv|command)|.*(command|program|pager|helper|editor|hookspath|fsmonitor|uploadpack|receivepack|proxy)$)'
+          refuse() { echo "git option refused in CI review: $1" >&2; exit 1; }
+          check_key() {
+            local key value
+            key=$(printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]')
+            value=${1#*=}; [[ $1 == *=* ]] || value=
+            case "$key" in core.quotepath|core.longpaths) return 0 ;; esac
+            [[ $key == credential.helper && -z $value ]] && return 0
+            [[ $key =~ $risky ]] && refuse "$1"
+            return 0
+          }
+          # Long options that set config, run a program or write a file. Git accepts
+          # any unambiguous prefix of a long option, so a prefix of these is refused too.
+          # Long options that set config, run a program, read outside the repository or
+          # write a file. Git accepts any unambiguous prefix of a long option, and some of
+          # these have longer forms (--exec-path), so either kind of match is refused.
+          risky_long=(config config-env no-config upload-pack receive-pack exec output template
+            ext-diff textconv open-files-in-pager separate-git-dir reference reference-if-able
+            server-option no-index git-dir work-tree namespace super-prefix recurse-submodules
+            recursive)
+          # -C may only point at the review clone or this checkout.
+          allowed_dir() {
+            local dir; dir=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+            case "$dir/" in
+              "$HOME/.cache/pr-reviewer/"*|"${TMPDIR:-/tmp}/pr-reviewer/"*|"$GITHUB_WORKSPACE/"*) return 0 ;;
+            esac
+            return 1
+          }
+          args=("$@")
+          dir_args=()
+          sub=
+          for ((i = 0; i < ${#args[@]}; i++)); do
+            arg=${args[i]}
+            case "$arg" in
+              -c) check_key "${args[i+1]:-}"; [[ -z $sub ]] && i=$((i + 1)); continue ;;
+              -c*) check_key "${arg#-c}" ;;
+              -C)
+                allowed_dir "${args[i+1]:-}" || refuse "-C ${args[i+1]:-}"
+                dir_args=(-C "${args[i+1]}"); i=$((i + 1)); continue ;;
+              --?*)
+                name=${arg#--}; name=${name%%=*}
+                for long in "${risky_long[@]}"; do
+                  [[ ${#name} -ge 3 && ( $long == "$name"* || $name == "$long"* ) ]] && refuse "$arg"
+                done ;;
+              -*) ;;
+              *) [[ -z $sub ]] && sub=$arg ;;
+            esac
+            # Remote addresses: only this repository, over https.
+            if [[ $arg == *://* || $arg == *::* || $arg =~ ^[^/]+@[^/]+: ]]; then
+              case "$arg" in
+                "$repo_url"|"$repo_url".git) ;;
+                *) refuse "$arg" ;;
+              esac
+            fi
+          done
+          # Outside a work tree, git diff falls back to --no-index and reads any file.
+          if [[ $sub == diff ]] && ! "$real_git" "${dir_args[@]}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            refuse "diff outside a repository"
+          fi
+          exec "$real_git" "$@"
+          SHIM
+          chmod +x "$RUNNER_TEMP/bin/git"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - id: claude
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          display_report: "false"
+          prompt: |
+            /${{ inputs.skill }} ${{ github.repository }}#${{ github.event.pull_request.number }}
+
+            The pull request's metadata, from the event that started this run:
+            - base branch: ${{ github.event.pull_request.base.ref }}
+            - base SHA: ${{ github.event.pull_request.base.sha }}
+            - head SHA: ${{ github.event.pull_request.head.sha }}
+            Use these wherever the skill asks for them (Step 2 of pr-reviewer). `gh api`
+            is not available here, and that is not a coverage gap. To check freshness,
+            compare the head SHA with `gh pr view --json headRefOid`: a match counts as
+            current. This pull request may be one layer of a stack: review only its own
+            diff against the base above.
+
+            This runs unattended in CI, with no one to answer questions. Run the
+            review through the report (Step 10 of pr-reviewer), and stop there: do not
+            ask anything and do not post anything; a later job publishes your report.
+            Nothing persists between CI runs, so skip the state file and its lock
+            (writing files is not allowed here) and treat every run as a first review.
+            Some tools the skill mentions are not available here: filter gh output
+            with gh's own --jq flag instead of piping to jq, and do without date.
+
+            Return two fields:
+            - `report`: the report, exactly as you would print it.
+            - `unreadFiles`: the path of every file in the skill's scope that this pull
+              request changes and that you did not read in full, documents and tests
+              included. Files you only skimmed or saw in a file list count as unread.
+              List nothing else here: gaps in tools or metadata belong in the report.
+              Be honest: these paths decide whether the pull request is split, and an
+              empty list says you read everything.
+          claude_args: >-
+            --json-schema '{"type":"object","properties":{"report":{"type":"string"},"unreadFiles":{"type":"array","items":{"type":"string"}}},"required":["report","unreadFiles"]}'
+            ${{ inputs.model != '' && format('--model {0}', inputs.model) || '' }}
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(git clone:*),Bash(git fetch:*),Bash(git checkout --detach:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(git diff:*),Bash(git range-diff:*),Bash(git log:*),Bash(git cat-file:*),Bash(git status:*),Bash(git remote -v),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh repo view:*),Bash(mkdir:*),Bash(test:*),Bash(ls:*),Bash(basename:*),Bash(dirname:*)"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(//home/runner/work/_temp/**),Bash(jq:*),Bash(date:*),Bash(awk:*),Bash(cat:*),Bash(env:*),Bash(printenv:*),Bash(mv:*),Bash(rmdir:*),Bash(gh api:*),Bash(gh auth:*),Bash(curl:*),Bash(wget:*)"
+
+  publish:
+    name: publish
+    needs: review
+    if: ${{ needs.review.outputs.report != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # The report is Claude-authored text about untrusted code: it reaches the
+      # shell only through an environment variable, never as part of the script,
+      # and it is not posted if it is empty or contains anything shaped like a token.
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ inputs.title }}
+          SKILL: ${{ inputs.skill }}
+          OUTPUT: ${{ needs.review.outputs.report }}
+        run: |
+          body_file="$RUNNER_TEMP/body.md"
+          if [ -z "$(jq -r '.report // empty' <<<"$OUTPUT")" ]; then
+            echo "The review returned no report; nothing to post." >&2
+            exit 1
+          fi
+          if grep -qE 'sk-ant-[A-Za-z0-9_-]{20,}|gh[opsur]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' <<<"$OUTPUT"; then
+            echo "The report contains something shaped like a token; not posting it." >&2
+            exit 1
+          fi
+          # pr-shepherd looks for the marker and the "Split this PR" heading: keep both.
+          # GitHub refuses a body over 65,536 characters, so a longer one is cut.
+          jq -r --arg title "$TITLE" --arg skill "$SKILL" --arg sha "${HEAD_SHA:0:12}" '
+            (.unreadFiles // [] | map(select(
+              test("(^|/)package-lock\\.json$|\\.gen\\.tsx?$|(^|/)src/generated/") | not))) as $unread
+            | ["<!-- ai-review:\($skill) -->",
+               "**\($title)** (\($skill) skill, Claude Code) of `\($sha)`. Advisory: it does not block merging.",
+               ""]
+              + (if $unread == [] then [] else
+                  ["## Split this PR", "",
+                   "This review did not read every file. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).",
+                   "", "Not read in full:", ""] + ($unread | map("- `\(.)`")) + [""]
+                end)
+              + [.report]
+            | join("\n")
+            | if length > 60000
+              then .[0:60000] + "\n\nReport cut short: it was longer than GitHub allows."
+              else . end
+          ' <<<"$OUTPUT" > "$body_file"
+          gh api "repos/$REPO/pulls/$PR/reviews" --method POST \
+            -f event=COMMENT -f commit_id="$HEAD_SHA" -F body=@"$body_file" --jq .html_url
