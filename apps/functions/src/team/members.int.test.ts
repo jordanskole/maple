@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
-import { memoryAccountStore, memoryLinkStore, prismaLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
+import { AccountError, memoryAccountStore, memoryLinkStore, prismaLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
 import { createMember, createPrismaClient, ensureStarterRoles, findMember, type PrismaClient } from "@maple/prisma";
 import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberSchema, type TeamMember } from "@maple/schema";
 import type { Context } from "hono";
@@ -144,11 +144,15 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       expect(JSON.stringify(created)).not.toContain(await t.cognitoName(created.member.id));
     });
 
-    it("keeps the person without a sign-in when Cognito fails, and POST /account finishes it", async () => {
+    it("keeps the person without a sign-in when Cognito fails, says so, and POST /account finishes it", async () => {
       const t = await newTeam();
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      vi.spyOn(t.accounts.store, "createUser").mockRejectedValueOnce(new Error("Cognito is down"));
-      await expectError(await t.call(t.parentA, add({ displayName: "Kid 2", username: "kid-2", roleIds: [t.kidRole] })), 500);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const down = new Error("Cognito is down");
+      vi.spyOn(t.accounts.store, "createUser").mockRejectedValueOnce(down);
+      const res = await t.call(t.parentA, add({ displayName: "Kid 2", username: "kid-2", roleIds: [t.kidRole] }));
+      const error = await expectError(res, 500, "They were added, but sign-in isn't set up yet.");
+      expect(error).toEqual({ code: "INTERNAL_ERROR", message: error.message });
+      expect(log).toHaveBeenCalledExactlyOnceWith("Unhandled error", "POST /v1/members", down);
 
       const person = (await t.listed()).find((m) => m.displayName === "Kid 2")!;
       expect(person.account).toBeNull();
@@ -158,6 +162,28 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       expect(done.username).toBe("kid-2");
       expect(await t.listedPerson(person.id)).toEqual(done.member);
       await expectError(await t.call(t.parentA, { method: "POST", path, body: { username: "kid-2b" } }), 409);
+    });
+
+    it.each([
+      ["username-taken", "That username is already taken."],
+      ["email-taken", "That email is already used by another account."],
+    ] as const)("says they were added when the sign-in is refused: %s", async (code, message) => {
+      const t = await newTeam();
+      // Taken between the check and the write.
+      vi.spyOn(t.accounts.store, "setAttributes").mockRejectedValueOnce(new AccountError(code, message));
+      const body = { displayName: "Kid 2", username: "kid-2", email: "kid-2@example.com", roleIds: [t.kidRole] };
+      const error = await expectError(await t.call(t.parentA, add(body)), 409);
+      expect(error).toEqual({ code: "CONFLICT", message: `They were added, but sign-in isn't set up yet. ${message}` });
+      expect((await t.listed()).find((m) => m.displayName === "Kid 2")?.account).toBeNull();
+    });
+
+    it("setting up sign-in for an existing person keeps its own errors", async () => {
+      const t = await newTeam();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const setUp = { method: "POST", path: `/v1/members/${await t.person("Kid 2", [t.kidRole])}/account`, body: { username: "kid-1" } };
+      await expectError(await t.call(t.parentA, setUp), 409, "That username is already taken.");
+      vi.spyOn(t.accounts.store, "createUser").mockRejectedValueOnce(new Error("Cognito is down"));
+      await expectError(await t.call(t.parentA, { ...setUp, body: { username: "kid-2" } }), 500, "Something went wrong.");
     });
 
     it("refuses a taken username or email before creating the person", async () => {
@@ -349,6 +375,14 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       expect(await t.listedPerson(t.kid)).toEqual(renamed);
       await expectMember(await t.call(t.parentA, rename("Kid One"))); // their own name is not a clash
       await expectError(await t.call(t.parentA, rename("Parent B")), 409, /name/);
+    });
+
+    it("refuses to rename someone to a removed person's name, naming Restore", async () => {
+      const t = await newTeam();
+      await expectMember(await t.call(t.parentA, { method: "DELETE", path: `/v1/members/${t.parentB}` }));
+      const rename = { method: "PATCH", path: `/v1/members/${t.kid}`, body: { displayName: "Parent B" } };
+      await expectError(await t.call(t.parentA, rename), 409, "A removed person has that name. Restore them, or use another name.");
+      expect((await t.listedPerson(t.kid))?.displayName).toBe("Kid 1");
     });
 
     it("changes a username, refusing a taken one and a person with no sign-in", async () => {

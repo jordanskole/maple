@@ -6,11 +6,13 @@ TanStack Start (React 19) in **SPA mode**, with Chakra UI v3 and TanStack Query.
 
 ```bash
 npm run dev        # vite dev on http://localhost:3000 (route tree regenerates on change)
-                   # needs the local API and Postgres too: npm run db:up, npm run dev -w @maple/functions
+                   # needs the local API and Postgres too: see below
 npm run build      # vite build
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
 ```
+
+**The dev server is not enough on its own.** The app loads your name and permissions from the API, even with the dev picker. "Run it" in the root `README.md` has the commands for both servers, which `.env` holds what, what each `VITE_IDENTITY_PROVIDER` needs, and what to do when it doesn't start.
 
 ## Layout
 
@@ -24,7 +26,9 @@ app/
   domains/           bounded contexts; read domains/CLAUDE.md
 ```
 
-To add a page: create `routes/_layout.<name>.tsx`, compose domain components in it, and add a link in the `menu` domain.
+To add a page: create `routes/_layout.<name>.tsx`, compose domain components in it, and add a link in the `menu` domain. If the page is for some people only, wrap it in `RequirePermission` and show the link with the same permission, as Team does.
+
+Data from our API goes through a package of TanStack Query hooks (`@maple/team` is the first) that is given the session's API client in `routes/_layout.tsx`. Never call `/v1` with a bare `fetch`: the client adds who is asking and handles a session that has ended.
 
 ## UI rules
 

@@ -8,12 +8,12 @@ export const UsernameSchema = z
   .regex(/^[a-z0-9][a-z0-9._-]{1,31}$/, "Use 2 to 32 letters, digits, dots, dashes or underscores");
 export type Username = z.infer<typeof UsernameSchema>;
 
-export const DisplayNameSchema = z.string().trim().min(1).max(60);
+export const DisplayNameSchema = z.string().trim().min(1, "Enter a name").max(60, "Use 60 characters or fewer");
 export type DisplayName = z.infer<typeof DisplayNameSchema>;
 
 const RoleIdsSchema = z
   .array(z.uuid())
-  .min(1)
+  .min(1, "Choose at least one role")
   .refine((ids) => new Set(ids).size === ids.length, "Each role can be chosen once");
 
 /** The signed-in member, as the API describes them. */
@@ -46,6 +46,12 @@ export const CreateMemberRequestSchema = z.object({
   roleIds: RoleIdsSchema,
 });
 export type CreateMemberRequest = z.infer<typeof CreateMemberRequestSchema>;
+
+/**
+ * How the message starts when a person was added but their sign-in failed (a 409 or a 500). They are listed without a
+ * sign-in, so the way on is to set one up, not to add them again.
+ */
+export const ADDED_WITHOUT_SIGN_IN = "They were added, but sign-in isn't set up yet.";
 
 export const SetUpSignInRequestSchema = z.object({
   username: UsernameSchema,

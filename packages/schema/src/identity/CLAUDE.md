@@ -13,7 +13,7 @@ Add it to `PERMISSIONS` in `permissions.ts` with a one-line entry in `PERMISSION
 ## Roles and managing people
 
 - **Never check a role.** Check a permission with `hasPermission`. `STARTER_ROLES` (`parent`, `kid`) is only a template; nothing reads it at request time, and `effectivePermissions` unions the permissions of the roles a person holds.
-- `managing.ts` holds the pure rules the API applies when one person manages another (`checkManage`, `canAssign`): not on yourself for remove, roles and password reset; not on someone who holds more than you; not adding a role you do not fully hold.
+- `managing.ts` holds the pure rules the API applies when one person manages another (`checkManage`, `canAssign`): not on yourself for remove, roles and password reset; not on someone who holds more than you; not adding a role you do not fully hold. `MANAGE_PERMISSIONS` lists the permissions each action needs; the API and the Team screen both use it.
 
 ## Members
 

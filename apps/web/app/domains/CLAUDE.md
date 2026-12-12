@@ -30,3 +30,4 @@ Add `hooks/`, `ui/` and `api/` only as a domain needs them.
 | `identity` | The signed-in member, sign-in picker, permission gating |
 | `chat` | The family conversation |
 | `automations` | The automations list and the builder canvas |
+| `team` | The household's people: the list, and the dialogs that add and manage them |

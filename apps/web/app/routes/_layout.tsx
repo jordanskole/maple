@@ -1,6 +1,8 @@
+import { TeamProvider } from "@maple/team";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { ConversationProvider } from "~/domains/chat";
 import { Layout } from "~/domains/layout";
+import { getApiClient } from "~/lib/api";
 
 export const Route = createFileRoute("/_layout")({
   component: LayoutRoute,
@@ -8,10 +10,12 @@ export const Route = createFileRoute("/_layout")({
 
 function LayoutRoute() {
   return (
-    <ConversationProvider>
-      <Layout>
-        <Outlet />
-      </Layout>
-    </ConversationProvider>
+    <TeamProvider client={getApiClient()}>
+      <ConversationProvider>
+        <Layout>
+          <Outlet />
+        </Layout>
+      </ConversationProvider>
+    </TeamProvider>
   );
 }

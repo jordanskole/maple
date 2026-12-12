@@ -2,14 +2,18 @@ import { AccountError } from "@maple/identity/aws";
 import { Prisma } from "@maple/prisma";
 import type { ApiErrorBody, ApiErrorCode } from "@maple/schema";
 
-/** A refusal with a code from the API's error shape. The message is shown to people, so keep secrets out of it. */
+/**
+ * A refusal with a code from the API's error shape. The message is shown to people, so keep secrets out of it.
+ * For an INTERNAL_ERROR, pass the original error as `cause`: it is logged and never sent.
+ */
 export class ApiError extends Error {
   constructor(
     readonly code: ApiErrorCode,
     message: string,
     readonly details?: unknown,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "ApiError";
   }
 }
@@ -33,10 +37,15 @@ function respond(code: ApiErrorCode, message: string, details?: unknown): ErrorR
 
 /**
  * The one place an error becomes a response. Known errors keep their message; anything else is logged
- * (with where it happened, never the request's body or headers) and answered as a plain 500.
+ * (with where it happened, never the request's body or headers) and answered as a plain 500. An ApiError that is a
+ * server fault is logged the same way and keeps its message.
  */
 export function toErrorResponse(error: unknown, where?: { method: string; path: string }): ErrorResponse {
-  if (error instanceof ApiError) return respond(error.code, error.message, error.details);
+  const log = (fault: unknown) => console.error("Unhandled error", where ? `${where.method} ${where.path}` : "", fault);
+  if (error instanceof ApiError) {
+    if (error.code === "INTERNAL_ERROR") log(error.cause ?? error);
+    return respond(error.code, error.message, error.details);
+  }
   if (error instanceof AccountError) {
     return respond(error.code === "no-account" ? "NOT_FOUND" : "CONFLICT", error.message);
   }
@@ -44,6 +53,6 @@ export function toErrorResponse(error: unknown, where?: { method: string; path: 
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     return respond("CONFLICT", "That already exists.");
   }
-  console.error("Unhandled error", where ? `${where.method} ${where.path}` : "", error);
+  log(error);
   return respond("INTERNAL_ERROR", "Something went wrong.");
 }

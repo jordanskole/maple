@@ -66,6 +66,12 @@ export async function assertAccountAvailable(a: Accounts, input: { username: str
  * between leaves an account only the email finds. A retry without an email after the username step failed leaves one
  * orphan account; it cannot sign in, because an unlinked account is refused. Two set-ups at once for one member leave
  * the same kind of orphan: `createLink` lets one through and refuses the other.
+ *
+ * An adopted account may be disabled and may have open sessions. Its old password goes first, then it is enabled and
+ * its old sessions end, all before the link: until the link exists the account is refused, and once it exists the old
+ * password and the old refresh tokens don't work. Signing out everywhere does not clear the hosted page's session
+ * cookie, so a browser that still has one may get in without the new password. Enabled before signing out, so this
+ * never asks Cognito to sign out a disabled account.
  */
 export async function setUpAccount(
   a: Accounts,
@@ -83,9 +89,14 @@ export async function setUpAccount(
   if (await isLinked(a, byUsername)) throw usernameTaken();
   if (await isLinked(a, byEmail)) throw emailTaken();
 
-  const user = byUsername ?? byEmail ?? (await a.store.createUser(email ? { email } : {}));
+  const adopted = byUsername ?? byEmail;
+  const user = adopted ?? (await a.store.createUser(email ? { email } : {}));
   const password = a.generatePassword();
   await a.store.setPermanentPassword(user.username, password);
+  if (adopted) {
+    await a.store.enable(user.username);
+    await a.store.signOutEverywhere(user.username);
+  }
   // An adopted account may not have this email yet. Without one given, an old email stays as it is.
   if (email && !byEmail && byUsername) {
     await a.store.setAttributes(user.username, { email, email_verified: "true" });

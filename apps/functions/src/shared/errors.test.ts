@@ -46,6 +46,16 @@ describe("toErrorResponse", () => {
     expect(log).toHaveBeenCalled();
   });
 
+  it("logs the cause of an INTERNAL_ERROR with where it happened, and answers only its message", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cause = new Error("secret detail");
+    const error = new ApiError("INTERNAL_ERROR", "Half of it worked.", undefined, { cause });
+    const { status, body } = toErrorResponse(error, { method: "POST", path: "/v1/things" });
+    expect(status).toBe(500);
+    expect(body).toEqual({ error: { code: "INTERNAL_ERROR", message: "Half of it worked." } });
+    expect(log).toHaveBeenCalledExactlyOnceWith("Unhandled error", "POST /v1/things", cause);
+  });
+
   it("answers a SyntaxError or ZodError from inside a handler as a logged 500, not the caller's mistake", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const app = new Hono();

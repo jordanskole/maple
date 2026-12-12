@@ -1,6 +1,7 @@
 import {
   AssignRolesRequestSchema,
   CreateMemberRequestSchema,
+  MANAGE_PERMISSIONS,
   PERMISSIONS,
   RenameMemberRequestSchema,
   SetUpSignInRequestSchema,
@@ -23,7 +24,6 @@ import {
   restoreMember,
   setMemberUsername,
   setUpSignIn,
-  WRITE_PERMISSIONS,
   type TeamDeps,
 } from "./members.js";
 
@@ -79,7 +79,7 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "POST",
     path: "/v1/members",
-    guard: WRITE_PERMISSIONS.add,
+    guard: MANAGE_PERMISSIONS.add,
     handler: async (c, deps) => {
       const input = await readBody(c, CreateMemberRequestSchema);
       return credentials(c, await addMember(deps, c.get("caller"), input), 201);
@@ -88,7 +88,7 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "POST",
     path: "/v1/members/:id/account",
-    guard: WRITE_PERMISSIONS["set-up-sign-in"],
+    guard: MANAGE_PERMISSIONS["set-up-sign-in"],
     handler: async (c, deps) => {
       const input = await readBody(c, SetUpSignInRequestSchema);
       return credentials(c, await setUpSignIn(deps, c.get("caller"), targetId(c), input), 201);
@@ -97,7 +97,7 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "PATCH",
     path: "/v1/members/:id",
-    guard: WRITE_PERMISSIONS.rename,
+    guard: MANAGE_PERMISSIONS.rename,
     handler: async (c, deps) => {
       const { displayName } = await readBody(c, RenameMemberRequestSchema);
       return c.json(await renameMember(deps, c.get("caller"), targetId(c), displayName));
@@ -106,7 +106,7 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "PUT",
     path: "/v1/members/:id/username",
-    guard: WRITE_PERMISSIONS["set-username"],
+    guard: MANAGE_PERMISSIONS["set-username"],
     handler: async (c, deps) => {
       const { username } = await readBody(c, SetUsernameRequestSchema);
       return c.json(await setMemberUsername(deps, c.get("caller"), targetId(c), username));
@@ -115,7 +115,7 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "PUT",
     path: "/v1/members/:id/roles",
-    guard: WRITE_PERMISSIONS["assign-roles"],
+    guard: MANAGE_PERMISSIONS["assign-roles"],
     handler: async (c, deps) => {
       const { roleIds } = await readBody(c, AssignRolesRequestSchema);
       return c.json(await assignRoles(deps, c.get("caller"), targetId(c), roleIds));
@@ -124,19 +124,19 @@ export const TEAM_ROUTES: TeamRoute[] = [
   {
     method: "POST",
     path: "/v1/members/:id/password",
-    guard: WRITE_PERMISSIONS["reset-password"],
+    guard: MANAGE_PERMISSIONS["reset-password"],
     handler: async (c, deps) => credentials(c, await resetMemberPassword(deps, c.get("caller"), targetId(c)), 200),
   },
   {
     method: "DELETE",
     path: "/v1/members/:id",
-    guard: WRITE_PERMISSIONS.remove,
+    guard: MANAGE_PERMISSIONS.remove,
     handler: async (c, deps) => c.json(await removeMember(deps, c.get("caller"), targetId(c))),
   },
   {
     method: "POST",
     path: "/v1/members/:id/restore",
-    guard: WRITE_PERMISSIONS.restore,
+    guard: MANAGE_PERMISSIONS.restore,
     handler: async (c, deps) => c.json(await restoreMember(deps, c.get("caller"), targetId(c))),
   },
 ];

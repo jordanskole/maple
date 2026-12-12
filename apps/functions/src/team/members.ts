@@ -1,5 +1,6 @@
 // The team's logic. It does not import Hono, so the routes stay thin and this can be tested without HTTP.
 import {
+  AccountError,
   assertAccountAvailable,
   changeUsername,
   disableAccount,
@@ -19,15 +20,15 @@ import {
   type PrismaClient,
 } from "@maple/prisma";
 import {
+  ADDED_WITHOUT_SIGN_IN,
   canAssign,
   checkManage,
-  PERMISSIONS,
+  MANAGE_PERMISSIONS,
   type CreateMemberRequest,
   type CredentialsResponse,
   type HouseholdRole,
   type ManageAction,
   type ManageResult,
-  type Permission,
   type SetUpSignInRequest,
   type TeamMember,
 } from "@maple/schema";
@@ -38,21 +39,6 @@ import { ApiError } from "../shared/errors.js";
 export type TeamDeps = { prisma: PrismaClient; accounts: Accounts };
 
 type Tx = Prisma.TransactionClient;
-
-/**
- * What each write needs. The routes guard with these lists and the writes check them again in their transaction,
- * so the two cannot drift apart.
- */
-export const WRITE_PERMISSIONS = {
-  add: [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD, PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
-  "set-up-sign-in": [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD],
-  rename: [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  "set-username": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  "assign-roles": [PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
-  "reset-password": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  remove: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
-  restore: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
-} as const satisfies Record<ManageAction | "add", readonly Permission[]>;
 
 // ---- Reading ----
 
@@ -104,9 +90,9 @@ const REFUSALS: Record<Extract<ManageResult, { ok: false }>["reason"], string> =
 };
 
 /** The caller as they are now: 401 if they were removed since the request began, 403 if they lost the permission. */
-async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof WRITE_PERMISSIONS): Promise<Caller> {
+async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof MANAGE_PERMISSIONS): Promise<Caller> {
   const current = await loadCaller(tx, caller.id);
-  assertHolds(current, WRITE_PERMISSIONS[action]);
+  assertHolds(current, MANAGE_PERMISSIONS[action]);
   return current;
 }
 
@@ -178,7 +164,7 @@ async function assertNameFree(tx: Tx, householdId: string, displayName: string, 
 
 /**
  * Create a person, then their sign-in. If the sign-in fails they stay listed without one, and `setUpSignIn` finishes
- * the job.
+ * the job. The error says so, because adding them again would only answer that the name is in use.
  */
 export async function addMember(deps: TeamDeps, caller: Caller, input: CreateMemberRequest): Promise<CredentialsResponse> {
   const { displayName, username, email } = input;
@@ -201,7 +187,12 @@ export async function addMember(deps: TeamDeps, caller: Caller, input: CreateMem
     return (await findMember(tx, id))!;
   });
 
-  return createSignIn(deps, member, { username, email });
+  try {
+    return await createSignIn(deps, member, { username, email });
+  } catch (error) {
+    if (error instanceof AccountError) throw new ApiError("CONFLICT", `${ADDED_WITHOUT_SIGN_IN} ${error.message}`);
+    throw new ApiError("INTERNAL_ERROR", ADDED_WITHOUT_SIGN_IN, undefined, { cause: error });
+  }
 }
 
 /** Set up sign-in for someone who has none. */

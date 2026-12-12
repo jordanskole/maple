@@ -242,3 +242,113 @@ describe("createSessionStore", () => {
     expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: KID, permissions: ["only:Kid 1@self"] } });
   });
 });
+
+describe("refresh", () => {
+  const named = (displayName: string, permissions: string[] = []): Response =>
+    json(200, { ...identityOf(PARENT), displayName, roleNames: [], permissions });
+
+  async function signedIn() {
+    const page = setup(PARENT);
+    await page.store.start();
+    page.log.length = 0;
+    page.clearCache.mockClear();
+    return page;
+  }
+
+  /** Answers the next request when the test says so. */
+  function holdNext(fetch: Awaited<ReturnType<typeof signedIn>>["fetch"]) {
+    let answer!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    return (response: Response) => answer(response);
+  }
+
+  it("replaces the name and permissions, with the page, cache and client left alone", async () => {
+    const { store, fetch, log, clearCache, clients } = await signedIn();
+    fetch.mockResolvedValueOnce(named("New name", ["read:member@household"]));
+    await store.refresh();
+    expect(log).toEqual(["signed-in"]);
+    expect(clearCache).not.toHaveBeenCalled();
+    expect(clients).toHaveLength(1);
+    expect(store.getState()).toEqual({
+      status: "signed-in",
+      session: { memberId: PARENT, householdId: HOUSEHOLD, displayName: "New name", permissions: ["read:member@household"] },
+      members: [{ memberId: PARENT, displayName: "New name" }, choices[1]],
+    });
+  });
+
+  it.each([
+    ["the server can't be reached", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["the server fails", async () => json(500, { error: { code: "INTERNAL_ERROR", message: "Something went wrong." } })],
+  ])("keeps the session when %s", async (_why, respond) => {
+    const { store, fetch, log } = await signedIn();
+    const before = store.getState();
+    fetch.mockImplementationOnce(respond);
+    await store.refresh();
+    expect(store.getState()).toBe(before);
+    expect(log).toEqual([]);
+  });
+
+  it("ignores its answer once the person has switched", async () => {
+    const { store, fetch } = await signedIn();
+    const answer = holdNext(fetch);
+    const refreshing = store.refresh();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await store.signIn(KID);
+    answer(named("Too late"));
+    await refreshing;
+    expect(store.getState()).toMatchObject({ session: { memberId: KID, displayName: "Kid 1" } });
+  });
+
+  it("ignores its answer once the same person has started again", async () => {
+    const { store, fetch } = await signedIn();
+    const answer = holdNext(fetch);
+    const refreshing = store.refresh();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await store.retry();
+    answer(named("Too late"));
+    await refreshing;
+    expect(store.getState()).toMatchObject({ session: { displayName: "Parent A" } });
+  });
+
+  it("ends with the last one asked for when two are answered out of order", async () => {
+    const { store, fetch } = await signedIn();
+    const answerFirst = holdNext(fetch);
+    const first = store.refresh();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    fetch.mockResolvedValueOnce(named("Second"));
+    await store.refresh();
+    answerFirst(named("First"));
+    await first;
+    expect(store.getState()).toMatchObject({ session: { displayName: "Second" } });
+  });
+
+  it("ignores an answer about someone else", async () => {
+    const { store, fetch } = await signedIn();
+    fetch.mockResolvedValueOnce(json(200, { ...identityOf(KID), roleNames: [], permissions: [] }));
+    await store.refresh();
+    expect(store.getState()).toMatchObject({ session: { memberId: PARENT } });
+  });
+
+  it("signs out on a 401", async () => {
+    const { store, provider, fetch, reached } = await signedIn();
+    fetch.mockResolvedValueOnce(unauthenticated());
+    await store.refresh();
+    await reached("signed-out");
+    expect(provider.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts again as the new person when another tab switched", async () => {
+    const { store, provider } = await signedIn();
+    await provider.signIn({ memberId: KID });
+    await store.refresh();
+    await vi.waitFor(() => expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: KID } }));
+    expect(provider.signOut).not.toHaveBeenCalled();
+  });
+
+  it("does nothing with nobody signed in", async () => {
+    const { store, fetch } = setup(null);
+    await store.start();
+    await store.refresh();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

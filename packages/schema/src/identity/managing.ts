@@ -1,3 +1,4 @@
+import { PERMISSIONS, type Permission } from "./permissions.js";
 import { hasPermission } from "./scopes.js";
 
 export type ManageAction =
@@ -8,6 +9,21 @@ export type ManageAction =
   | "remove"
   | "restore"
   | "set-up-sign-in";
+
+/**
+ * Every permission each action needs, and adding a person. The API's routes and writes use this list, and so does the
+ * app to decide what to offer, so they cannot drift apart.
+ */
+export const MANAGE_PERMISSIONS = {
+  add: [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD, PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
+  "set-up-sign-in": [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD],
+  rename: [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
+  "set-username": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
+  "assign-roles": [PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
+  "reset-password": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
+  remove: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
+  restore: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
+} as const satisfies Record<ManageAction | "add", readonly Permission[]>;
 
 export type ManageResult = { ok: true } | { ok: false; reason: "self" | "target-holds-more" | "grant-not-held" };
 

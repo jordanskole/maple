@@ -1,4 +1,4 @@
-import { ApiErrorBodySchema } from "@maple/schema";
+import { ApiErrorBodySchema, FieldErrorsSchema } from "@maple/schema";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -37,7 +37,7 @@ describe("readBody", () => {
     const { error } = ApiErrorBodySchema.parse(JSON.parse(text));
     expect(error.code).toBe("VALIDATION_ERROR");
     expect(error.message).toBe("The request is not valid.");
-    expect(error.details).toEqual([{ path: "user.name", message: expect.any(String) }]);
+    expect(FieldErrorsSchema.parse(error.details)).toEqual([{ path: "user.name", message: expect.any(String) }]);
     expect(text).not.toContain("leaky-marker");
   });
 
