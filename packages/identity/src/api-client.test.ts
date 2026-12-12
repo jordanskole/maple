@@ -49,6 +49,11 @@ describe("createApiClient", () => {
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
+  it("names its refusals ApiRequestError, the string @maple/team matches on to not retry them", () => {
+    // packages/team/src/queries.ts imports only types from here, so nothing else ties the two together.
+    expect(new ApiRequestError({ status: 403, code: "FORBIDDEN", message: "No" }).name).toBe("ApiRequestError");
+  });
+
   it("calls onUnauthenticated once on a 401", async () => {
     const { client, onUnauthenticated } = setup(unauthenticated);
     await expect(client.request("GET", "/v1/me", { schema })).rejects.toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
