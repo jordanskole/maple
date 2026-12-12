@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AutomationDetail, AutomationRun } from "@maple/schema";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ok, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
 
@@ -57,6 +57,7 @@ function setup({ automation = weather, runs = [run()], permissions }: { automati
   return { ...app, server, sent };
 }
 
+const steps = async () => within(await screen.findByRole("list", { name: "Steps" })).getAllByRole("listitem").map((step) => step.textContent);
 const click = async (name: string | RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
 
 beforeAll(() => {
@@ -116,18 +117,44 @@ describe("an automation's page", () => {
     expect(await screen.findByText("Invalid automation config: x")).toBeTruthy();
   });
 
+  it("shows a run's steps in order, from what started it", async () => {
+    const trigger = { type: "Core.Schedule.Fired", data: { scheduledAt: "2026-12-12T14:00:00.000Z", manual: true } };
+    const waiting = action({ position: 1, type: "wait", status: "running", finishedAt: null, output: null });
+    const next = action({ position: 2, status: "pending", startedAt: null, finishedAt: null, output: null });
+    setup({ runs: [run({ status: "running", finishedAt: null, trigger, actions: [action(), waiting, next] })] });
+    expect(await steps()).toEqual([
+      "Started by hand8:00 AM",
+      expect.stringMatching(/^getForecast0\.4sChicago, Illinois: high 56°/),
+      "waitrunning since 8:00 AM",
+      "getForecastpending",
+    ]);
+    expect(screen.getByRole("img", { name: "done" })).toBeTruthy();
+  });
+
+  it("puts a failure that belongs to no action before the actions that didn't run", async () => {
+    const next = action({ status: "pending", startedAt: null, finishedAt: null, output: null });
+    setup({ runs: [run({ status: "failed", error: "Invalid automation config: x", actions: [next] })] });
+    expect(await steps()).toEqual(["Started by Core.Schedule.Fired8:00 AM", "Run failedInvalid automation config: x", "getForecastpending"]);
+  });
+
+  it("shows a failed action's error once, on its step", async () => {
+    const failed = action({ status: "failed", output: null, error: "boom" });
+    setup({ runs: [run({ status: "failed", error: "Action 0 (getForecast) failed: boom", actions: [failed] })] });
+    expect(await steps()).toEqual(["Started by Core.Schedule.Fired8:00 AM", "getForecastfailed, 0.4sboom"]);
+  });
+
   it("shows the action a run is on, and looks again every 3 seconds until it ends", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-12T14:00:05.000Z") });
     const waiting = action({ position: 1, type: "wait", status: "running", finishedAt: null, output: null });
     const { server, sent } = setup({ runs: [run({ status: "running", finishedAt: null, actions: [action(), waiting] })] });
-    expect(await screen.findByText("since 8:00 AM")).toBeTruthy();
+    expect(await screen.findByText("running since 8:00 AM")).toBeTruthy();
     const before = sent("GET", "/runs").length;
     await vi.advanceTimersByTimeAsync(3100);
     expect(sent("GET", "/runs").length).toBe(before + 1);
 
     server.runs = [run()];
     await vi.advanceTimersByTimeAsync(3100);
-    await waitFor(() => expect(screen.queryByText("since 8:00 AM")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("running since 8:00 AM")).toBeNull());
     const settled = sent("GET", "/runs").length;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(sent("GET", "/runs").length).toBe(settled);
