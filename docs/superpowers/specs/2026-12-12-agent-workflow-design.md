@@ -53,7 +53,7 @@ Decided by Jordan: both picks, rules in `.claude/rules/` rather than `CLAUDE.md`
 
 ### 2. Hook: `.claude/settings.json`
 
-A `PreToolUse` hook on Edit, Write and NotebookEdit refuses a target inside this repo's main checkout and tells the agent to create a worktree. It allows files in any linked worktree and files outside the repo (memory, scratchpad). It also allows gitignored files, such as `.env` and `CLAUDE.local.md`, which exist only in the main checkout. It does not catch edits made through shell commands; the written rule covers those.
+A `PreToolUse` hook on Edit, Write and NotebookEdit refuses a target inside this repo's main checkout and tells the agent to create a worktree. It allows files in any linked worktree and files outside the repo (memory, scratchpad). It also allows gitignored files, such as `.env` and `CLAUDE.local.md`, which exist only in the main checkout, and `docs/strategy/`, `docs/product/` and `docs/architecture/`, which the chief-of-staff, product and architect sessions share live (two of them have no tool for creating a worktree). It does not catch edits made through shell commands; the written rule covers those.
 
 ### 3. Current reviewer: `review.yml`
 
