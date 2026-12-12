@@ -1,5 +1,17 @@
 # @maple/functions
 
+## 0.6.0
+
+### Patch Changes
+
+- 9743a60: A run is shown as finished only once its results are in the log. A page opened just as a run ended could show "done" without them, and never look again.
+- @maple/durable-functions@0.6.0
+  - @maple/datasets@0.6.0
+  - @maple/identity@0.6.0
+  - @maple/library@0.6.0
+  - @maple/prisma@0.6.0
+  - @maple/schema@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

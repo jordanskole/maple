@@ -1,5 +1,14 @@
 # @maple/durable-functions
 
+## 0.6.0
+
+### Patch Changes
+
+- @maple/datasets@0.6.0
+  - @maple/library@0.6.0
+  - @maple/prisma@0.6.0
+  - @maple/schema@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
