@@ -1,6 +1,8 @@
 // The dev entry: the same app as on AWS, served by Node on loopback. The only file that accepts x-maple-dev-member.
 import path from "node:path";
 import { config } from "dotenv";
+import type { AutomationDeps } from "../automations/automations.js";
+import type { TeamDeps } from "./members.js";
 
 // Load the repo-root .env before anything reads DATABASE_URL.
 config({ path: path.resolve(import.meta.dirname, "../../../../.env"), quiet: true });
@@ -8,20 +10,33 @@ config({ path: path.resolve(import.meta.dirname, "../../../../.env"), quiet: tru
 const { serve } = await import("@hono/node-server");
 const { memoryAccountStore, memoryLinkStore } = await import("@maple/identity/aws");
 const { createPrismaClient } = await import("@maple/prisma");
-const { createTeamApp } = await import("./app.js");
+const { createLocalStarter } = await import("@maple/durable-functions/local");
+const { localFileStore } = await import("@maple/datasets");
+const { AUTOMATION_ROUTES } = await import("../automations/routes.js");
+const { createApi } = await import("../shared/api.js");
+const { TEAM_ROUTES } = await import("./app.js");
 const { assertLoopback } = await import("./loopback.js");
 
 const host = process.env.FUNCTIONS_HOST || "127.0.0.1";
 const port = Number(process.env.PORT ?? 3200);
 assertLoopback(host);
 
-const app = createTeamApp({
-  prisma: createPrismaClient(),
+const prisma = createPrismaClient();
+const store = localFileStore(path.resolve(import.meta.dirname, "../../../../.data/datasets"));
+const startLocalRun = createLocalStarter({ prisma, store });
+
+const app = createApi<TeamDeps & AutomationDeps>([...TEAM_ROUTES, ...AUTOMATION_ROUTES], {
+  prisma,
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
   accounts: { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => crypto.randomUUID() },
+  putSchedule: async () => {},
+  deleteSchedule: async () => {},
+  // Not awaited: as on AWS, the answer doesn't wait for the run.
+  startRun: async (input) => void startLocalRun(input).catch((error: unknown) => console.error("Run failed to start:", error)),
   memberIdOf: (c) => c.req.header("x-maple-dev-member") ?? null,
 });
 
 serve({ fetch: app.fetch, hostname: host, port }, () => {
   console.log(`functions API listening on ${host}:${port}`);
+  console.log("Schedules don't fire locally. Use Run now.");
 });

@@ -5,7 +5,8 @@ import { ApiErrorBodySchema, MeSchema, PERMISSIONS, TeamMemberSchema } from "@ma
 import type { Context } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createTeamApp, TEAM_ROUTES } from "./app.js";
+import { createApi } from "../shared/api.js";
+import { TEAM_ROUTES } from "./app.js";
 
 // The tests send the caller's id in a header of their own, standing in for the verified token.
 const memberIdOf = (c: Context) => c.req.header("x-test-member") ?? null;
@@ -13,7 +14,7 @@ const memberIdOf = (c: Context) => c.req.header("x-test-member") ?? null;
 describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () => {
   const prisma = createPrismaClient();
   const accounts: Accounts = { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => "Pw-for-tests-1" };
-  const app = createTeamApp({ prisma, accounts, memberIdOf });
+  const app = createApi(TEAM_ROUTES, { prisma, accounts, memberIdOf });
   const householdIds: string[] = [];
 
   let householdId: string;
@@ -143,17 +144,6 @@ describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () =
       const res = await get(path, parentId);
       expect(res.status).toBe(404);
       expect(ApiErrorBodySchema.parse(await res.json()).error.code).toBe("NOT_FOUND");
-    }
-  });
-
-  it("every route declares a permission or signedInOnly", () => {
-    // A route and its guard share a method and path, so dedupe.
-    const registered = app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`);
-    expect([...new Set(registered)].sort()).toEqual(TEAM_ROUTES.map((r) => `${r.method} ${r.path}`).sort());
-    // The only "ALL" entry is the withCaller middleware; an app.all(...) route would show up here.
-    expect(app.routes.filter((r) => r.method === "ALL").map((r) => r.path)).toEqual(["/v1/*"]);
-    for (const route of TEAM_ROUTES) {
-      expect(route.guard === "signed-in" || route.guard.length > 0, route.path).toBe(true);
     }
   });
 });

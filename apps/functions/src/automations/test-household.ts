@@ -1,0 +1,30 @@
+import { randomUUID } from "node:crypto";
+import { createMember, ensureStarterRoles, type PrismaClient } from "@maple/prisma";
+
+/** For tests: households of their own in local Postgres, each with a parent and a kid, deleted by `cleanUp`. */
+export function testHouseholds(prisma: PrismaClient) {
+  const ids: string[] = [];
+  return {
+    async create() {
+      const { id } = await prisma.household.create({ data: { name: `Test household ${randomUUID()}` } });
+      ids.push(id);
+      await ensureStarterRoles(prisma, id);
+      const add = async (name: string) => {
+        const role = await prisma.role.findUniqueOrThrow({ where: { householdId_name: { householdId: id, name } } });
+        return (await createMember(prisma, { householdId: id, displayName: name, roleIds: [role.id] })).id;
+      };
+      return { id, parentId: await add("parent"), kidId: await add("kid") };
+    },
+    async cleanUp() {
+      const where = { householdId: { in: ids } };
+      await prisma.automationInstance.deleteMany({ where });
+      await prisma.automationVersion.deleteMany({ where: { definition: where } });
+      await prisma.automationDefinition.deleteMany({ where });
+      await prisma.memberRole.deleteMany({ where: { member: where } });
+      await prisma.member.deleteMany({ where });
+      await prisma.principal.deleteMany({ where });
+      await prisma.role.deleteMany({ where });
+      await prisma.household.deleteMany({ where: { id: { in: ids } } });
+    },
+  };
+}

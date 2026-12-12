@@ -13,6 +13,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the Lambda handler (local Postgres)"
 
   beforeAll(async () => {
     vi.stubEnv("USER_POOL_ID", "us-east-2_example"); // never called: GET /v1/me does not use the user pool
+    for (const name of ["SCHEDULE_GROUP", "STARTER_ARN", "SCHEDULER_ROLE_ARN"]) vi.stubEnv(name, "unused");
     prisma = await loadPrisma();
     householdId = (await prisma.household.create({ data: { name: `Test household ${randomUUID()}` } })).id;
     await ensureStarterRoles(prisma, householdId);
