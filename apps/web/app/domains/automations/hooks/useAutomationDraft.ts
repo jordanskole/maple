@@ -1,3 +1,4 @@
+import { registries } from "@maple/library";
 import { validateAutomationConfig, type AutomationValidation } from "@maple/schema";
 import { useCallback, useMemo, useState } from "react";
 
@@ -25,7 +26,7 @@ export function useAutomationDraft(): AutomationDraft {
   }, []);
 
   const validation = useMemo(
-    () => validateAutomationConfig({ trigger: { eventType: triggerEventType ?? "" }, actions }),
+    () => validateAutomationConfig({ trigger: { eventType: triggerEventType ?? "" }, actions }, registries),
     [triggerEventType, actions],
   );
 

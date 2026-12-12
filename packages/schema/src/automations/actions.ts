@@ -1,32 +1,34 @@
 import type { z } from "zod";
+import type { CloudEvent } from "../events/cloud-event.js";
 import type { Permission } from "../identity/permissions.js";
 
 /** Action types are lowerCamelCase: `sendEmail`. */
 export const ACTION_TYPE_PATTERN = /^[a-z][A-Za-z0-9]*$/;
 
-export type ActionDef<P extends z.ZodType = z.ZodType> = {
+/**
+ * What an action is given besides its params. An action can run more than once (a
+ * retry, or a re-run when its result was not saved). `idempotencyKey` is the same
+ * every time the same action of the same run runs, so an action with side effects
+ * can pass it on to the service it calls.
+ */
+export type ActionContext = { event: CloudEvent; idempotencyKey: string };
+
+export type ActionDef<P extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> = {
   type: string;
   description: string;
   params: P;
   /** The catalog permission the automation's author needs to use this action. */
   permission: Permission;
+  /** The shape of what `run` returns; a result that does not match fails the action. */
+  output?: O;
+  run?(params: z.output<P>, ctx: ActionContext): Promise<z.output<O>>;
+  /** The reactor does this one itself, so it has no `run` (`wait`). */
+  handledByRunner?: true;
 };
 
 export type ActionRegistry = ReadonlyMap<string, ActionDef>;
 
 /** Identity function for inference. */
-export function defineAction<P extends z.ZodType>(def: ActionDef<P>): ActionDef<P> {
+export function defineAction<P extends z.ZodType, O extends z.ZodType>(def: ActionDef<P, O>): ActionDef<P, O> {
   return def;
-}
-
-export function createActionRegistry(defs: readonly ActionDef[]): ActionRegistry {
-  const registry = new Map<string, ActionDef>();
-  for (const def of defs) {
-    if (!ACTION_TYPE_PATTERN.test(def.type)) {
-      throw new Error(`Action type "${def.type}" must be lowerCamelCase`);
-    }
-    if (registry.has(def.type)) throw new Error(`Duplicate action type "${def.type}"`);
-    registry.set(def.type, def);
-  }
-  return registry;
 }

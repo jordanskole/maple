@@ -11,7 +11,7 @@ function setup(opts: { suspendWaitsFromMs?: number } = {}) {
   const runner = new InMemoryRunner({ suspendWaitsFromMs: opts.suspendWaitsFromMs });
   const instances = createMemoryInstanceStore();
   const counting = countingActions();
-  const control = new InMemoryRunControl({ runner, instances, actions: counting.actions });
+  const control = new InMemoryRunControl({ runner, instances, registries: counting.registries });
   return { runner, instances, control, calls: counting.calls };
 }
 

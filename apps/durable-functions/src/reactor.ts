@@ -1,11 +1,10 @@
 import { getActionForState, validateAutomationConfig, type AutomationConfig, type Registries } from "@maple/schema";
-import type { ActionHandlers } from "./actions/handlers.js";
 import type { InstanceStore } from "./instances/store.js";
 import { runMachine, type RunMachineResult } from "./machine/run-machine.js";
 import type { ReactorInput, ReactorResult, RunContext } from "./run/types.js";
 
-/** `registries` decide which events and actions a config may use (see runnerRegistries). */
-export type ReactorDeps = { instances: InstanceStore; actions: ActionHandlers; registries: Registries; executionName: string };
+/** `registries` decide which events and actions a config may use (see runnerLibraries), and hold what each action does. */
+export type ReactorDeps = { instances: InstanceStore; registries: Registries; executionName: string };
 
 type Validation = { ok: true; config: AutomationConfig } | { ok: false; issues: string[] };
 
@@ -29,7 +28,7 @@ function messageOf(error: unknown): string {
  * Each phase is a named step, so a resumed run replays them from their saved results.
  */
 export async function runReactor(ctx: RunContext, input: ReactorInput, deps: ReactorDeps): Promise<ReactorResult> {
-  const { instances, actions, registries, executionName } = deps;
+  const { instances, registries, executionName } = deps;
 
   const instance = await ctx.step("load-instance", () =>
     instances.loadOrCreate({
@@ -86,11 +85,13 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     } else {
       try {
         const stepName = `action-${n}-${type}`;
-        await ctx.step(stepName, async () => {
-          const handler = actions[type];
-          if (!handler) throw new Error(`No handler for action type "${type}"`);
-          return (await handler(params, { event: input.event, idempotencyKey: `${executionName}:${stepName}` })) ?? null;
+        const def = registries.actions.get(type);
+        const result = await ctx.step(stepName, async () => {
+          if (!def?.run) throw new Error(`Nothing runs action type "${type}"`);
+          return (await def.run(params, { event: input.event, idempotencyKey: `${executionName}:${stepName}` })) ?? null;
         });
+        // Outside the step, so a result of the wrong shape does not repeat the action.
+        if (!def?.output?.safeParse(result).success) throw new Error(`Action "${type}" returned an unexpected result`);
       } catch (error) {
         failure = messageOf(error);
       }

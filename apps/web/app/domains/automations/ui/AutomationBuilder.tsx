@@ -1,5 +1,6 @@
 import { Box, Button, Field, Input, Stack, Text } from "@chakra-ui/react";
-import { actionRegistry, eventRegistry, PERMISSIONS } from "@maple/schema";
+import { registries } from "@maple/library";
+import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { RequirePermission } from "~/domains/identity";
@@ -9,8 +10,8 @@ import { useAutomationDraft } from "../hooks/useAutomationDraft";
 import AutomationCanvas from "./AutomationCanvas";
 import PickerPanel, { type PickerEntry } from "./PickerPanel";
 
-const triggerEntries: PickerEntry[] = [...eventRegistry.values()].map(({ type, description }) => ({ type, description }));
-const actionEntries: PickerEntry[] = [...actionRegistry.values()].map(({ type, description }) => ({ type, description }));
+const triggerEntries: PickerEntry[] = [...registries.events.values()].map(({ type, description }) => ({ type, description }));
+const actionEntries: PickerEntry[] = [...registries.actions.values()].map(({ type, description }) => ({ type, description }));
 
 export default function AutomationBuilder() {
   return (
