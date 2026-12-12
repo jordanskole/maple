@@ -3,10 +3,10 @@ import { MANAGE_PERMISSIONS, PERMISSIONS, type TeamMember } from "@maple/schema"
 import { useMembers } from "@maple/team";
 import { useState } from "react";
 import { RequirePermission, useSession } from "~/domains/identity";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import { TEAM_HEADING_ID } from "../hooks/teamHeading";
 import AddPersonDialog from "./AddPersonDialog";
-import ErrorAlert from "./ErrorAlert";
+import ErrorAlert from "~/lib/ErrorAlert";
 import MemberDialog, { type DialogAction } from "./MemberDialog";
 import MemberRow from "./MemberRow";
 import RemovedMembers from "./RemovedMembers";

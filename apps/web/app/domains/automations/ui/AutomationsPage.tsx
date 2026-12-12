@@ -1,9 +1,13 @@
-import { Button, EmptyState, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Badge, Button, EmptyState, Heading, Link as ChakraLink, Spinner, Stack, Text } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
 import { IconTopologyStar3 } from "@tabler/icons-react";
 import { RequirePermission, useSession } from "~/domains/identity";
-import { useAutomations } from "../hooks/useAutomations";
+import ErrorAlert from "~/lib/ErrorAlert";
+import { readError } from "~/lib/readError";
+import { formatTime } from "../hooks/describe";
+import { useAutomations } from "../hooks/queries";
+import StatusBadge from "./StatusBadge";
 
 export default function AutomationsPage() {
   return (
@@ -16,10 +20,11 @@ export default function AutomationsPage() {
 function AutomationsList() {
   const { can } = useSession();
   const automations = useAutomations();
+  const { message } = readError(automations.error);
   const canCreate = can(PERMISSIONS.CREATE_AUTOMATION_HOUSEHOLD);
 
   return (
-    <Stack direction="column" gap="6" p="6" maxW="4xl" mx="auto">
+    <Stack direction="column" gap="6" p={{ base: "4", md: "6" }} maxW="4xl" mx="auto">
       <Stack direction="row" justify="space-between" align="center">
         <Heading size="lg">Automations</Heading>
         {canCreate && (
@@ -29,7 +34,14 @@ function AutomationsList() {
         )}
       </Stack>
 
-      {automations.isPending && <Spinner />}
+      {message && (
+        <ErrorAlert message={message}>
+          <Button size="xs" variant="outline" loading={automations.isFetching} onClick={() => void automations.refetch()}>
+            Retry
+          </Button>
+        </ErrorAlert>
+      )}
+      {!automations.data && !message && <Spinner aria-label="Loading automations" />}
 
       {automations.data?.length === 0 && (
         <EmptyState.Root>
@@ -45,9 +57,32 @@ function AutomationsList() {
         </EmptyState.Root>
       )}
 
-      {automations.data?.map((automation) => (
-        <Text key={automation.id}>{automation.name}</Text>
-      ))}
+      {automations.data && automations.data.length > 0 && (
+        <Stack as="ul" listStyleType="none" direction="column" gap="0" borderTopWidth="1px">
+          {automations.data.map(({ id, name, enabled, lastRun }) => (
+            <Stack as="li" key={id} direction="row" wrap="wrap" align="center" gap="3" py="3" borderBottomWidth="1px">
+              <ChakraLink asChild fontWeight="medium" flex="1" minW="40">
+                <Link to="/automations/$id" params={{ id }}>
+                  {name}
+                </Link>
+              </ChakraLink>
+              {lastRun ? (
+                <Stack direction="row" align="center" gap="2">
+                  <Text fontSize="sm" color="fg.muted">
+                    {formatTime(lastRun.startedAt)}
+                  </Text>
+                  <StatusBadge status={lastRun.status} />
+                </Stack>
+              ) : (
+                <Text fontSize="sm" color="fg.muted">
+                  Never run
+                </Text>
+              )}
+              <Badge variant={enabled ? "solid" : "outline"}>{enabled ? "On" : "Off"}</Badge>
+            </Stack>
+          ))}
+        </Stack>
+      )}
     </Stack>
   );
 }

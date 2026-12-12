@@ -1,11 +1,10 @@
 import { Box, Button, Field, Input, Stack, Text } from "@chakra-ui/react";
 import { registries } from "@maple/library";
 import { PERMISSIONS } from "@maple/schema";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { RequirePermission } from "~/domains/identity";
-import { toaster } from "~/lib/toaster";
-import { createAutomation } from "../api/createAutomation";
+import { useSaveAutomation } from "../hooks/mutations";
 import { useAutomationDraft } from "../hooks/useAutomationDraft";
 import AutomationCanvas from "./AutomationCanvas";
 import PickerPanel, { type PickerEntry } from "./PickerPanel";
@@ -25,17 +24,11 @@ function Builder() {
   const draft = useAutomationDraft();
   const [picker, setPicker] = useState<"trigger" | "action" | null>(null);
 
-  async function save() {
-    if (!draft.validation.ok) return;
-    try {
-      await createAutomation({ name: draft.name.trim(), config: draft.validation.config });
-    } catch (error) {
-      toaster.create({
-        type: "error",
-        title: "Couldn't save the automation",
-        description: error instanceof Error ? error.message : String(error),
-      });
-    }
+  const navigate = useNavigate();
+  const saving = useSaveAutomation(({ id }) => void navigate({ to: "/automations/$id", params: { id } }));
+
+  function save() {
+    if (draft.validation.ok) saving.send({ name: draft.name.trim(), config: draft.validation.config });
   }
 
   return (
@@ -49,7 +42,7 @@ function Builder() {
         <Button asChild variant="ghost">
           <Link to="/automations">Cancel</Link>
         </Button>
-        <Button onClick={save} disabled={!draft.canSave}>
+        <Button onClick={save} disabled={!draft.canSave || saving.isPending}>
           Save
         </Button>
       </Stack>

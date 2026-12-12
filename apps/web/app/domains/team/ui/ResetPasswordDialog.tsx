@@ -1,7 +1,7 @@
 import { Text } from "@chakra-ui/react";
 import type { TeamMember } from "@maple/schema";
 import { useResetPassword } from "@maple/team";
-import { mayHaveWorked, readError } from "../hooks/readError";
+import { mayHaveWorked, readError } from "~/lib/readError";
 import CredentialsDialog from "./CredentialsDialog";
 import TeamDialog from "./TeamDialog";
 

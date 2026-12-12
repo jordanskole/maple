@@ -1,7 +1,7 @@
 import type { TeamMember } from "@maple/schema";
 import { useSetUpSignIn } from "@maple/team";
 import { useState } from "react";
-import { mayHaveWorked, readError } from "../hooks/readError";
+import { mayHaveWorked, readError } from "~/lib/readError";
 import CredentialsDialog from "./CredentialsDialog";
 import EmailField from "./EmailField";
 import TeamDialog from "./TeamDialog";

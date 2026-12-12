@@ -2,7 +2,7 @@ import { Text } from "@chakra-ui/react";
 import type { TeamMember } from "@maple/schema";
 import { useRemoveMember } from "@maple/team";
 import { useRef } from "react";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import { teamHeading } from "../hooks/teamHeading";
 import TeamDialog from "./TeamDialog";
 

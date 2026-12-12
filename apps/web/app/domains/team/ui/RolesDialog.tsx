@@ -1,7 +1,7 @@
 import type { TeamMember } from "@maple/schema";
 import { useAssignRoles } from "@maple/team";
 import { useState } from "react";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import RoleCheckboxes from "./RoleCheckboxes";
 import TeamDialog from "./TeamDialog";
 

@@ -4,9 +4,9 @@ import { useRestoreMember } from "@maple/team";
 import { IconChevronRight } from "@tabler/icons-react";
 import { useSession } from "~/domains/identity";
 import { memberActions } from "../hooks/memberActions";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import { teamHeading } from "../hooks/teamHeading";
-import ErrorAlert from "./ErrorAlert";
+import ErrorAlert from "~/lib/ErrorAlert";
 
 /** People who were removed, folded away until asked for. */
 export default function RemovedMembers({ members }: { members: TeamMember[] }) {
