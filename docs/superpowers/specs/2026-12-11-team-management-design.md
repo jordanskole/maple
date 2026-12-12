@@ -118,7 +118,7 @@ All permissions are `@household`. Paths start with `/v1`, per `api-versioning.md
 
 **Two stores can half-fail** (Postgres and Cognito), so each operation has a safe order:
 
-- **Add:** check the username and email are free, create the member and roles, create the Cognito account, then the link. If Cognito fails, the person is listed as "No sign-in yet" and `POST …/account` finishes the job. If an unlinked account already has that username **or email**, it is adopted with a new password: the username is set last, so a failure in between leaves an account only the email finds. An account with neither is harmless, because an unlinked account can't sign in.
+- **Add:** check the username and email are free, create the member and roles, create the Cognito account, then the link. If Cognito fails, the person is listed as "No sign-in yet", the error says they were added, and `POST …/account` finishes the job. If an unlinked account already has that username **or email**, it is adopted with a new password, enabled, and its old sessions ended: the username is set last, so a failure in between leaves an account only the email finds. An account with neither is harmless, because an unlinked account can't sign in.
 - **Remove:** set `removedAt` first, which blocks the API and new tokens at once, then disable the Cognito user and sign them out everywhere. Repeating the call finishes a half-done removal. The row stays, because automations and agents point at it. **Their automations keep running and they still count as an agent's owner**; the Remove dialog says so.
 - **Restore:** enable the Cognito user, then clear `removedAt`.
 

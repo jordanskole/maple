@@ -67,7 +67,7 @@ function fakes() {
       return member.id;
     },
   };
-  return { accounts, memberDeps, calls, passwords, failures, members, households, removed, users: () => real.list() };
+  return { accounts, memberDeps, pool: real, calls, passwords, failures, members, households, removed, users: () => real.list() };
 }
 
 const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
@@ -280,6 +280,13 @@ describe("setUpAccount", () => {
     expect(await accounts.store.findByEmail("old@example.com")).toMatchObject({ sub: orphan.sub });
   });
 
+  it("a new account is not enabled or signed out: it has no past", async () => {
+    const { accounts, calls } = fakes();
+    await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a", email: "a@example.com" });
+    expect(calls).not.toContain("enable");
+    expect(calls).not.toContain("signOutEverywhere");
+  });
+
   it("refuses a username or email that belongs to a linked account", async () => {
     const { accounts, memberDeps, users } = fakes();
     await addMember(accounts, memberDeps, { ...parentInput, email: "a@example.com" });
@@ -320,6 +327,72 @@ describe("setUpAccount", () => {
     failures.add("setAttributes");
     const error = await setUpAccount(accounts, { memberId: MEMBER, username: "parent-a" }).catch((e: unknown) => e);
     expect(String(error)).not.toContain("Generated-Pass-1");
+  });
+});
+
+describe("setUpAccount adopting an account with a past", () => {
+  const OLD = "Old-Pass-1";
+  const NEW = "Generated-Pass-1";
+
+  /** An unlinked account someone used before, with an open session. `disabled` as `disableAccount` would leave it. */
+  async function withOldAccount(options: { username?: string; email?: string; disabled: boolean }) {
+    const f = fakes();
+    const old = await f.pool.createUser(options.email ? { email: options.email } : {});
+    await f.pool.setPermanentPassword(old.username, OLD);
+    if (options.username) await f.pool.setAttributes(old.username, { preferred_username: options.username });
+    const login = (options.username ?? options.email)!;
+    const session = (await f.pool.signIn(login, OLD))!;
+    expect(await f.pool.sessionWorks(session)).toBe(true);
+    if (options.disabled) await f.pool.disable(old.username);
+    const isLinked = async () => (await f.accounts.links.findLink(old.sub)) !== null;
+    return { ...f, old, login, session, isLinked };
+  }
+
+  const byUsername = { username: "parent-a" };
+  const byEmail = { email: "a@example.com" };
+  const input = { memberId: MEMBER, username: "parent-a", email: "a@example.com" };
+  const cases = [
+    { found: "username", account: byUsername, disabled: true },
+    { found: "username", account: byUsername, disabled: false },
+    { found: "email", account: byEmail, disabled: true },
+    { found: "email", account: byEmail, disabled: false },
+  ];
+
+  it.each(cases)("found by $found, disabled: $disabled: only the new password signs in", async ({ account, disabled }) => {
+    const { accounts, pool, session, isLinked } = await withOldAccount({ ...account, disabled });
+    await expect(setUpAccount(accounts, input)).resolves.toEqual({ password: NEW });
+    expect(await isLinked()).toBe(true);
+    expect(await pool.signIn("parent-a", NEW)).not.toBeNull();
+    expect(await pool.signIn("parent-a", OLD)).toBeNull();
+    expect(await pool.sessionWorks(session)).toBe(false);
+  });
+
+  const steps = ["setPermanentPassword", "enable", "signOutEverywhere", "setAttributes", "createLink"];
+  it.each(cases.flatMap((c) => steps.map((step) => ({ ...c, step }))))(
+    "found by $found, disabled: $disabled, $step fails: no one can act as the person, and a retry finishes",
+    async ({ account, disabled, step }) => {
+      const { accounts, pool, failures, users, session, isLinked } = await withOldAccount({ ...account, disabled });
+      failures.add(step);
+      await expect(setUpAccount(accounts, input)).rejects.toThrow(`${step} failed`);
+      // The trigger refuses an account with no link, so nothing can act as the person whatever state it is in.
+      expect(await isLinked()).toBe(false);
+
+      await expect(setUpAccount(accounts, input)).resolves.toEqual({ password: NEW });
+      expect(await users()).toHaveLength(1);
+      expect(await isLinked()).toBe(true);
+      expect(await pool.signIn("parent-a", NEW)).not.toBeNull();
+      expect(await pool.signIn("parent-a", OLD)).toBeNull();
+      expect(await pool.sessionWorks(session)).toBe(false);
+    },
+  );
+
+  it("gets its new username only once it is safe, because the add-member script links an account it finds by username as it is", async () => {
+    for (const step of ["setPermanentPassword", "enable", "signOutEverywhere"]) {
+      const { accounts, pool, failures } = await withOldAccount({ ...byEmail, disabled: true });
+      failures.add(step);
+      await expect(setUpAccount(accounts, input)).rejects.toThrow(`${step} failed`);
+      expect(await pool.findByPreferredUsername("parent-a"), step).toBeNull();
+    }
   });
 });
 
@@ -397,6 +470,28 @@ describe("memoryLinkStore", () => {
 });
 
 describe("memoryAccountStore is as strict as Cognito", () => {
+  it("signs in with the current password only, by username or email, and not while disabled", async () => {
+    const store = memoryAccountStore();
+    const { username } = await store.createUser({ email: "a@example.com" });
+    expect(await store.signIn("a@example.com", "Pass-1-Aa")).toBeNull(); // no password yet
+    await store.setPermanentPassword(username, "Pass-1-Aa");
+    await store.setAttributes(username, { preferred_username: "parent-a" });
+    expect(await store.signIn("parent-a", "wrong")).toBeNull();
+    expect(await store.signIn("nobody", "Pass-1-Aa")).toBeNull();
+    expect(await store.signIn("a@example.com", "Pass-1-Aa")).not.toBeNull();
+    const session = (await store.signIn("Parent-A", "Pass-1-Aa"))!;
+    expect(await store.sessionWorks(session)).toBe(true);
+
+    await store.disable(username);
+    expect(await store.signIn("parent-a", "Pass-1-Aa")).toBeNull();
+    expect(await store.sessionWorks(session)).toBe(false);
+    await store.enable(username);
+    expect(await store.signIn("parent-a", "Pass-1-Aa")).not.toBeNull();
+
+    await store.signOutEverywhere(username);
+    expect(await store.sessionWorks(session)).toBe(false);
+  });
+
   it("refuses preferred_username before a permanent password is set", async () => {
     const store = memoryAccountStore();
     const user = await store.createUser({});
