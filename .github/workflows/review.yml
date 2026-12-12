@@ -28,14 +28,10 @@ concurrency:
 jobs:
   review:
     name: review
-    # Dependabot's pull requests get no repository secrets, so they are skipped too.
-    # So is the changesets release PR: it only bumps versions and changelogs, and
-    # the Claude action refuses to run on a PR opened by a bot.
-    if: >-
-      ${{ !github.event.pull_request.draft
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && github.actor != 'dependabot[bot]'
-      && !startsWith(github.head_ref, 'changeset-release/') }}
+    # Skipped with scope, whose condition covers every reviewer. Still runs if scope
+    # fails: this review does not need its answer.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.result != 'skipped' }}
     permissions:
       contents: read
       pull-requests: write
@@ -50,6 +46,10 @@ jobs:
   # of a stack is not reviewed again for files that only a lower layer changed.
   scope:
     name: scope
+    # This condition decides whether a pull request is reviewed at all.
+    # Dependabot's pull requests get no repository secrets, so they are skipped too.
+    # So is the changesets release PR: it only bumps versions and changelogs, and
+    # the Claude action refuses to run on a PR opened by a bot.
     if: >-
       ${{ !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -73,7 +73,7 @@ jobs:
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
           has() { if grep -q . <<<"$1"; then echo true; else echo false; fi; }
           schema=$(grep '^packages/schema/' <<<"$files" || true)
-          seams=$(grep -E '\.tsx?$|/eslint-suppressions\.json$' <<<"$files" | grep -vE '\.(test|gen)\.tsx?$|/src/generated/|/test/' || true)
+          seams=$(grep -E '\.tsx?$|(^|/)eslint-suppressions\.json$' <<<"$files" | grep -vE '\.(test|gen)\.tsx?$|(^|/)(src/generated|test)/' || true)
           {
             echo "schema=$(has "$schema")"
             echo "seams=$(has "$seams")"

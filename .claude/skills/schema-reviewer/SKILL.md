@@ -25,7 +25,7 @@ git checkout --detach <head>
 git merge-base <head> <base>
 ```
 
-If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git cat-file -p <merge-base>:<path>`. Run git from inside `$TARGET` rather than with `git -C`: CI allows commands by how they start.
+If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git cat-file -p <merge-base>:<path>`. Run git from inside `$TARGET` rather than with `git -C`: CI allows commands by how they start. The shell may return to its first folder between calls, where these commits do not exist (`bad object`), so start every later git command with `cd "$TARGET" && `.
 
 ## 2. Your scope
 
