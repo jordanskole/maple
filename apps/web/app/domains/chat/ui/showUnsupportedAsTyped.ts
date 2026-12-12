@@ -140,6 +140,8 @@ export default function showUnsupportedAsTyped() {
         return [SKIP, index + typed.length];
       }
       parent.children[index] = blockParagraph(lines);
+      // A tight item would lose the paragraph, and its style, leaving bare text. A spread one keeps it.
+      if (parent.type === "listItem") parent.spread = true;
       return SKIP;
     });
   };

@@ -286,3 +286,37 @@ describe("deep nesting", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
+
+describe("a typed block keeps its lines wherever it sits", () => {
+  /** The element that holds the text node with `needle`: what decides how that text is laid out. */
+  function holderOf(container: HTMLElement, needle: string): HTMLElement | null {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (node.textContent?.includes(needle)) return node.parentElement;
+    }
+    return null;
+  }
+
+  it.each([
+    ["at the top level", "<div>\n  hi  x\n</div>"],
+    ["in a quote", "> <div>\n>   hi  x\n> </div>"],
+    ["in a tight item", "- <div>\n    hi  x\n  </div>"],
+    ["in a tight item after a tab", "-\t<div>\n\thi  x"],
+    ["in a loose item", "- a\n\n  <div>\n    hi  x\n  </div>\n\n- b"],
+    ["in a nested item", "- a\n  - <div>\n      hi  x\n    </div>"],
+    ["in a numbered item", "1. <div>\n   hi  x\n   </div>"],
+    ["in a task item", "- [ ] a\n\n  <div>\n    hi  x\n  </div>"],
+  ])("%s", (_where, body) => {
+    const holder = holderOf(show(body), "hi");
+    expect(holder).not.toBeNull();
+    expect(holder ? getComputedStyle(holder).whiteSpace : "").toBe("pre-wrap");
+    // The break is the typed "\n" alone.
+    expect(holder?.querySelectorAll("br")).toHaveLength(0);
+  });
+
+  it("leaves other text in the same item as it was", () => {
+    const container = show("- a\n  b\n  <div>\n    hi\n  </div>");
+    const holder = holderOf(container, "a");
+    expect(holder ? getComputedStyle(holder).whiteSpace : "").not.toMatch(/pre/);
+  });
+});
