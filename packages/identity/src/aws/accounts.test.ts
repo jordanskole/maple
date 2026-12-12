@@ -412,6 +412,13 @@ describe("memoryAccountStore is as strict as Cognito", () => {
 });
 
 describe("memoryLinkStore createLink", () => {
+  it("refuses a second link for a member as has-account", async () => {
+    const links = memoryLinkStore();
+    await links.createLink("sub-1", "member-1");
+    await expect(links.createLink("sub-2", "member-1")).rejects.toMatchObject({ code: "has-account" });
+    expect(await links.findLink("sub-2")).toBeNull();
+  });
+
   it("throws on a sub that is already linked, like the unique constraint", async () => {
     const links = memoryLinkStore();
     await links.createLink("sub-1", "member-1");

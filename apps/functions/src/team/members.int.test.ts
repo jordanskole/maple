@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
-import { memoryAccountStore, memoryLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
+import { memoryAccountStore, memoryLinkStore, prismaLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
 import { createMember, createPrismaClient, ensureStarterRoles, findMember, type PrismaClient } from "@maple/prisma";
 import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberSchema, type TeamMember } from "@maple/schema";
 import type { Context } from "hono";
@@ -34,7 +34,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
   const householdIds: string[] = [];
 
   /** A household of its own for each test: two parents and a kid, all with a sign-in. */
-  async function newTeam(client: PrismaClient = prisma) {
+  async function newTeam(client: PrismaClient = prisma, links = memoryLinkStore()) {
     const { id: householdId } = await prisma.household.create({ data: { name: `Test household ${randomUUID()}` } });
     householdIds.push(householdId);
     await ensureStarterRoles(prisma, householdId);
@@ -45,7 +45,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
     let passwords = 0;
     const accounts: Accounts = {
       store: memoryAccountStore(),
-      links: memoryLinkStore(),
+      links,
       generatePassword: () => `Secret-for-tests-${(passwords += 1)}`,
     };
     const deps = { prisma: client, accounts };
@@ -103,6 +103,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
 
   afterAll(async () => {
     const where = { householdId: { in: householdIds } };
+    await prisma.identityLink.deleteMany({ where: { member: where } });
     await prisma.memberRole.deleteMany({ where: { member: where } });
     await prisma.member.deleteMany({ where });
     await prisma.principal.deleteMany({ where });
@@ -202,6 +203,50 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       await expectError(await t.call(t.parentA, add({ ...input, roleIds: [] })), 400);
       expect(await t.listed()).toHaveLength(3);
       expect((await t.listedPerson(t.kid))?.roles.map((r) => r.id)).toEqual([t.kidRole]);
+    });
+  });
+
+  describe.each([
+    ["in memory", memoryLinkStore],
+    ["in Postgres", () => prismaLinkStore(prisma)],
+  ])("sign-in set up twice at once, links %s", (_name, links) => {
+    it("gives the person one account, and leaves the other username free to use", async () => {
+      const t = await newTeam(prisma, links());
+      const person = await t.person("Kid 2", [t.kidRole]);
+      // Hold both requests until each has seen that the person has no account yet.
+      const findLinkByMember = t.accounts.links.findLinkByMember;
+      let checked = 0;
+      let release!: () => void;
+      const bothChecked = new Promise<void>((resolve) => (release = resolve));
+      const held = vi.spyOn(t.accounts.links, "findLinkByMember").mockImplementation(async (memberId) => {
+        const link = await findLinkByMember(memberId);
+        checked += 1;
+        if (checked === 2) release();
+        await bothChecked;
+        return link;
+      });
+
+      const setUp = (id: string, username: string) =>
+        t.call(t.parentA, { method: "POST", path: `/v1/members/${id}/account`, body: { username } });
+      const usernames = ["kid-2a", "kid-2b"];
+      const results = await Promise.all(usernames.map((username) => setUp(person, username)));
+      held.mockRestore();
+
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      const won = results.findIndex((r) => r.status === 201);
+      await expectError(results[1 - won]!, 409, "This person already has an account.");
+      const { member } = await expectCredentials(results[won]!, 201);
+      expect(member.account).toEqual({ username: usernames[won] });
+      expect(await t.listedPerson(person)).toEqual(member);
+
+      const owners = await Promise.all((await t.accounts.store.list()).map((user) => t.accounts.links.findLink(user.sub)));
+      expect(owners.filter((link) => link?.memberId === person)).toHaveLength(1);
+
+      // The other account is linked to nobody, so someone else's set-up adopts it.
+      const accountCount = owners.length;
+      const other = await t.person("Kid 3", [t.kidRole]);
+      await expectCredentials(await setUp(other, usernames[1 - won]!), 201);
+      expect(await t.accounts.store.list()).toHaveLength(accountCount);
     });
   });
 

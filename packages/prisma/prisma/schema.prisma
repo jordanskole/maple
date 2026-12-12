@@ -142,7 +142,8 @@ model AgentVersion {
 }
 
 // Maps an identity provider's user id to a member. Nothing else may key on
-// the provider's user id. Empty until a real provider is chosen.
+// the provider's user id. Empty until a real provider is chosen. A member has at
+// most one link per provider, so a reset or a removal reaches every sign-in.
 model IdentityLink {
   id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   provider       String
@@ -152,6 +153,7 @@ model IdentityLink {
   createdAt      DateTime @default(now())
 
   @@unique([provider, providerUserId])
+  @@unique([provider, memberId])
 }
 
 model AutomationDefinition {

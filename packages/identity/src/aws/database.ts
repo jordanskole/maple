@@ -1,7 +1,7 @@
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { createPrismaClient, type PrismaClient } from "@maple/prisma";
+import { createPrismaClient, Prisma, type PrismaClient } from "@maple/prisma";
 import { COGNITO_PROVIDER } from "./claims.js";
-import type { LinkStore } from "./accounts.js";
+import { hasAccount, type LinkStore } from "./accounts.js";
 
 /** Load once per container; forget a failure so the next invocation tries again. */
 function cacheUntilRejected<T>(load: () => Promise<T>): () => Promise<T> {
@@ -29,14 +29,19 @@ export const loadPrisma = cacheUntilRejected(async (): Promise<PrismaClient> => 
 
 /** IdentityLink rows, for the Cognito provider. */
 export function prismaLinkStore(prisma: PrismaClient): LinkStore {
+  const findLinkByMember = (memberId: string) =>
+    prisma.identityLink.findUnique({
+      where: { provider_memberId: { provider: COGNITO_PROVIDER, memberId } },
+      select: { providerUserId: true },
+    });
+
   return {
     findLink: (sub) =>
       prisma.identityLink.findUnique({
         where: { provider_providerUserId: { provider: COGNITO_PROVIDER, providerUserId: sub } },
         select: { memberId: true },
       }),
-    findLinkByMember: (memberId) =>
-      prisma.identityLink.findFirst({ where: { provider: COGNITO_PROVIDER, memberId }, select: { providerUserId: true } }),
+    findLinkByMember,
     linksForMembers: async (memberIds) => {
       const rows = await prisma.identityLink.findMany({
         where: { provider: COGNITO_PROVIDER, memberId: { in: [...memberIds] } },
@@ -45,7 +50,14 @@ export function prismaLinkStore(prisma: PrismaClient): LinkStore {
       return new Map(rows.map((r) => [r.memberId, r.providerUserId]));
     },
     createLink: async (sub, memberId) => {
-      await prisma.identityLink.create({ data: { provider: COGNITO_PROVIDER, providerUserId: sub, memberId } });
+      try {
+        await prisma.identityLink.create({ data: { provider: COGNITO_PROVIDER, providerUserId: sub, memberId } });
+      } catch (error) {
+        // Two constraints can refuse this: the member has a link, or the sub does. Only the first is has-account.
+        const isDuplicate = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+        if (isDuplicate && (await findLinkByMember(memberId))) throw hasAccount();
+        throw error;
+      }
     },
   };
 }

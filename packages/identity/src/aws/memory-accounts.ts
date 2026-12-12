@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { emailTaken as emailTakenError, usernameTaken as usernameTakenError, type AccountStore, type CognitoUser, type LinkStore } from "./accounts.js";
+import { emailTaken as emailTakenError, hasAccount, usernameTaken as usernameTakenError, type AccountStore, type CognitoUser, type LinkStore } from "./accounts.js";
 
 type Entry = CognitoUser & { attributes: Record<string, string>; confirmed: boolean };
 
@@ -69,6 +69,7 @@ export function memoryLinkStore(): LinkStore {
       return result;
     },
     createLink: async (sub, memberId) => {
+      if ([...links.values()].includes(memberId)) throw hasAccount();
       if (links.has(sub)) throw new Error("That account is already linked");
       links.set(sub, memberId);
     },

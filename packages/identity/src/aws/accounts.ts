@@ -26,6 +26,7 @@ export interface LinkStore {
   findLinkByMember(memberId: string): Promise<{ providerUserId: string } | null>;
   /** Member id to sub, for the members that have an account. */
   linksForMembers(memberIds: readonly string[]): Promise<Map<string, string>>;
+  /** Refuses a member who already has a link (`has-account`), and a sub that is already linked (any other error). */
   createLink(sub: string, memberId: string): Promise<void>;
 }
 
@@ -47,6 +48,8 @@ export class AccountError extends Error {
 export const usernameTaken = () => new AccountError("username-taken", "That username is already taken.");
 export const emailTaken = () => new AccountError("email-taken", "That email is already used by another account.");
 
+export const hasAccount = () => new AccountError("has-account", "This person already has an account.");
+
 async function isLinked(a: Accounts, user: CognitoUser | null): Promise<boolean> {
   return user !== null && (await a.links.findLink(user.sub)) !== null;
 }
@@ -61,7 +64,8 @@ export async function assertAccountAvailable(a: Accounts, input: { username: str
  * Give a member a Cognito account and link it. Safe to retry after any step fails: an unlinked account that already
  * has the username (or the email) is adopted with a new password, and the username is set last, so a failure in
  * between leaves an account only the email finds. A retry without an email after the username step failed leaves one
- * orphan account; it cannot sign in, because an unlinked account is refused.
+ * orphan account; it cannot sign in, because an unlinked account is refused. Two set-ups at once for one member leave
+ * the same kind of orphan: `createLink` lets one through and refuses the other.
  */
 export async function setUpAccount(
   a: Accounts,
@@ -70,7 +74,7 @@ export async function setUpAccount(
   const username = input.username.toLowerCase();
   const email = input.email?.toLowerCase();
   if (await a.links.findLinkByMember(input.memberId)) {
-    throw new AccountError("has-account", "This person already has an account.");
+    throw hasAccount();
   }
 
   const byUsername = await a.store.findByPreferredUsername(username);
