@@ -1,0 +1,7 @@
+{
+  "src/transactions.ts": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  }
+}

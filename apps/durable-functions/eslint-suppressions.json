@@ -1,0 +1,52 @@
+{
+  "src/adapters/aws-durable/run-context.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/adapters/aws-durable/run-control.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/adapters/in-memory/run-context.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "src/instances/memory-store.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/instances/prisma-store.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/instances/store.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/machine/run-machine.ts": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/reactor.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/run/types.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/starter.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

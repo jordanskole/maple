@@ -1,0 +1,12 @@
+{
+  "src/mutations.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/queries.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  }
+}

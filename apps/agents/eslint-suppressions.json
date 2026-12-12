@@ -1,0 +1,7 @@
+{
+  "src/app.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  }
+}

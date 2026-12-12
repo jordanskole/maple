@@ -1,0 +1,22 @@
+{
+  "src/automations/runs.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/shared/body.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/shared/errors.ts": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/shared/lambda.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "src/api-client.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "src/cognito-provider.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  }
+}
