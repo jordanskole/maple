@@ -50,8 +50,6 @@ const START_LIMIT_MS = 3 * 60_000;
  * called if the worker stops, then or later.
  */
 async function start(onStopped: () => void): Promise<Sql> {
-  // Imported here to stay out of the main bundle.
-  const { AsyncDuckDB, VoidLogger } = await import("@duckdb/duckdb-wasm");
   const worker = new Worker(new URL(workerUrl, location.href).href);
 
   // The library never settles what it was asked once its worker stops, or can't load, so that is done here.
@@ -78,6 +76,8 @@ async function start(onStopped: () => void): Promise<Sql> {
   const timer = setTimeout(() => stop("DuckDB took too long to start"), START_LIMIT_MS);
   try {
     const sql = await unlessStopped(async () => {
+      // Imported here to stay out of the main bundle, and inside the time limit, since this download can stall too.
+      const { AsyncDuckDB, VoidLogger } = await import("@duckdb/duckdb-wasm");
       const db = new AsyncDuckDB(new VoidLogger(), worker);
       await db.instantiate(new URL(wasmUrl, location.href).href);
       return sqlOver(await db.connect());

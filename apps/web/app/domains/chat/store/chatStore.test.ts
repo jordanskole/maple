@@ -15,7 +15,7 @@ import { fakeFolder, filesIn, navigatorWith, type FakeFolder } from "~/lib/fakeS
 import { DuckDbStoppedError } from "~/lib/duckdb";
 import { keepOnly, writePrivate } from "~/lib/privateCache";
 import type { ChatApi } from "../api/client";
-import { createChatCache } from "./chatCache";
+import { createChatCache, type CachedChat, type ChatCache } from "./chatCache";
 import { createChatStore, type RoomView } from "./chatStore";
 import type { EventTable } from "./eventTable";
 
@@ -312,6 +312,112 @@ describe("before the cache is in", () => {
     expect(api.sync).toHaveBeenCalledWith({});
     expect(store.getState().status).toBe("ready");
     expect(bodies()).toEqual(["hello", "while away"]);
+  });
+});
+
+describe("when the device's storage is stuck", () => {
+  const never = () => new Promise<never>(() => {});
+
+  it("chat goes on, and can be stopped and started", async () => {
+    const { server, api, add } = fakeServer([room(FAMILY), room(PRIVATE)], [post(1, "hello"), post(2, "a secret", { roomId: PRIVATE })]);
+    const cache = { read: vi.fn(never), write: vi.fn<ChatCache["write"]>(never) };
+    const { store, bodies, rows } = open(api, cache);
+    void store.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    store.setWatching(true);
+    await settle();
+    expect(cache.write).toHaveBeenCalledTimes(1);
+
+    add(post(10, "new"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(bodies()).toEqual(["hello", "new"]);
+    const sent = vi.fn();
+    void store.post(FAMILY, "mine", null).then(sent);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ body: "mine" }));
+    expect(store.getState().sending).toEqual([]);
+
+    server.rooms = [room(FAMILY)];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.getState().rooms.map((r) => r.id)).toEqual([FAMILY]);
+    expect([...rows.values()].some((e) => e.roomid === PRIVATE)).toBe(false);
+
+    store.stop();
+    void store.start();
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(store.getState()).toMatchObject({ status: "ready", offline: false });
+    expect(bodies()).toEqual(["hello", "new", "mine"]);
+  });
+
+  /** A cache whose writes end when the test says so. */
+  function heldCache() {
+    const written: CachedChat[] = [];
+    const ends: ((failed?: boolean) => void)[] = [];
+    const cache: ChatCache = {
+      read: async () => null,
+      write: (chat) => {
+        written.push(chat);
+        return new Promise((resolve, reject) => ends.push((failed) => (failed ? reject(new Error("no")) : resolve())));
+      },
+    };
+    const holds = (i: number) => ({ rooms: written[i]!.rooms.map((r) => r.id), events: written[i]!.events.length });
+    return { cache, written, ends, holds };
+  }
+
+  it("has one write under way and the newest one waiting, and ends with the newest", async () => {
+    const { server, api, add } = fakeServer([room(FAMILY), room(PRIVATE)], [post(1, "hello"), post(2, "a secret", { roomId: PRIVATE })]);
+    const { cache, written, ends, holds } = heldCache();
+    const { store } = open(api, cache);
+    await store.start();
+    store.setWatching(true);
+    await settle();
+    for (const n of [10, 11, 12]) {
+      add(post(n, String(n)));
+      await vi.advanceTimersByTimeAsync(7000);
+    }
+    server.rooms = [room(FAMILY)];
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(written).toHaveLength(1);
+    expect(holds(0)).toEqual({ rooms: [FAMILY, PRIVATE], events: 2 });
+
+    // One that fails doesn't hold up the next.
+    ends[0]!(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(written).toHaveLength(2);
+    expect(holds(1)).toEqual({ rooms: [FAMILY], events: 4 });
+    ends[1]!();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(written).toHaveLength(2);
+    add(post(20, "later"));
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(holds(2)).toEqual({ rooms: [FAMILY], events: 5 });
+  });
+
+  it("stop() cancels a write that is waiting, and the next start's waits for the one under way", async () => {
+    const { api, add } = fakeServer([room(FAMILY)], [post(1, "hello")]);
+    const { cache, written, ends, holds } = heldCache();
+    const { store } = open(api, cache);
+    await store.start();
+    store.setWatching(true);
+    await settle();
+    add(post(10, "new"));
+    await vi.advanceTimersByTimeAsync(7000);
+    store.stop();
+    ends[0]!();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(written).toHaveLength(1);
+
+    await store.start();
+    await settle();
+    expect(holds(1).events).toBe(2);
+    store.stop();
+    add(post(20, "later"));
+    await store.start();
+    await settle();
+    expect(written).toHaveLength(2);
+    ends[1]!();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(holds(2).events).toBe(3);
   });
 });
 

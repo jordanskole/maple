@@ -12,7 +12,7 @@ import { DuckDbStoppedError } from "~/lib/duckdb";
 import { createQueue } from "~/lib/queue";
 import { within } from "~/lib/within";
 import type { ChatApi } from "../api/client";
-import type { ChatCache } from "./chatCache";
+import type { CachedChat, ChatCache } from "./chatCache";
 import type { EventTable } from "./eventTable";
 
 export type RoomView = Room & {
@@ -99,6 +99,8 @@ export function createChatStore({
   /** Whether the table may still hold events of a room that was lost. */
   let hasLostEvents = false;
   // Everything that changes the table or `rooms` takes turns, so neither changes under a job that waits for the table.
+  // A job may wait for nothing else: one that never ended would stop chat for good. The table always answers, or
+  // rejects once DuckDB's worker is gone.
   const inTurn = createQueue();
 
   let watching = false;
@@ -107,6 +109,9 @@ export function createChatStore({
   let syncAgain = false;
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   let cacheTimer: ReturnType<typeof setTimeout> | undefined;
+  let isWriting = false;
+  /** The newest snapshot for the cache, waiting for the write under way. It takes the place of an older one. */
+  let nextWrite: CachedChat | null = null;
   const loadingOlder = new Map<string, Promise<void>>();
 
   function set(change: Partial<ChatState>) {
@@ -188,6 +193,7 @@ export function createChatStore({
     cacheTimer ??= setTimeout(() => void writeCache(), CACHE_WRITE_MS);
   }
 
+  /** Takes a snapshot in turn, and leaves the writing for after it. */
   async function writeCache(): Promise<void> {
     clearTimeout(cacheTimer);
     cacheTimer = undefined;
@@ -198,8 +204,21 @@ export function createChatStore({
       const held = [...rooms.values()];
       const events = (await Promise.all(held.map(({ room }) => here.ofRoom(room.id)))).flat();
       if (isStale()) return;
-      await cache.write({ rooms: held.map(({ room, from, atStart, cursor }) => ({ ...room, from, atStart, cursor })), events });
+      nextWrite = { rooms: held.map(({ room, from, atStart, cursor }) => ({ ...room, from, atStart, cursor })), events };
+      void writeSnapshots();
     }).catch(() => {}); // Without it the next visit only has more to fetch.
+  }
+
+  /** Writes one snapshot at a time, so they reach the file in order. Storage can be stuck for good, so nothing waits for this. */
+  async function writeSnapshots(): Promise<void> {
+    if (isWriting) return;
+    isWriting = true;
+    while (nextWrite) {
+      const snapshot = nextWrite;
+      nextWrite = null;
+      await cache.write(snapshot).catch(() => {});
+    }
+    isWriting = false;
   }
 
   /** Takes in a sync's answer. True when there is more to ask for now. */
@@ -385,6 +404,7 @@ export function createChatStore({
     clearTimeout(syncTimer);
     clearTimeout(cacheTimer);
     cacheTimer = undefined;
+    nextWrite = null;
     syncing = null;
     syncAgain = false;
     failures = 0;
