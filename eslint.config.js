@@ -57,6 +57,13 @@ export default tseslint.config(
           selector: "CallExpression[callee.object.name='z'][callee.property.name=/^(unknown|any)$/]",
           message: UNTYPED,
         },
+        {
+          // Under another name, the selector above would miss it.
+          selector:
+            "ImportDeclaration[source.value=/^zod/] > :matches(ImportNamespaceSpecifier, ImportDefaultSpecifier, ImportSpecifier[imported.name='z'])[local.name!='z'], " +
+            "ImportDeclaration[source.value=/^zod/] > ImportSpecifier[imported.name=/^(unknown|any)$/]",
+          message: 'Import Zod as `z`: `import { z } from "zod"`.',
+        },
       ],
     },
   },
