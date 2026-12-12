@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { eventIdAt, eventIdFloor, timeOfEventId } from "./ids.js";
+import { describe, expect, it, vi } from "vitest";
+import { EventIdSchema, eventIdAt, eventIdFloor, timeOfEventId } from "./ids.js";
 
 const at = new Date("2026-12-12T14:30:15.123Z");
 
@@ -17,4 +17,28 @@ describe("event ids", () => {
     expect(eventIdAt(at)).not.toBe(id);
   });
   it("reads the time of the floor", () => expect(timeOfEventId(eventIdFloor(at))).toEqual(at));
+  it("takes the variant from its own random digit, not one the next digit also uses", () => {
+    const bytes = Uint8Array.from([0x01, 0x23, 0x41, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12]);
+    const spy = vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      (array as Uint8Array).set(bytes);
+      return array;
+    });
+    try {
+      expect(eventIdAt(at).slice(-23)).toBe("-7012-8156-789abcdef012");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("EventIdSchema", () => {
+  it("accepts what eventIdAt and eventIdFloor make", () => {
+    expect(EventIdSchema.safeParse(eventIdAt(at)).success).toBe(true);
+    expect(EventIdSchema.safeParse(eventIdFloor(at)).success).toBe(true);
+  });
+
+  it.each([crypto.randomUUID(), "x", "", eventIdAt(at).toUpperCase()])("refuses %j, and so does timeOfEventId", (id) => {
+    expect(EventIdSchema.safeParse(id).success).toBe(false);
+    expect(() => timeOfEventId(id)).toThrow();
+  });
 });

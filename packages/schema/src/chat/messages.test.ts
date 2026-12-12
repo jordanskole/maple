@@ -91,6 +91,21 @@ describe("foldChatEvents", () => {
     expect(foldChatEvents(events).at(0)?.reactions).toEqual([{ emoji: "👍", principalIds: [parentA] }]);
   });
 
+  it("moves a reaction and a reply from the discarded copy of a retried message to the kept one", () => {
+    const first = post(parentA, 0, 1);
+    const retry = post(parentA, 3, 1);
+    const reply = post(parentB, 4, 2, { parentId: retry.id });
+    const folded = foldChatEvents([first, retry, reply, react(parentB, 5, retry, true), react(parentA, 6, first, true, "🎉")]);
+    expect(folded.map((m) => [m.id, m.parentId])).toEqual([[first.id, null], [reply.id, first.id]]);
+    expect(folded[0]!.reactions).toEqual([{ emoji: "👍", principalIds: [parentB] }, { emoji: "🎉", principalIds: [parentA] }]);
+  });
+
+  it("keeps a reaction whose id sorts before its message's (clock skew)", () => {
+    const message = post(parentA, 10, 1);
+    const early = react(parentB, 5, message, true);
+    expect(foldChatEvents([message, early]).at(0)?.reactions).toEqual([{ emoji: "👍", principalIds: [parentB] }]);
+  });
+
   it("skips what it can't parse", () => {
     const good = post(parentA, 0, 1);
     const { roomid: _roomid, ...noRoom } = post(parentA, 1, 2);

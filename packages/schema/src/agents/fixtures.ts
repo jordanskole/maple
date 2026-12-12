@@ -41,7 +41,7 @@ function parentAgent(
     },
     config: {
       ...HOUSE_AGENT_CONFIG,
-      systemPrompt: HOUSE_AGENT_CONFIG.systemPrompt.replace("You are Maple, the household's assistant.", `You are ${name}, ${owner}'s assistant.`),
+      systemPrompt: `You are ${name}, ${owner}'s personal assistant. This is a private chat with ${owner} alone. Answer every message they send. Keep replies short, warm and plain.`,
     },
   };
 }

@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { EventIdSchema } from "../events/ids.js";
 import { CloudEventSchema } from "../events/cloud-event.js";
 import { MessageBodySchema, REACTION_EMOJI } from "../chat/events.js";
 import { RoomSchema } from "../chat/rooms.js";
 
 /** The last event id held for each room; a room left out is asked for from its recent history. */
-export const SyncRequestSchema = z.object({ after: z.record(z.uuid(), z.uuid()) });
+export const SyncRequestSchema = z.object({ after: z.record(z.uuid(), EventIdSchema) });
 export type SyncRequest = z.infer<typeof SyncRequestSchema>;
 
 /** A room's recent history, for a room the browser holds nothing of. */
@@ -38,7 +39,7 @@ export type SyncResponse = z.infer<typeof SyncResponseSchema>;
 export const PostMessageRequestSchema = z.object({
   body: MessageBodySchema,
   clientId: z.uuid(),
-  parentId: z.uuid().nullable(),
+  parentId: EventIdSchema.nullable(),
 });
 export type PostMessageRequest = z.infer<typeof PostMessageRequestSchema>;
 
@@ -46,7 +47,7 @@ export type PostMessageRequest = z.infer<typeof PostMessageRequestSchema>;
 export const ReactRequestSchema = z.object({ emoji: z.enum(REACTION_EMOJI), on: z.boolean() });
 export type ReactRequest = z.infer<typeof ReactRequestSchema>;
 
-export const MarkReadRequestSchema = z.object({ eventId: z.uuid() });
+export const MarkReadRequestSchema = z.object({ eventId: EventIdSchema });
 export type MarkReadRequest = z.infer<typeof MarkReadRequestSchema>;
 
 export const MarkReadResponseSchema = z.object({ lastReadAt: z.iso.datetime() });

@@ -1,6 +1,11 @@
+import { z } from "zod";
+
 // Event ids are UUID v7: the first 48 bits are the time in milliseconds, so ids sort by
 // time and an id alone gives the date. Only the server makes them.
 const UUID_V7 = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** An id `eventIdAt` could have made: a lowercase UUID v7. The API takes event ids in this form only, so `timeOfEventId` can read them. */
+export const EventIdSchema = z.string().regex(UUID_V7, "Not an event id (a lowercase UUID v7)");
 
 function timePrefix(at: Date): string {
   const ms = at.getTime();
@@ -13,7 +18,8 @@ function timePrefix(at: Date): string {
 export function eventIdAt(at: Date): string {
   const bytes = crypto.getRandomValues(new Uint8Array(10));
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  const variant = "89ab"[bytes[2]! & 3]!;
+  // The variant takes hex[4]; hex[5] onward are free for the digits after it.
+  const variant = "89ab"[bytes[2]! >> 4 & 3]!;
   return `${timePrefix(at)}-7${hex.slice(0, 3)}-${variant}${hex.slice(5, 8)}-${hex.slice(8, 20)}`;
 }
 
@@ -24,7 +30,6 @@ export function eventIdFloor(at: Date): string {
 
 /** The millisecond an id was made in. Throws if it is not a UUID v7. */
 export function timeOfEventId(id: string): Date {
-  const match = UUID_V7.exec(id);
-  if (!match) throw new Error(`"${id}" is not a UUID v7`);
-  return new Date(Number.parseInt(match[1]! + match[2]!, 16));
+  if (!EventIdSchema.safeParse(id).success) throw new Error(`"${id}" is not a UUID v7`);
+  return new Date(Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16));
 }

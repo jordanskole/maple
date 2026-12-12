@@ -59,4 +59,12 @@ describe("the write requests", () => {
     expect(MarkReadRequestSchema.safeParse({ eventId: "x" }).success).toBe(false);
     expect(MarkReadResponseSchema.safeParse({ lastReadAt: event.time }).success).toBe(true);
   });
+
+  it("refuses ids that are not UUID v7, which timeOfEventId could not read", () => {
+    const v4 = crypto.randomUUID();
+    expect(SyncRequestSchema.safeParse({ after: { [id(2)]: v4 } }).success).toBe(false);
+    expect(MarkReadRequestSchema.safeParse({ eventId: v4 }).success).toBe(false);
+    expect(PostMessageRequestSchema.safeParse({ body: "hi", clientId: id(4), parentId: v4 }).success).toBe(false);
+    expect(PostMessageRequestSchema.safeParse({ body: "hi", clientId: id(4), parentId: event.id }).success).toBe(true);
+  });
 });

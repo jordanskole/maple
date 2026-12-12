@@ -15,12 +15,35 @@ describe("findMentions", () => {
 });
 
 describe("findMentions and code", () => {
-  it.each(["`@maple`", "```\n@maple\n```"])("ignores a mention inside code: %j", (body) => {
+  // Messages are rendered as CommonMark, so these are all code and must not call an agent.
+  it.each([
+    ["inline span", "`@maple`"],
+    ["closed fence", "```\n@maple\n```"],
+    ["unclosed fence runs to the end", "```\n@maple"],
+    ["tilde fence", "~~~\n@maple\n~~~"],
+    ["double-backtick span holding a backtick", "`` a ` @maple ``"],
+    ["span across a single line break", "`a\n@maple`"],
+    ["four-backtick fence wrapping a three-backtick one", "````\n```\n@maple\n```\n````"],
+    ["fence with an info string and a little indent", "  ```js\n@maple\n  ```"],
+    ["fence not closed by a shorter run", "````\n@maple\n```"],
+    ["fence not closed by the other character", "```\n@maple\n~~~"],
+  ])("ignores a mention inside code: %s", (_name, body) => {
     expect(findMentions(body, ["maple"])).toEqual([]);
   });
 
-  it("still finds a mention beside code, and in an unclosed fence", () => {
-    expect(findMentions("run `ls` @maple", ["maple"])).toEqual(["maple"]);
-    expect(findMentions("```\n@maple", ["maple"])).toEqual(["maple"]);
+  // ...and these are not code, so the mention counts.
+  it.each([
+    ["beside a span", "run `ls` @maple"],
+    ["after a closed fence", "```\nls\n```\n@maple"],
+    ["after a tilde fence", "~~~\nls\n~~~\n@maple"],
+    ["beside an unmatched backtick", "it`s @maple"],
+    ["beside runs of different length", "a `` b ` @maple"],
+    ["between runs of three that make no fence or span", "x ```\n\n@maple\n\ny ```"],
+    ["after a span cut by a blank line", "`a\n\n@maple`"],
+    ["after a backtick fence whose info string has a backtick", "```a`b\n@maple"],
+    ["after an escaped backtick", "\\`@maple"],
+    ["after text that only looks like a fence mid-line", "a ```\n\n@maple"],
+  ])("finds a mention that is not in code: %s", (_name, body) => {
+    expect(findMentions(body, ["maple"])).toEqual(["maple"]);
   });
 });

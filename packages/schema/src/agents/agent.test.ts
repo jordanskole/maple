@@ -86,6 +86,10 @@ describe("the placeholder parents' agents and private rooms", () => {
       expect(AgentConfigSchema.parse(config).model).toEqual(HOUSE_AGENT_CONFIG.model);
       expect(config.systemPrompt).toContain(agent.displayName);
       expect(config.systemPrompt).not.toContain("Maple");
+      expect(config.systemPrompt).not.toMatch(/group chat|only to the message that mentioned/i);
+      expect(config.systemPrompt).toMatch(/private chat/);
+      expect(config.systemPrompt).toMatch(/every message/);
+      expect(config.systemPrompt).toContain(`Parent ${agent.displayName.slice(-1)}`);
       expect(agent.permissions).toEqual(["create:message@self"]);
     }
     expect(PLACEHOLDER_PRIVATE_ROOMS).toEqual([
