@@ -1,6 +1,6 @@
 # Agent workflow rules, and reviewers for the schema and the seams
 
-Status: awaiting Jordan's approval.
+Approved by Jordan, 2026-12-12.
 
 ## Why
 
@@ -12,6 +12,7 @@ Agents work in this repo in different ways, and their pull requests have grown p
 - Every PR is read completely by the reviewer, or is split until it is.
 - Schema and seam changes each get a reviewer of their own.
 - No new `unknown` or `any` enters the source code.
+- A PR's timeline keeps every AI review it received.
 
 ## Non-goals
 
@@ -23,6 +24,7 @@ Agents work in this repo in different ways, and their pull requests have grown p
 
 - Splitting by line count instead of along seams.
 - Splitting a PR because of a gap that has nothing to do with its size.
+- Editing or deleting an earlier AI review.
 - Weakening the review job's sandbox (read-only token, fenced git, no `gh api`).
 
 ## Approaches
@@ -56,12 +58,13 @@ A `PreToolUse` hook on Edit, Write and NotebookEdit refuses a target inside this
 ### 3. Current reviewer: `review.yml`
 
 - The workflow passes the PR's base and head SHAs in the prompt, so the denied `gh api` call is no longer a coverage gap.
-- The structured output gains `unreadFiles`. The comment shows a "Split this PR" section only when that list is not empty. Lockfiles and generated files do not count.
+- The structured output gains `unreadFiles`. The review shows a "Split this PR" section only when that list is not empty. Lockfiles and generated files do not count.
 - The job checks out `main` for its instructions. Today it checks out the PR's base, which for a stacked PR is another unmerged branch.
+- Each run posts a new pull request review (event `COMMENT`, so it neither approves nor blocks) on the commit it read. Earlier reviews are never edited or deleted. Today each push posts an issue comment and deletes the previous one.
 
 ### 4. New reviewers
 
-Both use the current review's locked-down setup, moved somewhere shared rather than copied. Each posts its own comment, replaces its previous one, and is advisory. Their instructions live in the repo.
+Both use the current review's locked-down setup, moved somewhere shared rather than copied. Each posts its own reviews the same way, under its own name, and is advisory. Their instructions live in the repo.
 
 | | Schema reviewer | Seam reviewer |
 | --- | --- | --- |
@@ -78,7 +81,7 @@ ESLint rejects the `unknown` type, `z.unknown()` and `z.any()` in non-test sourc
 ### 6. pr-shepherd (`~/.claude`, outside this repo)
 
 - Its hook also fires on `gh stack submit`, for each PR in the stack.
-- It reads the AI review's "Split this PR" section. Today it skips all bot comments.
+- It reads the "Split this PR" section of the latest AI review, and only if that review is of the PR's current head; older ones are history. Today it skips all bot comments.
 - For a stacked PR it updates through `gh stack` instead of merging `main`, under the exception above. One session looks after the whole stack, so two never rebase it at once.
 
 ## Order
@@ -92,7 +95,7 @@ The new reviewers read their instructions from `main`, so they first run on the 
 ## Checks
 
 - Hook: try each allowed and refused case, including a main-checkout path given from inside a worktree.
-- Reviewers: after merging, one PR that touches the schema and one that does not.
+- Reviewers: after merging, one PR that touches the schema and one that does not. Push twice to one of them and confirm both reviews remain.
 - Lint: a new `unknown` fails, and the recorded ones pass.
 
 ## Left to the builder
