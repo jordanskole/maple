@@ -4,6 +4,7 @@ import { PrismaClient } from "./generated/client.js";
 export * from "./generated/client.js";
 export * from "./members.js";
 export * from "./principals.js";
+export * from "./rooms.js";
 export * from "./transactions.js";
 
 /** A Prisma client on the given Postgres connection string (default: DATABASE_URL). */
