@@ -1,3 +1,4 @@
+import type { FieldErrors } from "@maple/schema";
 import type { Context } from "hono";
 import type { z } from "zod";
 import { ApiError } from "./errors.js";
@@ -17,7 +18,7 @@ export async function readBody<S extends z.ZodType>(c: Context, schema: S): Prom
   }
   const result = schema.safeParse(json);
   if (!result.success) {
-    const details = result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
+    const details: FieldErrors = result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
     throw new ApiError("VALIDATION_ERROR", "The request is not valid.", details);
   }
   return result.data;
