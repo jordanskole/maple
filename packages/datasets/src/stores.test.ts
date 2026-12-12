@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { mockClient } from "aws-sdk-client-mock";
+import { createRunEvent, RUN_FINISHED } from "@maple/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localFileStore } from "./local-store.js";
+import { appendRunEvent, latestRunEvents } from "./run-events.js";
 import { s3FileStore } from "./s3-store.js";
 
 const bytes = new Uint8Array([1, 2, 3]);
@@ -49,5 +51,18 @@ describe("s3FileStore", () => {
     await store.put("p/1", bytes);
     expect(s3.commandCalls(PutObjectCommand)[0]!.args[0].input).toMatchObject({ Bucket: "b", Key: "p/1", Body: bytes });
     expect(await store.get("p/1")).toEqual(bytes);
+  });
+
+  it("gives back the run records written to it", async () => {
+    const files = new Map<string, Uint8Array>();
+    s3.on(PutObjectCommand).callsFake(({ Key, Body }) => void files.set(Key, Body));
+    s3.on(ListObjectsV2Command).callsFake(({ Prefix }) => ({ Contents: [...files.keys()].filter((key) => key.startsWith(Prefix)).map((Key) => ({ Key })) }));
+    s3.on(GetObjectCommand).callsFake(({ Key }) => ({ Body: { transformToByteArray: async () => files.get(Key) } }));
+    const store = s3FileStore(new S3Client({}), "b");
+    const ids = { householdId: "0190a000-0000-7000-8000-000000000001", automationId: "0190a000-0000-7000-8000-000000000002" };
+    const time = "2026-12-12T14:00:00.000Z";
+    const event = createRunEvent({ ...ids, runId: "0190a000-0000-7000-8000-000000000101" }, 0, time, RUN_FINISHED, { status: "done", error: null });
+    await appendRunEvent(store, event, time);
+    expect(await latestRunEvents(store, { ...ids, limit: 1 })).toEqual([event]);
   });
 });

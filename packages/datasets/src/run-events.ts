@@ -34,7 +34,9 @@ const automationPrefix = (householdId: string, automationId: string) =>
 
 /**
  * Where a record goes. Dated by the run's start, not the record's own time, so a
- * run's files stay together however long it lasts.
+ * run's files stay together however long it lasts. `runStartedAt` is the time of the
+ * run's first record. The caller saves it once and passes the same value for every
+ * record, retries included: another value would put the record in another folder.
  */
 export function runEventKey(event: CloudEvent, runStartedAt: string): string {
   const { householdid, automationid, subject, sequence } = event;
@@ -75,7 +77,10 @@ function toEvent(row: Record<string, unknown>): CloudEvent[] {
   return [];
 }
 
-/** The records of an automation's latest `limit` runs: newest run first, each run's records in order. */
+/**
+ * The records of an automation's latest `limit` runs: newest run first, each run's records in order.
+ * It lists every file the automation has, and opens only those of the runs it returns.
+ */
 export async function latestRunEvents(
   store: FileStore,
   { householdId, automationId, limit }: { householdId: string; automationId: string; limit: number },

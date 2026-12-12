@@ -110,11 +110,23 @@ describe("the run-event dataset", () => {
     );
   });
 
+  it("keeps every record when many are written at once", async () => {
+    const refs = Array.from({ length: 10 }, (_, n) => run(n));
+    await Promise.all(refs.flatMap((ref) => [started(ref, START, ref.runId), finished(ref, START)]).map((event) => appendRunEvent(localFileStore(dir), event, START)));
+    const events = await latest();
+    expect(events).toHaveLength(20);
+    for (const ref of refs) expect(events).toContainEqual(started(ref, START, ref.runId));
+  });
+
   it("leaves no temporary files behind", async () => {
-    const before = (await readdir(tmpdir())).filter((name) => name.startsWith("maple-datasets-"));
+    // Its own temporary folder, so no other test's files are counted.
+    const temporary = await mkdtemp(path.join(tmpdir(), "datasets-tmp-"));
+    vi.stubEnv("TMPDIR", temporary);
     await appendRunEvent(localFileStore(dir), started(run(1), START), START);
     await latest();
-    expect((await readdir(tmpdir())).filter((name) => name.startsWith("maple-datasets-"))).toEqual(before);
+    vi.unstubAllEnvs();
+    expect(await readdir(temporary)).toEqual([]);
+    await rm(temporary, { recursive: true });
   });
 
   it("can be queried as one dataset with a wildcard", async () => {
