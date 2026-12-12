@@ -96,10 +96,10 @@ It also asserts that stderr on a refusal contains `worktree`.
 - [ ] **Step 3: Extend the prompt.** Run `/<skill> <repo>#<n>`, keep today's CI notes, and add:
   - the base ref, base SHA and head SHA from the event, as the Step 2 metadata; the missing `gh api` call is not a coverage gap;
   - for freshness, compare the head with `gh pr view --json headRefOid`; a match counts as current;
-  - put in `unreadFiles` the path of every changed file not read in full, and nothing else: tool or metadata gaps belong in the report.
+  - put in `unreadFiles` the path of every changed file with a changed line that was not read, and nothing else: tool or metadata gaps belong in the report.
 - [ ] **Step 4: Pass `--model`** in `claude_args` only when `model` is set.
 - [ ] **Step 5: Rewrite publishing.** Body order: `<!-- ai-review:<skill> -->`, the title line with the short head SHA and "Advisory: it does not block merging.", the split section, the report.
-  - Drop paths matching `(^|/)package-lock\.json$`, `\.gen\.tsx?$` or `(^|/)src/generated/` from `unreadFiles`. If any remain, add `## Split this PR`, the sentence "This review did not read every file. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).", and the list.
+  - Drop paths matching `(^|/)package-lock\.json$`, `\.gen\.tsx?$` or `(^|/)src/generated/` from `unreadFiles`. If any remain, make the first line `<!-- ai-review:<skill> split -->` and add `## Split this PR`, the sentence "This review did not read every file. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).", and the list.
   - Cut the body at 60,000 characters and add "Report cut short: it was longer than GitHub allows."
   - Post with `gh api repos/$REPO/pulls/$PR/reviews --method POST -f event=COMMENT -f commit_id=$HEAD_SHA -F body=@file`. Remove the code that deletes old comments.
 - [ ] **Step 6: Check publishing locally.** Extract the step's script with Ruby's YAML library, put a stub `gh` first on `PATH` that saves the body, and run it with: an ordinary report; `unreadFiles` of `["package-lock.json"]` (no split section); `["package-lock.json","apps/web/a.ts"]` (section lists only `apps/web/a.ts`); a 70,000-character report (cut, with the note); a fake `ghp_` token of 36 characters (exit 1, `gh` not called); an empty report (exit 1).
@@ -172,7 +172,7 @@ Do this after Task 1's PR merges. These files are not in git: copy both to the s
   - narrow the force-push limit to: only through `gh stack`, only on this stack's branches, never on `main`;
   - if a rebase conflict needs judgment, abort and report.
 - [ ] **Step 4: Answer AI findings.** Collect reviews by `github-actions[bot]` whose body starts with `<!-- ai-review:` and whose ids are not in `answered`. For each, check every finding against the code, fix it in the layer that owns it or decide not to, and post one comment that links the review and has the outcome table from `.claude/rules/workflow.md`. When a newer review by the same reviewer exists, answer the older one only where its findings are not repeated. Other bot comments are still skipped.
-- [ ] **Step 5: Split requests.** For any PR, read the latest review by `github-actions[bot]` whose body starts with `<!-- ai-review:pr-reviewer -->`. If its `commit_id` is the current head and it has `## Split this PR` directly under its title line (a heading later on is part of the report), split that PR into a stack along its seams with `gh stack`, keeping the original PR as one layer. Record the head as `splitHandledFor` so it is tried once.
+- [ ] **Step 5: Split requests.** For any PR, read the latest review by `github-actions[bot]` whose body starts with `<!-- ai-review:pr-reviewer`. If its `commit_id` is the current head and that first line is `<!-- ai-review:pr-reviewer split -->` (headings can come from the report, so do not go by them), split that PR into a stack along its seams with `gh stack`, keeping the original PR as one layer. Record the head as `splitHandledFor` so it is tried once.
 - [ ] **Step 6: Read both files through** once against section 6 of the spec.
 
 ## After merging
