@@ -230,11 +230,10 @@ An action shows `output.summary` when there is one, with the full output behind 
 - **Infra:** template checks for the group, starter, datasets bucket, runs function and the API's limited permissions.
 - **By hand:** build and run the automation locally. After a deploy, confirm a schedule a few minutes ahead fires and appears in the log.
 
-**Check first:** create and delete one throwaway schedule in the project (ask Jordan before doing it). Listing schedule groups works, but creating one is unproven, and AWS's supported-services page names EventBridge without mentioning Scheduler.
+**Both checks passed in the project on 2026-12-12**, with throwaway resources that were then deleted:
 
-This check is the plan's first step. If it fails, stop the schedule work and bring the choice back to Jordan; do not fall back to the poller. The library, log, API and app do not depend on it.
-
-**Check second:** a deployed ARM64 Lambda that writes and reads a Parquet file with DuckDB. The Linux ARM64 library is about 100 MB unpacked, against Lambda's 250 MB limit, and must be bundled for Lambda's platform rather than the machine that builds it. DuckDB 2.0.1 was tried on a Mac on 2026-12-12 (write, then read back); it is untried on Lambda. Ask Jordan before deploying this too.
+- **EventBridge Scheduler:** a one-time schedule in `America/Chicago` was accepted and called its Lambda 11 seconds after the set time, with `<aws.scheduler.scheduled-time>` filled in as `2026-12-12T14:38:00Z` (no milliseconds).
+- **DuckDB 2.0.1 on an ARM64 Node 24 Lambda:** wrote and read back Parquet. 100 MB unpacked and 26 MB zipped, against a 250 MB limit. At 512 MB of memory it used 162 MB, taking about 1.4 s cold and 0.1 s warm. It must be installed for Lambda's platform (`npm install --os=linux --cpu=arm64 --libc=glibc`).
 
 ## Cost
 
