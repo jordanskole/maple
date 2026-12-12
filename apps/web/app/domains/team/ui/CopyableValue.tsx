@@ -1,14 +1,31 @@
 import { Button, Code, Stack, Text } from "@chakra-ui/react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { copyText } from "../hooks/copyText";
 
-/** A value to read or copy, shown whole however narrow the screen. */
-export default function CopyableValue({ label, value }: { label: string; value: string }) {
+export type CopyResult = "copied" | "failed";
+
+/** A value to read or copy, shown whole however narrow the screen. `result` is how copying it went, if it was the last. */
+export default function CopyableValue({
+  label,
+  value,
+  result,
+  onResult,
+}: {
+  label: string;
+  value: string;
+  result: CopyResult | null;
+  /** Null when a copy starts, then how it went. */
+  onResult: (result: CopyResult | null) => void;
+}) {
   const shown = useRef<HTMLElement>(null);
-  const [result, setResult] = useState<"copied" | "failed" | null>(null);
 
   async function copy() {
-    if (shown.current) setResult((await copyText(value, shown.current)) ? "copied" : "failed");
+    if (!shown.current) return;
+    onResult(null);
+    const copied = await copyText(value, shown.current);
+    // Long enough for a screen reader to notice the message went, so the same words are announced again.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    onResult(copied ? "copied" : "failed");
   }
 
   return (

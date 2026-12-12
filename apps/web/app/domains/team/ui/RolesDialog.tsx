@@ -18,10 +18,11 @@ export default function RolesDialog({ member, onClose }: { member: TeamMember; o
       submitLabel="Save"
       canSubmit={roleIds.length > 0}
       pending={assign.isPending}
+      startOnDialog
       onSubmit={() => assign.mutate({ id: member.id, roleIds }, { onSuccess: onClose })}
       onClose={onClose}
     >
-      <RoleCheckboxes selectedIds={roleIds} heldIds={heldIds} error={fields.roleIds} onChange={setRoleIds} />
+      <RoleCheckboxes autoFocus selectedIds={roleIds} heldIds={heldIds} error={fields.roleIds} onChange={setRoleIds} />
     </TeamDialog>
   );
 }

@@ -5,6 +5,7 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { useSession } from "~/domains/identity";
 import { memberActions } from "../hooks/memberActions";
 import { readError } from "../hooks/readError";
+import { teamHeading } from "../hooks/teamHeading";
 import ErrorAlert from "./ErrorAlert";
 
 /** People who were removed, folded away until asked for. */
@@ -47,7 +48,7 @@ function RemovedMember({ member }: { member: TeamMember }) {
             variant="outline"
             aria-label={`Restore ${member.displayName}`}
             loading={restore.isPending}
-            onClick={() => restore.mutate({ id: member.id })}
+            onClick={() => restore.mutate({ id: member.id }, { onSuccess: () => teamHeading()?.focus() })}
           >
             Restore
           </Button>

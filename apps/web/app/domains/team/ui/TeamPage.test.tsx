@@ -7,6 +7,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, useSession } from "~/domains/identity";
+import AddPersonDialog from "./AddPersonDialog";
+import ResetPasswordDialog from "./ResetPasswordDialog";
+import SignInDialog from "./SignInDialog";
 import TeamPage from "./TeamPage";
 
 const HOUSEHOLD = "0190a000-0000-7000-8000-0000000000ff";
@@ -41,7 +44,7 @@ function later() {
 }
 
 /** The page under the real session and API client, over a fake server. `server.reply` answers before the defaults. */
-function setup() {
+function setup(page = <TeamPage />) {
   const server = {
     members: [person(PARENT_A, "Parent A", { roles: [parent] }), person(KID, "Kid 1")],
     roles: [parent, kid],
@@ -104,7 +107,8 @@ function setup() {
           Signed in as {member.displayName}
           <button onClick={() => void switchTo(PARENT_B)}>Switch to B</button>
         </header>
-        <TeamPage />
+        <input aria-label="A draft elsewhere on the page" />
+        {page}
       </TeamProvider>
     );
   }
@@ -136,6 +140,10 @@ async function choose(name: string, item: string) {
 
 async function fillInNewPerson() {
   await click("Add person");
+  await fillInForm();
+}
+
+async function fillInForm() {
   await type(/^Name/, "Kid 2");
   await type(/^Username/, "kid-2");
   fireEvent.click(await screen.findByRole("checkbox", { name: "kid" }));
@@ -201,6 +209,54 @@ describe("the list", () => {
   });
 });
 
+const hasFocus = (element: () => HTMLElement) => waitFor(() => expect(document.activeElement).toBe(element()));
+const heading = () => screen.getByRole("heading", { name: "Team" });
+
+describe("focus", () => {
+  it("goes to the heading once someone is removed, and back to the menu button after Cancel", async () => {
+    const { server } = setup();
+    await choose("Kid 1", "Remove");
+    await click("Cancel");
+    await hasFocus(() => screen.getByRole("button", { name: "Actions for Kid 1" }));
+
+    await choose("Kid 1", "Remove");
+    server.reply = ({ method }) => {
+      if (method !== "DELETE") return undefined;
+      server.members = [server.members[0]!, person(KID, "Kid 1", { removedAt: "2026-12-11T00:00:00.000Z" })];
+      return ok(server.members[1]);
+    };
+    await waitFor(() => expect(screen.getByRole("alertdialog").contains(document.activeElement)).toBe(true));
+    await click("Remove");
+    await hasFocus(heading);
+  });
+
+  it("goes to the heading once someone is restored", async () => {
+    const { server } = setup();
+    server.members = [person(KID, "Kid 1", { removedAt: "2026-12-11T00:00:00.000Z" })];
+    await click("Removed (1)");
+    server.reply = ({ path }) => {
+      if (!path.endsWith("/restore")) return undefined;
+      server.members = [person(KID, "Kid 1")];
+      return ok(server.members[0]);
+    };
+    const restore = await button("Restore Kid 1");
+    restore.focus();
+    fireEvent.click(restore);
+    await hasFocus(heading);
+  });
+
+  it("waits on the Change roles dialog, then goes to the first role that can be chosen", async () => {
+    const { server } = setup();
+    server.roles = [owner, parent, kid];
+    const waiting = later();
+    server.reply = ({ path }) => (path === "/v1/roles" ? waiting.promise : undefined);
+    await choose("Kid 1", "Change roles");
+    await hasFocus(() => screen.getByRole("dialog"));
+    waiting.resolve(ok(server.roles));
+    await hasFocus(() => screen.getByRole("checkbox", { name: "parent" }));
+  });
+});
+
 describe("a new password", () => {
   async function reset() {
     const page = setup();
@@ -245,6 +301,36 @@ describe("a new password", () => {
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
   });
 
+  it("says so again on a second copy, and only beside the last one copied", async () => {
+    await reset();
+    const shown = () => screen.getAllByRole("status").map((status) => status.textContent);
+    const failed = expect.stringContaining("Couldn't copy");
+    await click("Copy password");
+    await waitFor(() => expect(shown()).toEqual(["", failed]));
+    await click("Copy password");
+    expect(shown()).toEqual(["", ""]); // emptied, so that the same words are announced again
+    await waitFor(() => expect(shown()).toEqual(["", failed]));
+    await click("Copy username");
+    await waitFor(() => expect(shown()).toEqual([failed, ""]));
+  });
+
+  it.each([
+    ["adding", (onClose: () => void) => <AddPersonDialog onClose={onClose} />, fillInForm],
+    ["setting up sign-in", (onClose: () => void) => <SignInDialog member={person(KID, "Kid 1")} onClose={onClose} />, () => type(/^Username/, "kid-1")],
+    ["a reset", (onClose: () => void) => <ResetPasswordDialog member={person(KID, "Kid 1")} onClose={onClose} />, () => button("Reset password")],
+  ])("is dropped by Done itself after %s, even if the dialog stays mounted", async (_name, dialog, fill) => {
+    const onClose = vi.fn(); // a parent that ignores it, so only the mutation's reset() can drop the password
+    const { server, queryClient } = setup(dialog(onClose));
+    server.reply = ({ method }) => (method === "POST" ? ok({ member: person(KID, "Kid 1"), username: "kid-1", password: PASSWORD }) : undefined);
+    await fill();
+    submit();
+    await screen.findByText(PASSWORD);
+    await click("Done");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText(PASSWORD)).toBeNull());
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+  });
+
   it("can't be lost by closing the form while it is on its way", async () => {
     const { server } = setup();
     const waiting = later();
@@ -272,7 +358,7 @@ describe("adding a person", () => {
     };
     submit();
     expect((await screen.findByRole("alert")).textContent).toContain(message);
-    expect(document.querySelector("input[type=text], input:not([type])")).toBeNull();
+    expect(document.querySelector("form input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(await button("Set up sign-in for Kid 2")).toBeTruthy();
@@ -334,6 +420,27 @@ describe("roles", () => {
   });
 });
 
+describe("a role you could not give", () => {
+  it("can be kept or taken away when the person already has it", async () => {
+    const { server } = setup();
+    // The role gained a permission since the list loaded: the person holds it, and you could not give it now.
+    server.roles = [parent, { ...kid, permissions: [...kid.permissions, ...owner.permissions] }];
+    await choose("Kid 1", "Change roles");
+    const box = async () => (await screen.findByRole("checkbox", { name: /^kid/ })) as HTMLInputElement;
+    expect((await box()).disabled).toBe(false);
+    expect((await box()).checked).toBe(true);
+    for (const checked of [false, true, false]) {
+      fireEvent.click(await box());
+      await waitFor(async () => expect((await box()).checked).toBe(checked));
+    }
+    fireEvent.click(screen.getByRole("checkbox", { name: "parent" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false));
+    server.reply = ({ method }) => (method === "PUT" ? ok(person(KID, "Kid 1", { roles: [parent] })) : undefined);
+    submit();
+    await waitFor(() => expect(server.requests.find(({ method }) => method === "PUT")?.body).toEqual({ roleIds: [parent.id] }));
+  });
+});
+
 describe("other people's changes", () => {
   it("shows the server's message in the dialog and refreshes the list", async () => {
     const { server } = setup();
@@ -371,9 +478,11 @@ describe("other people's changes", () => {
   });
 });
 
-it("shows your new name everywhere after you rename yourself", async () => {
+it("shows your new name everywhere after you rename yourself, and leaves the rest of the page alone", async () => {
   const { server } = setup();
   await screen.findByText(/Signed in as Parent A/);
+  const draft = await screen.findByLabelText("A draft elsewhere on the page");
+  fireEvent.change(draft, { target: { value: "not sent yet" } });
   await choose("Parent A", "Rename");
   await type(/^Name/, "Parent Z");
   server.reply = ({ method }) => {
@@ -383,5 +492,7 @@ it("shows your new name everywhere after you rename yourself", async () => {
   };
   submit();
   expect(await screen.findByText(/Signed in as Parent Z/)).toBeTruthy();
+  expect(draft.isConnected).toBe(true);
+  expect((draft as HTMLInputElement).value).toBe("not sent yet");
   expect(screen.queryByRole("dialog")).toBeNull();
 });

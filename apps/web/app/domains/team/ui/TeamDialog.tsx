@@ -1,5 +1,5 @@
 import { Button, CloseButton, Dialog, Portal, Stack } from "@chakra-ui/react";
-import type { FormEvent } from "react";
+import { useRef, type FormEvent } from "react";
 import ErrorAlert from "./ErrorAlert";
 
 /**
@@ -13,6 +13,8 @@ export default function TeamDialog({
   destructive = false,
   canSubmit = true,
   pending = false,
+  startOnDialog = false,
+  finalFocusEl,
   onSubmit,
   onClose,
   children,
@@ -23,21 +25,33 @@ export default function TeamDialog({
   destructive?: boolean;
   canSubmit?: boolean;
   pending?: boolean;
+  /** Start on an element marked `data-autofocus`, or the dialog itself until there is one, not on the first control. */
+  startOnDialog?: boolean;
+  /** What to focus on closing. Null, the default, is what opened the dialog. */
+  finalFocusEl?: () => HTMLElement | null;
   onSubmit?: () => void;
   onClose: () => void;
   children?: React.ReactNode;
 }) {
+  const content = useRef<HTMLDivElement>(null);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!pending && canSubmit) onSubmit?.();
   }
 
   return (
-    <Dialog.Root open onOpenChange={({ open }) => !open && !pending && onClose()} role={destructive ? "alertdialog" : "dialog"}>
+    <Dialog.Root
+      open
+      onOpenChange={({ open }) => !open && !pending && onClose()}
+      role={destructive ? "alertdialog" : "dialog"}
+      initialFocusEl={startOnDialog ? () => content.current?.querySelector<HTMLElement>("[data-autofocus]") ?? content.current : undefined}
+      finalFocusEl={finalFocusEl}
+    >
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner px="4">
-          <Dialog.Content asChild>
+          <Dialog.Content asChild ref={content}>
             <form onSubmit={submit}>
               <Dialog.Header>
                 <Dialog.Title>{title}</Dialog.Title>
