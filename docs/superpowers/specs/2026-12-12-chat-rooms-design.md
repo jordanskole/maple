@@ -1,7 +1,7 @@
 # Chat: rooms, messages, threads, reactions and read markers
 
 - **Date:** 2026-12-12
-- **Status:** draft, for Jordan's approval
+- **Status:** approved by Jordan (2026-12-12)
 - **Builds on:** `2026-12-11-agents-design.md` (principals, agent runs), `2026-12-12-automation-library-design.md` (CloudEvents, `@maple/datasets`), ADR 0004
 
 Items marked **(my call)** were chosen by the author, not by Jordan.
@@ -237,7 +237,7 @@ On a phone each column is its own page: rooms, then the room, then the thread. R
 One marker per person per room, `RoomMember.lastReadAt`. It is current state, so it lives in Postgres (agreed). Moving it is not an event.
 
 - The marker moves to the newest event in the room, replies included, when the room is open, the tab is visible and the list is at the bottom. Reading a thread doesn't move it. The server takes the time from that id, never moves the marker backwards, and never past now.
-- **New thread replies are pointed out.** Because the room's marker passes them without the thread being opened, a thread with replies newer than the marker had when you opened the room shows "2 replies, 1 new" until you open it or leave the room. **(Jordan to confirm; the alternative is a marker per thread, which is one more table and can be added later.)**
+- **New thread replies are pointed out.** Because the room's marker passes them without the thread being opened, a thread with replies newer than the marker had when you opened the room shows "2 replies, 1 new" until you open it or leave the room. One marker per room was Jordan's choice; a marker per thread is one more table and can be added later.
 - **Unread** is any message after your marker that you didn't write, replies included. Reactions don't count. It is worked out in the browser. You have a marker only in rooms you've joined; with no marker yet, everything since you joined is unread.
 - **Seen by** (important to Jordan) lists the other people whose marker is at or past a message. It shows under the latest message in the room, and for your own older messages from their menu **(my call)**. Agents are left out.
 - **What it can't say:** when someone saw a message, or whether they opened a thread. So replies show no "Seen by" **(my call)**. If that matters later, reads can become events without changing this.
