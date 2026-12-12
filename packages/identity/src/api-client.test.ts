@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ApiRequestError, ApiUnreachableError, createApiClient, resolveApiUrl } from "./api-client.js";
+import { SessionChangedError } from "./provider.js";
 
 const schema = z.object({ name: z.string() });
 
@@ -13,7 +14,9 @@ const unauthenticated = () => json(401, { error: { code: "UNAUTHENTICATED", mess
 function setup(respond: () => Response | Promise<Response>, authHeaders = async (): Promise<Record<string, string>> => ({ authorization: "Bearer t" })) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => respond());
   const onUnauthenticated = vi.fn();
-  return { fetch, onUnauthenticated, client: createApiClient({ baseUrl: "https://api.example", authHeaders, onUnauthenticated, fetch }) };
+  const onSessionChanged = vi.fn();
+  const client = createApiClient({ baseUrl: "https://api.example", authHeaders, onUnauthenticated, onSessionChanged, fetch });
+  return { fetch, onUnauthenticated, onSessionChanged, client };
 }
 
 describe("createApiClient", () => {
@@ -87,6 +90,20 @@ describe("createApiClient", () => {
     );
     await expect(client.request("GET", "/v1/me", { schema })).rejects.toBeInstanceOf(ApiUnreachableError);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("createApiClient when the stored sign-in is no longer the session's", () => {
+  it("sends nothing, fails with SessionChangedError, and reports it once for requests that fail together", async () => {
+    const { client, fetch, onSessionChanged, onUnauthenticated } = setup(
+      () => json(200, { name: "Kid 1" }),
+      () => Promise.reject(new SessionChangedError()),
+    );
+    const results = await Promise.allSettled([1, 2, 3].map(() => client.request("GET", "/v1/me", { schema })));
+    for (const result of results) expect(result).toMatchObject({ status: "rejected", reason: expect.any(SessionChangedError) });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(onSessionChanged).toHaveBeenCalledTimes(1);
+    expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 });
 

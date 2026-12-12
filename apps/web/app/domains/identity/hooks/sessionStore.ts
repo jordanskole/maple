@@ -3,7 +3,7 @@ import { SessionSchema, type Session } from "@maple/schema";
 
 export type SessionState =
   | { status: "loading" }
-  /** Sign-in itself can't work, such as a missing setting. */
+  /** Sign-in itself didn't work: a missing setting, or the sign-in page couldn't be opened. */
   | { status: "failed"; message: string }
   | { status: "signed-out"; choices: SignInChoice[] }
   /** Someone is signed in, but the API didn't say what they may do. */
@@ -12,8 +12,10 @@ export type SessionState =
 
 export type SessionBackend = {
   provider: IdentityProvider;
-  /** A new API client, for one session. */
-  openApi(onUnauthenticated: () => void): ApiClient;
+  /** A new API client, for one member's session. */
+  openApi(session: { memberId: string; onUnauthenticated: () => void; onSessionChanged: () => void }): ApiClient;
+  /** That session is over. */
+  closeApi(): void;
 };
 
 /**
@@ -26,6 +28,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
   // Every start, sign-in, switch, retry and sign-out takes the next number. Anything that comes back to an older one,
   // such as a 401 for the person before, is ignored.
   let latest = 0;
+  /** Whose session this is, from the stored sign-in it began with. */
+  let memberId: string | undefined;
   const listeners = new Set<() => void>();
 
   function set(next: SessionState) {
@@ -36,12 +40,17 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
   async function begin(change?: (provider: IdentityProvider) => Promise<unknown>): Promise<void> {
     const turn = ++latest;
     const isStale = () => turn !== latest;
+    const ifCurrent = (run: () => Promise<void>) => () => {
+      if (!isStale()) void run();
+    };
     try {
       backend ??= connect();
-      const { provider, openApi } = backend;
+      const { provider, openApi, closeApi } = backend;
       await change?.(provider);
       const [identity, choices] = await Promise.all([provider.getIdentity(), provider.listSignInChoices()]);
       if (isStale()) return;
+      memberId = identity?.memberId;
+      closeApi();
       if (!identity) {
         clearCache();
         set({ status: "signed-out", choices });
@@ -50,8 +59,11 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
 
       // Takes the previous person's screens down before their cache is cleared.
       set({ status: "loading" });
-      const api = openApi(() => {
-        if (!isStale()) void signOut();
+      const api = openApi({
+        memberId: identity.memberId,
+        // Only this member's sign-in: if another tab has replaced it, this starts again as whoever is there now.
+        onUnauthenticated: ifCurrent(() => begin((p) => p.signOut({ memberId: identity.memberId }))),
+        onSessionChanged: ifCurrent(() => begin()),
       });
       const session = await api.request("GET", "/v1/me", { schema: SessionSchema });
       if (isStale()) return;
@@ -64,12 +76,11 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
       });
     } catch (error) {
       if (isStale()) return;
+      backend?.closeApi();
       const fromApi = error instanceof ApiRequestError || error instanceof ApiUnreachableError;
       set({ status: fromApi ? "unavailable" : "failed", message: error instanceof Error ? error.message : String(error) });
     }
   }
-
-  const signOut = () => begin((provider) => provider.signOut());
 
   return {
     getState: () => state,
@@ -81,10 +92,18 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
     /** Ignore whatever is still under way. */
     stop() {
       latest++;
+      backend?.closeApi();
+    },
+    /** Start again if another tab has changed who is signed in. */
+    async recheck() {
+      if (!backend) return;
+      const turn = latest;
+      const stored = await backend.provider.getIdentity().catch(() => null);
+      if (turn === latest && stored?.memberId !== memberId) await begin();
     },
     retry: () => begin(),
     /** Sign in, or switch, to a member; a provider with its own sign-in page ignores the id. */
     signIn: (memberId?: string) => begin((provider) => provider.signIn({ memberId })),
-    signOut,
+    signOut: () => begin((provider) => provider.signOut()),
   };
 }

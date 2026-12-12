@@ -1,7 +1,7 @@
 import { PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEV_SESSION_STORAGE_KEY, DevIdentityProvider } from "./dev-provider.js";
-import type { KeyValueStorage } from "./provider.js";
+import { SessionChangedError, type KeyValueStorage } from "./provider.js";
 
 function memoryStorage(): KeyValueStorage & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -51,11 +51,25 @@ describe("DevIdentityProvider", () => {
   });
 
   it("authHeaders carries x-maple-dev-member for the picked member", async () => {
-    expect(await provider.authHeaders()).toEqual({});
     await provider.signIn({ memberId: kid1.id });
-    expect(await provider.authHeaders()).toEqual({ "x-maple-dev-member": kid1.id });
-    await provider.signOut();
-    expect(await provider.authHeaders()).toEqual({});
+    expect(await provider.authHeaders(kid1.id)).toEqual({ "x-maple-dev-member": kid1.id });
+  });
+
+  it("authHeaders refuses once another tab picks someone else or signs out", async () => {
+    await provider.signIn({ memberId: kid1.id });
+    const otherTab = new DevIdentityProvider({ storage });
+    await otherTab.signIn({ memberId: PLACEHOLDER_MEMBERS[0]!.id });
+    await expect(provider.authHeaders(kid1.id)).rejects.toBeInstanceOf(SessionChangedError);
+    await otherTab.signOut();
+    await expect(provider.authHeaders(kid1.id)).rejects.toBeInstanceOf(SessionChangedError);
+  });
+
+  it("signing out one member leaves someone else's sign-in alone", async () => {
+    await provider.signIn({ memberId: kid1.id });
+    await provider.signOut({ memberId: PLACEHOLDER_MEMBERS[0]!.id });
+    expect((await provider.getIdentity())?.memberId).toBe(kid1.id);
+    await provider.signOut({ memberId: kid1.id });
+    expect(await provider.getIdentity()).toBeNull();
   });
 
   it("signs out", async () => {

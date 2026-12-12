@@ -1,4 +1,4 @@
-import { Center, Spinner, Text } from "@chakra-ui/react";
+import { Button, Center, Spinner, Stack, Text } from "@chakra-ui/react";
 import { hasPermission } from "@maple/schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -28,7 +28,13 @@ export default function SessionProvider({
 
   useEffect(() => {
     void store.start();
-    return store.stop;
+    // Fires only for changes made by other tabs. Requests check for themselves; this catches an idle tab.
+    const onStorage = () => void store.recheck();
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      store.stop();
+    };
   }, [store]);
 
   const value = useMemo<SessionContextValue | null>(() => {
@@ -49,13 +55,22 @@ export default function SessionProvider({
   if (state.status === "failed") {
     return (
       <Center h="100dvh" p="6">
-        <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+        <Stack direction="column" gap="4" align="center">
+          <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+          <Button onClick={() => void store.retry()}>Retry</Button>
+        </Stack>
       </Center>
     );
   }
 
   if (state.status === "unavailable") {
-    return <ApiUnavailable message={state.message} onRetry={() => void store.retry()} />;
+    return (
+      <ApiUnavailable
+        message={state.message}
+        onRetry={() => void store.retry()}
+        onSignOut={() => void store.signOut()}
+      />
+    );
   }
 
   if (state.status === "signed-out") {

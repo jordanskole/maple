@@ -2,7 +2,8 @@ import { PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { ErrorResponse } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
 import { CLAIMS } from "./aws/claims.js";
-import { CognitoIdentityProvider, identityFromClaims, resolveProviderKind, type OidcClient } from "./cognito-provider.js";
+import { CognitoIdentityProvider, identityFromClaims, resolveProviderKind, type OidcClient, type SignInLock } from "./cognito-provider.js";
+import { SessionChangedError } from "./provider.js";
 
 const parent = PLACEHOLDER_MEMBERS[0]!;
 const parentClaims = {
@@ -20,29 +21,43 @@ const config = {
 
 type StoredUser = { profile: Record<string, unknown>; id_token?: string; expired?: boolean; expires_in?: number } | null;
 
-function fakeClient(options: { user?: StoredUser; callback?: () => Promise<unknown>; silent?: () => Promise<StoredUser> } = {}) {
-  let user: StoredUser = options.user ?? null;
+/** What the browser keeps; two clients given the same one are two tabs. */
+type Stored = { user: StoredUser };
+
+function fakeClient(options: { user?: StoredUser; stored?: Stored; callback?: () => Promise<unknown>; silent?: () => Promise<StoredUser> } = {}) {
+  const stored = options.stored ?? { user: options.user ?? null };
   const client = {
     signinRedirect: vi.fn(async () => {}),
     signinCallback: vi.fn(async () => {
       await (options.callback ?? (async () => {}))();
-      user = { profile: parentClaims };
-      return user;
+      stored.user = { profile: parentClaims };
+      return stored.user;
     }),
-    getUser: vi.fn(async () => user),
+    getUser: vi.fn(async () => stored.user),
     signinSilent: vi.fn(async () => {
-      user = options.silent ? await options.silent() : null;
-      return user;
+      stored.user = options.silent ? await options.silent() : null;
+      return stored.user;
     }),
     removeUser: vi.fn(async () => {
-      user = null;
+      stored.user = null;
     }),
   } satisfies OidcClient;
   return client;
 }
 
-function browser(href: string) {
+/** One at a time, as navigator.locks does for every tab of the app. */
+function signInLock(): SignInLock {
+  let last: Promise<unknown> = Promise.resolve();
+  return (run) => {
+    const next = last.then(run);
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
+function browser(href: string, lock = signInLock()) {
   return {
+    lock,
     location: { href, assign: vi.fn() },
     history: { replaceState: vi.fn() },
   };
@@ -161,12 +176,12 @@ describe("CognitoIdentityProvider.authHeaders", () => {
 
   it("authHeaders returns the ID token as a bearer token", async () => {
     const client = fakeClient({ user: signedIn });
-    expect(await providerFor(client).authHeaders()).toEqual({ authorization: "Bearer token-1" });
+    expect(await providerFor(client).authHeaders(parent.id)).toEqual({ authorization: "Bearer token-1" });
     expect(client.signinSilent).not.toHaveBeenCalled();
   });
 
-  it("is empty when signed out", async () => {
-    expect(await providerFor(fakeClient()).authHeaders()).toEqual({});
+  it("refuses when signed out", async () => {
+    await expect(providerFor(fakeClient()).authHeaders(parent.id)).rejects.toBeInstanceOf(SessionChangedError);
   });
 
   it("ten authHeaders calls with an expired token refresh once", async () => {
@@ -176,7 +191,7 @@ describe("CognitoIdentityProvider.authHeaders", () => {
       silent: () => new Promise((resolve) => (finish = () => resolve(refreshed))),
     });
     const provider = providerFor(client);
-    const ten = Promise.all(Array.from({ length: 10 }, () => provider.authHeaders()));
+    const ten = Promise.all(Array.from({ length: 10 }, () => provider.authHeaders(parent.id)));
     await vi.waitFor(() => expect(client.signinSilent).toHaveBeenCalled());
     finish();
     expect(await ten).toEqual(Array.from({ length: 10 }, () => ({ authorization: "Bearer token-2" })));
@@ -188,32 +203,32 @@ describe("CognitoIdentityProvider.authHeaders", () => {
     const client = fakeClient({ user, silent: async () => refreshed });
     const provider = providerFor(client);
     await provider.getIdentity();
-    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-1" });
+    expect(await provider.authHeaders(parent.id)).toEqual({ authorization: "Bearer token-1" });
     user.expired = true;
-    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-2" });
+    expect(await provider.authHeaders(parent.id)).toEqual({ authorization: "Bearer token-2" });
     expect(client.signinSilent).toHaveBeenCalledTimes(1);
   });
 
   it("refreshes a token about to expire, so it can't expire on the way", async () => {
     const client = fakeClient({ user: { ...signedIn, expired: false, expires_in: 5 }, silent: async () => refreshed });
-    expect(await providerFor(client).authHeaders()).toEqual({ authorization: "Bearer token-2" });
+    expect(await providerFor(client).authHeaders(parent.id)).toEqual({ authorization: "Bearer token-2" });
   });
 
   it("fails on a network problem, keeping the sign-in, and tries again on the next call", async () => {
     const silent = vi.fn<() => Promise<StoredUser>>().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(refreshed);
     const client = fakeClient({ user: { ...signedIn, expired: true }, silent });
     const provider = providerFor(client);
-    await expect(provider.authHeaders()).rejects.toThrow("Failed to fetch");
+    await expect(provider.authHeaders(parent.id)).rejects.toThrow("Failed to fetch");
     expect(client.removeUser).not.toHaveBeenCalled();
-    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-2" });
+    expect(await provider.authHeaders(parent.id)).toEqual({ authorization: "Bearer token-2" });
   });
 
-  it("is empty once Cognito refuses the refresh token", async () => {
+  it("refuses once Cognito refuses the refresh token", async () => {
     const client = fakeClient({
       user: { ...signedIn, expired: true },
       silent: () => Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
     });
-    expect(await providerFor(client).authHeaders()).toEqual({});
+    await expect(providerFor(client).authHeaders(parent.id)).rejects.toBeInstanceOf(SessionChangedError);
     expect(client.removeUser).toHaveBeenCalledTimes(1);
   });
 
@@ -224,12 +239,88 @@ describe("CognitoIdentityProvider.authHeaders", () => {
       silent: () => new Promise((resolve) => (finish = () => resolve(refreshed))),
     });
     const provider = providerFor(client);
-    const headers = provider.authHeaders();
+    const headers = provider.authHeaders(parent.id);
     await vi.waitFor(() => expect(client.signinSilent).toHaveBeenCalled());
     const signOut = provider.signOut();
     finish();
     await Promise.all([headers, signOut]);
-    expect(await provider.authHeaders()).toEqual({});
+    await expect(provider.authHeaders(parent.id)).rejects.toBeInstanceOf(SessionChangedError);
+  });
+});
+
+describe("CognitoIdentityProvider in two tabs", () => {
+  const kid = PLACEHOLDER_MEMBERS[2]!;
+  const kidClaims = { [CLAIMS.memberId]: kid.id, [CLAIMS.householdId]: kid.householdId, [CLAIMS.displayName]: kid.displayName };
+  const parentUser = { profile: parentClaims, id_token: "parent-1" };
+  const kidUser = { profile: kidClaims, id_token: "kid-1" };
+  const expired = { ...parentUser, expired: true };
+  const tab = (client: OidcClient, lock?: SignInLock) =>
+    new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/", lock) });
+
+  it("sends no one else's token after another tab signs in as someone else or signs out", async () => {
+    const stored: Stored = { user: parentUser };
+    const provider = tab(fakeClient({ stored }));
+    expect((await provider.getIdentity())?.memberId).toBe(parent.id);
+
+    stored.user = kidUser;
+    await expect(provider.authHeaders(parent.id)).rejects.toBeInstanceOf(SessionChangedError);
+    expect((await provider.getIdentity())?.memberId).toBe(kid.id);
+    expect(await provider.authHeaders(kid.id)).toEqual({ authorization: "Bearer kid-1" });
+
+    stored.user = null;
+    await expect(provider.authHeaders(kid.id)).rejects.toBeInstanceOf(SessionChangedError);
+    expect(await provider.getIdentity()).toBeNull();
+  });
+
+  it("refuses when the refreshed sign-in is someone else's", async () => {
+    const client = fakeClient({ user: expired, silent: async () => kidUser });
+    await expect(tab(client).authHeaders(parent.id)).rejects.toBeInstanceOf(SessionChangedError);
+  });
+
+  it("signing out one member leaves someone else's sign-in alone, without leaving the page", async () => {
+    const client = fakeClient({ user: kidUser });
+    const env = browser("http://localhost:3000/");
+    const provider = new CognitoIdentityProvider({ config, client, ...env });
+    await provider.signOut({ memberId: parent.id });
+    expect(client.removeUser).not.toHaveBeenCalled();
+    expect(env.location.assign).not.toHaveBeenCalled();
+    await provider.signOut({ memberId: kid.id });
+    expect(client.removeUser).toHaveBeenCalledTimes(1);
+    expect(env.location.assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the newer sign-in when Cognito refuses a refresh that another tab already made", async () => {
+    const stored: Stored = { user: expired };
+    const client = fakeClient({ stored });
+    client.signinSilent.mockImplementation(async () => {
+      stored.user = { ...parentUser, id_token: "parent-2" };
+      throw new ErrorResponse({ error: "invalid_grant" });
+    });
+    expect(await tab(client).authHeaders(parent.id)).toEqual({ authorization: "Bearer parent-2" });
+    expect(client.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("refreshes once when two tabs need it together", async () => {
+    const stored: Stored = { user: expired };
+    const silent = async () => ({ ...parentUser, id_token: "parent-2" });
+    const [first, second] = [fakeClient({ stored, silent }), fakeClient({ stored, silent })];
+    const lock = signInLock();
+    const headers = await Promise.all([tab(first, lock).authHeaders(parent.id), tab(second, lock).authHeaders(parent.id)]);
+    expect(headers).toEqual([{ authorization: "Bearer parent-2" }, { authorization: "Bearer parent-2" }]);
+    expect(first.signinSilent.mock.calls.length + second.signinSilent.mock.calls.length).toBe(1);
+  });
+
+  it("a refresh in one tab can't bring back a sign-in that another tab ends", async () => {
+    const stored: Stored = { user: expired };
+    let finish!: () => void;
+    const refreshing = fakeClient({ stored, silent: () => new Promise((resolve) => (finish = () => resolve(parentUser))) });
+    const lock = signInLock();
+    const headers = tab(refreshing, lock).authHeaders(parent.id);
+    await vi.waitFor(() => expect(refreshing.signinSilent).toHaveBeenCalled());
+    const signOut = tab(fakeClient({ stored }), lock).signOut();
+    finish();
+    await Promise.all([headers, signOut]);
+    expect(stored.user).toBeNull();
   });
 });
 

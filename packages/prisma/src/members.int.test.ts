@@ -1,5 +1,6 @@
 import { PERMISSIONS, STARTER_ROLES } from "@maple/schema";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPrismaClient } from "./index.js";
 import { createMember, ensureStarterRoles, findMember, listMembers, listRoles } from "./members.js";
 
@@ -114,5 +115,26 @@ describe.skipIf(!process.env.DATABASE_URL)("members and roles (local Postgres)",
     expect((await listMembers(prisma, householdId)).map((m) => m.displayName)).toEqual(["Amy", "Zed"]);
     expect((await findMember(prisma, zed))?.removedAt).toBeInstanceOf(Date);
     expect(await findMember(prisma, "01a252f3-0000-7000-8000-000000000000")).toBeNull();
+  });
+
+  it("never names the legacy Member.role column in SQL, so the next release can drop it under this one", async () => {
+    const householdId = await newHousehold();
+    const roleIds = [await roleId(householdId, "kid")];
+    const query = vi.spyOn(pg.Client.prototype, "query");
+    try {
+      const { id } = await createMember(prisma, { householdId, displayName: "Kid", roleIds });
+      const found = await findMember(prisma, id);
+      await listMembers(prisma, householdId);
+      const updated = await prisma.member.update({ where: { id }, data: { displayName: "Renamed" } });
+      const upserted = await prisma.member.upsert({ where: { id }, create: { id, householdId, displayName: "x" }, update: {} });
+      const nested = await prisma.principal.findUniqueOrThrow({ where: { id }, include: { member: true } });
+
+      for (const row of [found, updated, upserted, nested.member]) expect(row).not.toHaveProperty("role");
+      const sql = query.mock.calls.map(([first]) => (typeof first === "string" ? first : (first as { text: string }).text));
+      expect(sql.filter((text) => text.includes('"Member"')).length).toBeGreaterThan(5);
+      expect(sql.filter((text) => text.includes('"Member"."role"'))).toEqual([]);
+    } finally {
+      query.mockRestore();
+    }
   });
 });

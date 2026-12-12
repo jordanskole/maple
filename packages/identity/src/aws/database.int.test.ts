@@ -55,7 +55,8 @@ describe.skipIf(!process.env.DATABASE_URL)("identity links (local Postgres)", ()
 
   it("findMemberBySub finds a member who holds roles only as rows, so they can sign in", async () => {
     const id = await newMember();
-    expect((await prisma.member.findUniqueOrThrow({ where: { id } })).role).toBeNull();
+    // The client never returns the legacy column, so read it directly.
+    expect(await prisma.$queryRaw`SELECT "role"::text FROM "Member" WHERE "id" = ${id}::uuid`).toEqual([{ role: null }]);
     const sub = randomUUID();
     await links.createLink(sub, id);
     const { displayName } = await prisma.member.findUniqueOrThrow({ where: { id } });

@@ -1,5 +1,11 @@
 import { PLACEHOLDER_MEMBERS } from "@maple/schema";
-import type { IdentityProvider, KeyValueStorage, SignedInIdentity, SignInChoice } from "./provider.js";
+import {
+  SessionChangedError,
+  type IdentityProvider,
+  type KeyValueStorage,
+  type SignedInIdentity,
+  type SignInChoice,
+} from "./provider.js";
 
 export const DEV_SESSION_STORAGE_KEY = "maple.dev.memberId";
 
@@ -39,7 +45,8 @@ export class DevIdentityProvider implements IdentityProvider {
     return toIdentity(member);
   }
 
-  async signOut(): Promise<void> {
+  async signOut(options?: { memberId?: string }): Promise<void> {
+    if (options?.memberId && options.memberId !== this.storage.getItem(DEV_SESSION_STORAGE_KEY)) return;
     this.storage.removeItem(DEV_SESSION_STORAGE_KEY);
   }
 
@@ -51,9 +58,9 @@ export class DevIdentityProvider implements IdentityProvider {
     }));
   }
 
-  async authHeaders(): Promise<Record<string, string>> {
-    const identity = await this.getIdentity();
-    return identity ? { "x-maple-dev-member": identity.memberId } : {};
+  async authHeaders(memberId: string): Promise<Record<string, string>> {
+    if (this.storage.getItem(DEV_SESSION_STORAGE_KEY) !== memberId) throw new SessionChangedError();
+    return { "x-maple-dev-member": memberId };
   }
 
   private findMember(memberId: string): PlaceholderMember | undefined {

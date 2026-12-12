@@ -2,7 +2,7 @@ import { MemberIdSchema } from "@maple/schema";
 import { ErrorResponse, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { z } from "zod";
 import { CLAIMS } from "./aws/claims.js";
-import type { IdentityProvider, SignedInIdentity, SignInChoice } from "./provider.js";
+import { SessionChangedError, type IdentityProvider, type SignedInIdentity, type SignInChoice } from "./provider.js";
 
 export type CognitoConfig = { authority: string; clientId: string; domain: string; redirectUri: string };
 
@@ -19,6 +19,11 @@ export interface OidcClient {
   signinSilent(): Promise<OidcUser | null>;
   removeUser(): Promise<void>;
 }
+
+/** Runs one change to the stored sign-in at a time, across every tab. */
+export type SignInLock = <T>(run: () => Promise<T>) => Promise<T>;
+
+const browserLock: SignInLock = async (run) => await navigator.locks.request("maple.sign-in", run);
 
 const ClaimsSchema = z.object({
   [CLAIMS.memberId]: MemberIdSchema,
@@ -43,7 +48,8 @@ export class CognitoIdentityProvider implements IdentityProvider {
   private readonly client: OidcClient;
   private readonly location: Pick<Location, "href" | "assign">;
   private readonly history: Pick<History, "replaceState">;
-  private settled: Promise<SignedInIdentity | null> | undefined;
+  private readonly lock: SignInLock;
+  private redirect: Promise<void> | undefined;
   private refreshing: Promise<OidcUser | null> | undefined;
 
   constructor(options: {
@@ -51,6 +57,7 @@ export class CognitoIdentityProvider implements IdentityProvider {
     client?: OidcClient;
     location?: Pick<Location, "href" | "assign">;
     history?: Pick<History, "replaceState">;
+    lock?: SignInLock;
   }) {
     this.config = options.config;
     this.client =
@@ -67,60 +74,12 @@ export class CognitoIdentityProvider implements IdentityProvider {
       });
     this.location = options.location ?? window.location;
     this.history = options.history ?? window.history;
+    this.lock = options.lock ?? browserLock;
   }
 
-  getIdentity(): Promise<SignedInIdentity | null> {
-    return this.settle();
-  }
-
-  /** Redirects to the hosted sign-in page; a member id is ignored (the dev stand-in's choice only). */
-  async signIn(_options?: { memberId?: string }): Promise<SignedInIdentity> {
-    await this.client.signinRedirect();
-    // The page navigates away; this never settles in a browser.
-    return new Promise<SignedInIdentity>(() => {});
-  }
-
-  async signOut(): Promise<void> {
-    // A refresh under way would store its new tokens after they were removed, so let it finish first.
-    await this.refreshing?.catch(() => null);
-    await this.client.removeUser();
-    this.settled = Promise.resolve(null);
-    const { domain, clientId, redirectUri } = this.config;
-    this.location.assign(`${domain}/logout?client_id=${encodeURIComponent(clientId)}&logout_uri=${encodeURIComponent(redirectUri)}`);
-  }
-
-  async listSignInChoices(): Promise<SignInChoice[]> {
-    const identity = await this.settle();
-    return identity ? [{ memberId: identity.memberId, displayName: identity.displayName }] : [];
-  }
-
-  /**
-   * The ID token as a bearer token, refreshed first if it has expired. Throws if the refresh fails for a network
-   * reason; a refused refresh is signed out.
-   */
-  async authHeaders(): Promise<Record<string, string>> {
-    const token = (await this.currentUser())?.id_token;
-    return token ? { authorization: `Bearer ${token}` } : {};
-  }
-
-  /** Finish a sign-in redirect if this page load is one, then read (and refresh) the stored user. Runs once. */
-  private settle(): Promise<SignedInIdentity | null> {
-    this.settled ??= this.load();
-    return this.settled;
-  }
-
-  private async load(): Promise<SignedInIdentity | null> {
-    const url = new URL(this.location.href);
-    const params = url.searchParams;
-    if ((params.has("code") || params.has("error")) && params.has("state")) {
-      try {
-        await this.client.signinCallback(url.toString());
-      } catch {
-        // A refused sign-in (for example, an account not linked to a member) is just signed out.
-      }
-      url.search = "";
-      this.history.replaceState(null, "", url.toString());
-    }
+  /** Read from storage every time: another tab may have changed it. */
+  async getIdentity(): Promise<SignedInIdentity | null> {
+    await (this.redirect ??= this.finishRedirect());
     let user: OidcUser | null;
     try {
       user = await this.currentUser();
@@ -131,27 +90,86 @@ export class CognitoIdentityProvider implements IdentityProvider {
     return user ? identityFromClaims(user.profile) : null;
   }
 
+  /** Redirects to the hosted sign-in page; a member id is ignored (the dev stand-in's choice only). */
+  async signIn(_options?: { memberId?: string }): Promise<SignedInIdentity> {
+    await this.client.signinRedirect();
+    // The page navigates away; this never settles in a browser.
+    return new Promise<SignedInIdentity>(() => {});
+  }
+
+  async signOut(options?: { memberId?: string }): Promise<void> {
+    // Under the lock, so a refresh under way in any tab can't store its new tokens after they are removed here.
+    const removed = await this.lock(async () => {
+      if (options?.memberId && !belongsTo(await this.client.getUser(), options.memberId)) return false;
+      await this.client.removeUser();
+      return true;
+    });
+    if (!removed) return;
+    const { domain, clientId, redirectUri } = this.config;
+    this.location.assign(`${domain}/logout?client_id=${encodeURIComponent(clientId)}&logout_uri=${encodeURIComponent(redirectUri)}`);
+  }
+
+  async listSignInChoices(): Promise<SignInChoice[]> {
+    const identity = await this.getIdentity();
+    return identity ? [{ memberId: identity.memberId, displayName: identity.displayName }] : [];
+  }
+
+  /**
+   * The member's ID token as a bearer token, refreshed first if it has expired. The member check and the token come
+   * from the same stored user. Throws `SessionChangedError` if that isn't the member, or the refresh's own error if
+   * it failed for a network reason.
+   */
+  async authHeaders(memberId: string): Promise<Record<string, string>> {
+    const user = await this.currentUser();
+    if (!belongsTo(user, memberId)) throw new SessionChangedError();
+    return user?.id_token ? { authorization: `Bearer ${user.id_token}` } : {};
+  }
+
+  /** If this page load is the return from the sign-in page, store who signed in and clean the URL. */
+  private async finishRedirect(): Promise<void> {
+    const url = new URL(this.location.href);
+    const params = url.searchParams;
+    if (!((params.has("code") || params.has("error")) && params.has("state"))) return;
+    try {
+      await this.lock(() => this.client.signinCallback(url.toString()));
+    } catch {
+      // A refused sign-in (for example, an account not linked to a member) is just signed out.
+    }
+    url.search = "";
+    this.history.replaceState(null, "", url.toString());
+  }
+
   /** The stored user, refreshed first if the token has expired. Calls made together share one refresh. */
   private async currentUser(): Promise<OidcUser | null> {
     if (this.refreshing) return this.refreshing;
     const user = await this.client.getUser();
     if (!user || !needsRefresh(user)) return user;
-    this.refreshing ??= this.refresh().finally(() => {
+    this.refreshing ??= this.lock(() => this.refresh()).finally(() => {
       this.refreshing = undefined;
     });
     return this.refreshing;
   }
 
+  /** Runs under the lock. Another tab may have refreshed, switched or signed out while this one waited for it. */
   private async refresh(): Promise<OidcUser | null> {
+    const before = await this.client.getUser();
+    if (!before || !needsRefresh(before)) return before;
     try {
       return await this.client.signinSilent();
     } catch (error) {
-      // Cognito refused the refresh token (revoked, expired, rotated away): sign out. Anything else is for the caller.
+      // Cognito refused the refresh token (revoked, expired, rotated away). Anything else is for the caller.
       if (!(error instanceof ErrorResponse)) throw error;
+      const now = await this.client.getUser();
+      // A newer sign-in has been stored since, so the refused token was simply out of date.
+      if (now?.id_token !== before.id_token) return now;
       await this.client.removeUser();
       return null;
     }
   }
+}
+
+function belongsTo(user: OidcUser | null, memberId: string): boolean {
+  return user !== null && identityFromClaims(user.profile)?.memberId === memberId;
 }
 
 function needsRefresh(user: OidcUser): boolean {

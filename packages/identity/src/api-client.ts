@@ -1,5 +1,6 @@
 import { ApiErrorBodySchema, type ApiErrorCode } from "@maple/schema";
 import type { ProviderKind } from "./cognito-provider.js";
+import { SessionChangedError } from "./provider.js";
 
 /** The API refused the request. The message is written for people. */
 export class ApiRequestError extends Error {
@@ -25,23 +26,33 @@ export class ApiUnreachableError extends Error {
 }
 
 export type ApiClient = {
-  /** Throws `ApiRequestError` when the API refuses, `ApiUnreachableError` when it can't be reached. */
+  /**
+   * Throws `ApiRequestError` when the API refuses, `ApiUnreachableError` when it can't be reached, and
+   * `SessionChangedError`, with nothing sent, when the stored sign-in is no longer this session's.
+   */
   request<T>(method: string, path: string, options: { schema: { parse(data: unknown): T }; body?: unknown }): Promise<T>;
 };
 
 /**
- * A client for one signed-in session: create a new one for each. `onUnauthenticated` runs at most once, on the first
- * 401, so requests that fail together end the session once, and a late 401 is reported to the session that sent it.
+ * A client for one signed-in session: create a new one for each. The session ends once, however many requests fail
+ * together: `onUnauthenticated` on a 401, or `onSessionChanged` when `authHeaders` throws `SessionChangedError`,
+ * whichever comes first.
  */
 export function createApiClient(options: {
   /** The API's origin, or "" for the page's own. */
   baseUrl: string;
   authHeaders(): Promise<Record<string, string>>;
   onUnauthenticated?: () => void;
+  onSessionChanged?: () => void;
   fetch?: typeof fetch;
 }): ApiClient {
   const send = options.fetch ?? globalThis.fetch;
-  let reportedUnauthenticated = false;
+  let ended = false;
+  const end = (report?: () => void) => {
+    if (ended) return;
+    ended = true;
+    report?.();
+  };
 
   return {
     async request(method, path, { schema, body }) {
@@ -57,6 +68,10 @@ export function createApiClient(options: {
         });
         text = await response.text();
       } catch (cause) {
+        if (cause instanceof SessionChangedError) {
+          end(options.onSessionChanged);
+          throw cause;
+        }
         throw new ApiUnreachableError({ cause });
       }
 
@@ -70,10 +85,7 @@ export function createApiClient(options: {
 
       const refusal = parseErrorBody(text);
       if (response.status === 401) {
-        if (!reportedUnauthenticated) {
-          reportedUnauthenticated = true;
-          options.onUnauthenticated?.();
-        }
+        end(options.onUnauthenticated);
         // API Gateway refuses a bad token itself, with a body of its own shape.
         throw new ApiRequestError({ status: 401, ...(refusal ?? { code: "UNAUTHENTICATED", message: "Sign in to continue." }) });
       }

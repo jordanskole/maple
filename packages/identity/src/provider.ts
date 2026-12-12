@@ -18,11 +18,23 @@ export interface SignInChoice {
 export interface IdentityProvider {
   getIdentity(): Promise<SignedInIdentity | null>;
   signIn(options?: { memberId?: string }): Promise<SignedInIdentity>;
-  signOut(): Promise<void>;
+  /** With a member id, only if the stored sign-in is still theirs: every tab shares it, so another may have replaced it. */
+  signOut(options?: { memberId?: string }): Promise<void>;
   /** Who can be signed in as. The dev stand-in lists everyone; a real provider lists at most the signed-in member. */
   listSignInChoices(): Promise<SignInChoice[]>;
-  /** The headers that prove to the API who is calling; `{}` when signed out. Ask for them on every request. */
-  authHeaders(): Promise<Record<string, string>>;
+  /**
+   * The headers that prove to the API that this member is calling. Ask for them on every request. Reads the stored
+   * sign-in each time, and throws `SessionChangedError` when it is gone or someone else's.
+   */
+  authHeaders(memberId: string): Promise<Record<string, string>>;
+}
+
+/** The stored sign-in is no longer the one this session began with, usually because of another tab. Nothing was sent. */
+export class SessionChangedError extends Error {
+  constructor() {
+    super("The person signed in has changed.");
+    this.name = "SessionChangedError";
+  }
 }
 
 export type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

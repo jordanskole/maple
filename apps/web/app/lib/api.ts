@@ -1,4 +1,4 @@
-import { createApiClient, resolveApiUrl, type ApiClient, type IdentityProvider } from "@maple/identity";
+import { createApiClient, resolveApiUrl, type ApiClient } from "@maple/identity";
 import { getIdentityProvider, getProviderKind } from "./identity";
 
 let client: ApiClient | null = null;
@@ -10,12 +10,17 @@ export function getApiClient(): ApiClient {
 }
 
 /** The identity provider and the API, for SessionProvider, which opens a new client for each session. */
-export function connect(): { provider: IdentityProvider; openApi(onUnauthenticated: () => void): ApiClient } {
+export function connect() {
   const provider = getIdentityProvider();
   const baseUrl = resolveApiUrl(import.meta.env.VITE_API_URL, { kind: getProviderKind(), production: import.meta.env.PROD });
   return {
     provider,
-    openApi: (onUnauthenticated) =>
-      (client = createApiClient({ baseUrl, authHeaders: () => provider.authHeaders(), onUnauthenticated })),
+    openApi({ memberId, ...events }: { memberId: string; onUnauthenticated: () => void; onSessionChanged: () => void }): ApiClient {
+      client = createApiClient({ baseUrl, authHeaders: () => provider.authHeaders(memberId), ...events });
+      return client;
+    },
+    closeApi() {
+      client = null;
+    },
   };
 }

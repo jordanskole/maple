@@ -1,4 +1,4 @@
-import { createApiClient, type IdentityProvider } from "@maple/identity";
+import { createApiClient, SessionChangedError, type IdentityProvider } from "@maple/identity";
 import { SessionSchema } from "@maple/schema";
 import { describe, expect, it, vi } from "vitest";
 import { createSessionStore, type SessionBackend } from "./sessionStore";
@@ -16,11 +16,14 @@ function fakeProvider(signedInAs: string | null) {
   return {
     getIdentity: vi.fn(async () => (current ? identityOf(current) : null)),
     signIn: vi.fn(async (options?: { memberId?: string }) => identityOf((current = options!.memberId!))),
-    signOut: vi.fn(async () => {
-      current = null;
+    signOut: vi.fn(async (options?: { memberId?: string }) => {
+      if (!options?.memberId || options.memberId === current) current = null;
     }),
     listSignInChoices: vi.fn(async () => choices),
-    authHeaders: vi.fn(async (): Promise<Record<string, string>> => (current ? { "x-member": current } : {})),
+    authHeaders: vi.fn(async (memberId: string): Promise<Record<string, string>> => {
+      if (memberId !== current) throw new SessionChangedError();
+      return { "x-member": memberId };
+    }),
   } satisfies IdentityProvider;
 }
 
@@ -40,20 +43,23 @@ function setup(signedInAs: string | null, options: { fetch?: typeof fetch } = {}
   const clients: ReturnType<SessionBackend["openApi"]>[] = [];
   const clearCache = vi.fn(() => void log.push("clear"));
   const log: string[] = [];
+  const api = { open: false };
   const store = createSessionStore({
     connect: () => ({
       provider,
-      openApi: (onUnauthenticated) => {
-        const client = createApiClient({ baseUrl: "", authHeaders: provider.authHeaders, onUnauthenticated, fetch });
+      openApi: ({ memberId, ...events }) => {
+        const client = createApiClient({ baseUrl: "", authHeaders: () => provider.authHeaders(memberId), ...events, fetch });
         clients.push(client);
+        api.open = true;
         return client;
       },
+      closeApi: () => void (api.open = false),
     }),
     clearCache,
   });
   store.subscribe(() => log.push(store.getState().status));
   const reached = (status: string) => vi.waitFor(() => expect(store.getState().status).toBe(status));
-  return { store, provider, fetch, clients, clearCache, log, reached };
+  return { store, provider, fetch, clients, api, clearCache, log, reached };
 }
 
 describe("createSessionStore", () => {
@@ -171,5 +177,68 @@ describe("createSessionStore", () => {
     });
     await store.start();
     expect(store.getState()).toEqual({ status: "failed", message: "VITE_API_URL is not set" });
+  });
+
+  it("offers a way on when the sign-in page can't be opened", async () => {
+    const { store, provider } = setup(null);
+    await store.start();
+    provider.signIn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.signIn(PARENT);
+    expect(store.getState()).toEqual({ status: "failed", message: "Failed to fetch" });
+    await store.retry();
+    expect(store.getState()).toEqual({ status: "signed-out", choices });
+  });
+
+  it("can sign out while the API keeps failing", async () => {
+    const { store, reached } = setup(PARENT, { fetch: () => Promise.reject(new TypeError("Failed to fetch")) });
+    await store.start();
+    await reached("unavailable");
+    await store.signOut();
+    expect(store.getState()).toEqual({ status: "signed-out", choices });
+  });
+
+  it("closes the API client when the session ends", async () => {
+    const { store, api } = setup(PARENT);
+    await store.start();
+    expect(api.open).toBe(true);
+    await store.signOut();
+    expect(api.open).toBe(false);
+  });
+
+  it("starts again after a stop, as strict mode does", async () => {
+    const { store, log } = setup(PARENT);
+    const first = store.start();
+    store.stop();
+    await Promise.all([first, store.start()]);
+    expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: PARENT } });
+    expect(log.filter((entry) => entry === "signed-in")).toHaveLength(1);
+  });
+
+  it("ignores a reply after a stop", async () => {
+    const { store, fetch, log } = setup(PARENT);
+    let answer!: () => void;
+    fetch.mockImplementationOnce((url, init) => new Promise((resolve) => (answer = () => resolve(answerMe(url, init)))));
+    const started = store.start();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    store.stop();
+    answer();
+    await started;
+    expect(log).toEqual(["loading"]);
+  });
+
+  it("ends as the last person picked when two switches are answered out of order", async () => {
+    const { store, fetch } = setup(null);
+    await store.start();
+    const answers: (() => void)[] = [];
+    fetch.mockImplementation((url, init) => new Promise((resolve) => answers.push(() => resolve(answerMe(url, init)))));
+    const first = store.signIn(PARENT);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    const second = store.signIn(KID);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!();
+    await second;
+    answers[0]!();
+    await first;
+    expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: KID, permissions: ["only:Kid 1@self"] } });
   });
 });
