@@ -1,9 +1,12 @@
+import type { CloudEvent } from "@maple/schema";
 import { expect, it } from "vitest";
 import { FAIL, NOTES, reactorInputFor, WAIT_1H, WAIT_SHORT } from "../fixtures.js";
 import type { ScenarioHarness } from "./harness.js";
 
 type PersistedSnapshot = { value?: unknown; context?: { error?: string | null } };
 const snap = (stored: { snapshot: unknown } | null) => stored?.snapshot as PersistedSnapshot | undefined;
+
+const summarize = (event: CloudEvent) => [event.type, (event.data as { status?: string }).status].filter(Boolean).join(" ");
 
 /** The same scenarios on every harness (ADR 0001, item 8). */
 export function defineScenarios(harness: ScenarioHarness, timeout?: number): void {
@@ -13,6 +16,7 @@ export function defineScenarios(harness: ScenarioHarness, timeout?: number): voi
     const stored = await harness.getSnapshot(run.instanceId!);
     expect(stored?.status).toBe("done");
     expect(snap(stored)?.value).toBe("done");
+    if (run.records) expect(run.records.map(summarize)).toEqual(["Automation.Run.Started", "Automation.Action.Finished done", "Automation.Action.Finished done", "Automation.Run.Finished done"]);
   }, timeout);
 
   it(`(b) waits then finishes [${harness.name}]`, async () => {
@@ -28,6 +32,7 @@ export function defineScenarios(harness: ScenarioHarness, timeout?: number): voi
     const stored = await harness.getSnapshot(run.instanceId!);
     expect(stored?.status).toBe("failed");
     expect(snap(stored)?.context?.error).toContain("failing on purpose");
+    if (run.records) expect(run.records.map(summarize).slice(-2)).toEqual(["Automation.Action.Finished failed", "Automation.Run.Finished failed"]);
   }, timeout);
 
   if (harness.startTwice) {

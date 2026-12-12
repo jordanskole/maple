@@ -1,10 +1,19 @@
-import { getActionForState, validateAutomationConfig, type AutomationConfig, type Registries } from "@maple/schema";
+import {
+  ACTION_FINISHED,
+  getActionForState,
+  RUN_FINISHED,
+  RUN_STARTED,
+  validateAutomationConfig,
+  type AutomationConfig,
+  type Registries,
+} from "@maple/schema";
 import type { InstanceStore } from "./instances/store.js";
 import { runMachine, type RunMachineResult } from "./machine/run-machine.js";
+import { openRunLog, type RunRecorder } from "./records/recorder.js";
 import type { ReactorInput, ReactorResult, RunContext } from "./run/types.js";
 
 /** `registries` decide which events and actions a config may use (see runnerLibraries), and hold what each action does. */
-export type ReactorDeps = { instances: InstanceStore; registries: Registries; executionName: string };
+export type ReactorDeps = { instances: InstanceStore; registries: Registries; recorder: RunRecorder; executionName: string };
 
 type Validation = { ok: true; config: AutomationConfig } | { ok: false; issues: string[] };
 
@@ -26,9 +35,10 @@ function messageOf(error: unknown): string {
  * Prior Art's reactor: walk one automation run from its trigger to the end. The
  * machine is the progress tracker; the snapshot is saved after every machine step.
  * Each phase is a named step, so a resumed run replays them from their saved results.
+ * The run log gets a record at the start, after each action and at the end.
  */
 export async function runReactor(ctx: RunContext, input: ReactorInput, deps: ReactorDeps): Promise<ReactorResult> {
-  const { instances, registries, executionName } = deps;
+  const { instances, registries, recorder, executionName } = deps;
 
   const instance = await ctx.step("load-instance", () =>
     instances.loadOrCreate({
@@ -44,17 +54,34 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
   // that raced): stop before running anything, so no action runs twice.
   if (!instance.owner) return { instanceId: instance.id, status: instance.status, duplicate: true };
 
+  const { definition, version, event, householdId } = input;
+  const log = await openRunLog(ctx, recorder, { householdId, automationId: definition.id, runId: instance.id });
+  await log.append(RUN_STARTED, {
+    name: definition.name,
+    version: version.version,
+    config: version.config,
+    eventId: event.id,
+    eventSource: event.source,
+    eventType: event.type,
+    eventData: event.data,
+  });
+  /** Fail the run, so it is listed as failed. */
+  const fail = async (error: string): Promise<never> => {
+    await log.append(RUN_FINISHED, { status: "failed", error });
+    throw new Error(error);
+  };
+
   const validation = await ctx.step<Validation>("validate-config", async () => {
     const result = validateAutomationConfig(input.version.config, registries);
     return result.ok ? { ok: true, config: result.config } : { ok: false, issues: result.issues };
   });
   if (!validation.ok) {
+    const error = `Invalid automation config: ${validation.issues.join("; ")}`;
     await ctx.step("save-snapshot-invalid", async () => {
-      await instances.save(instance.id, null, "failed", `Invalid automation config: ${validation.issues.join("; ")}`);
+      await instances.save(instance.id, null, "failed", error);
       return null;
     });
-    // Fail the run, as an action failure does, so it is listed as failed.
-    throw new Error(`Invalid automation config: ${validation.issues.join("; ")}`);
+    return fail(error);
   }
   const { config } = validation;
 
@@ -79,7 +106,9 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     if (!action) throw new Error(`No action for state "${machine.stateName}"`);
     const { type, ...params } = action;
 
+    const startedAt = log.lastWrittenAt();
     let failure: string | null = null;
+    let output: unknown = null;
     if (type === "wait") {
       await ctx.wait(`wait-${n}`, Number(params.durationMs));
     } else {
@@ -92,6 +121,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
         });
         // Outside the step, so a result of the wrong shape does not repeat the action.
         if (!def?.output?.safeParse(result).success) throw new Error(`Action "${type}" returned an unexpected result`);
+        output = result;
       } catch (error) {
         failure = messageOf(error);
       }
@@ -107,8 +137,20 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     );
     await save(`save-snapshot-${n}`, machine, failure);
 
-    if (failure !== null) throw new Error(`Action ${n} (${type}) failed: ${failure}`);
+    await log.append(ACTION_FINISHED, {
+      position: n,
+      actionType: type,
+      status: failure === null ? "done" : "failed",
+      startedAt,
+      output,
+      error: failure,
+    });
+
+    if (failure !== null) return fail(`Action ${n} (${type}) failed: ${failure}`);
   }
+
+  await log.append(RUN_FINISHED, { status: "done", error: null });
+  if (log.lost() > 0) throw new Error(`Run log incomplete: ${log.lost()} record(s) could not be written`);
 
   return { instanceId: instance.id, status: machine.status };
 }
