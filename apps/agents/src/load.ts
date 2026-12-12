@@ -5,6 +5,7 @@ import {
   type Agent,
   type AgentConfig,
   type AgentSummary,
+  type RoomMember,
 } from "@maple/schema";
 
 export type LoadedAgent = { agent: Agent; versionId: string; version: number; config: AgentConfig };
@@ -80,4 +81,9 @@ export async function principalNames(
     ...members.map((m) => [m.id, { name: m.displayName, kind: "member" }] as const),
     ...agents.map((a) => [a.id, { name: a.displayName, kind: "agent" }] as const),
   ]);
+}
+
+/** The same, for a stored room: from its own members, so nothing is looked up across households. */
+export function memberNames(members: readonly RoomMember[]): Map<string, PrincipalName> {
+  return new Map(members.map((m) => [m.principalId, { name: m.displayName, kind: m.kind }]));
 }

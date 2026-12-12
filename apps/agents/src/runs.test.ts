@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
-import { AgentRun, RunRegistry, TooManyRunsError, type Envelope } from "./runs.js";
+import { AgentRun, RunRegistry, TooManyRunsError, type Envelope, type SaveAnswer } from "./runs.js";
 
 const VERSION_ID = "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7d";
+const MESSAGE_ID = "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7e";
 
 const textEvent = (text: string) =>
   ({
@@ -10,10 +11,16 @@ const textEvent = (text: string) =>
     event: { type: "modelContentBlockDeltaEvent", delta: { type: "textDelta", text } },
   }) as unknown as AgentStreamEvent;
 
-const resultEvent = (text: string) =>
+const resultEvent = (text: string, stopReason = "endTurn") =>
   ({
     type: "agentResultEvent",
-    result: { stopReason: "endTurn", lastMessage: { content: [{ type: "textBlock", text }] } },
+    result: { stopReason, lastMessage: { content: [{ type: "textBlock", text }] } },
+  }) as unknown as AgentStreamEvent;
+
+const redactEvent = (text: string) =>
+  ({
+    type: "modelStreamUpdateEvent",
+    event: { type: "modelRedactionEvent", outputRedaction: { replaceContent: text } },
   }) as unknown as AgentStreamEvent;
 
 async function* stream(...events: AgentStreamEvent[]): AsyncGenerator<AgentStreamEvent> {
@@ -227,5 +234,93 @@ describe("RunRegistry", () => {
     expect(run.finished).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     expect(run.signal.aborted).toBe(false);
+  });
+});
+
+describe("RunRegistry with a save", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const saves = () => vi.fn<SaveAnswer>(async () => MESSAGE_ID);
+
+  it("finishes and saves with nobody listening", async () => {
+    vi.useFakeTimers();
+    const save = saves();
+    const run = new RunRegistry().start(
+      (signal) =>
+        (async function* () {
+          yield textEvent("Slow ");
+          await new Promise((resolve) => setTimeout(resolve, 60_000));
+          yield resultEvent(signal.aborted ? "" : "Slow answer", signal.aborted ? "cancelled" : "endTurn");
+        })(),
+      VERSION_ID,
+      save,
+    );
+    // A reader who leaves must not start the countdown either.
+    run.subscribe(0, () => {})();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(run.signal.aborted).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(save).toHaveBeenCalledOnce();
+    expect(run.finished).toBe(true);
+    expect((await collect(run)).at(-1)).toMatchObject({ status: "complete", text: "Slow answer", messageId: MESSAGE_ID });
+  });
+
+  it("still cancels a run over the time limit", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const run = new RunRegistry().start(hang, VERSION_ID, async () => null);
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(run.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.signal.aborted).toBe(true);
+    expect(await collect(run)).toEqual([{ id: 1, v: 1, type: "final", status: "error", text: "", agentVersionId: VERSION_ID }]);
+  });
+
+  it("stays open until the save ends, and the time limit doesn't stop a save that has begun", async () => {
+    vi.useFakeTimers();
+    const registry = new RunRegistry({ maxOpenRuns: 1, runTimeoutMs: 1_000 });
+    const run = registry.start(
+      () => stream(textEvent("Hi"), resultEvent("Hi")),
+      VERSION_ID,
+      () => new Promise((resolve) => setTimeout(() => resolve(MESSAGE_ID), 10_000)),
+    );
+    const seen: Envelope[] = [];
+    run.subscribe(0, (event) => seen.push(event));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(seen.map((e) => e.type)).toEqual(["text"]);
+    expect(registry.full).toBe(true);
+    expect(run.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.at(-1)).toMatchObject({ type: "final", status: "complete", messageId: MESSAGE_ID });
+    expect(registry.full).toBe(false);
+  });
+
+  it("gives the save what the reader saw, without redacted text", async () => {
+    const save = saves();
+    const events = [textEvent("The secret"), redactEvent("[removed]"), textEvent(" and more")];
+    await collect(new RunRegistry().start(() => stream(...events, resultEvent("", "maxTokens")), VERSION_ID, save));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: "incomplete", text: "" }), "[removed] and more");
+  });
+
+  it("names no message when nothing was saved, and keeps the status", async () => {
+    const final = (await collect(new RunRegistry().start(() => stream(resultEvent("  ")), VERSION_ID, async () => null))).at(-1);
+    expect(final).toMatchObject({ type: "final", status: "complete" });
+    expect(final).not.toHaveProperty("messageId");
+  });
+
+  it("sends an error final when saving fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = new RunRegistry().start(() => stream(resultEvent("Private answer")), VERSION_ID, async () => {
+      throw new Error("disk full");
+    });
+    expect(await collect(run)).toEqual([{ id: 1, v: 1, type: "final", status: "error", text: "", agentVersionId: VERSION_ID }]);
+    expect(log).toHaveBeenCalledOnce();
+    expect(String(log.mock.calls[0]?.[0])).toContain(run.id);
+    expect(log.mock.calls[0]?.[1]).toMatchObject({ message: "disk full" });
+    expect(log.mock.calls.flat().map(String).join()).not.toContain("Private answer");
   });
 });
