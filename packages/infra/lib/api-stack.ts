@@ -3,6 +3,7 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-
 import * as apigateway from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import type * as cognito from "aws-cdk-lib/aws-cognito";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -12,11 +13,15 @@ import { DATABASE_URL_PARAMETER, nodeFunctionDefaults, readDatabaseUrlStatements
 
 const teamEntry = path.join(repoRoot, "apps/functions/src/team/lambda.ts");
 
-/** `webUrls`: the web app's URLs, as `IdentityStack` takes them. Only their origins may call the API from a browser. */
+/**
+ * `webUrls`: the web app's URLs, as `IdentityStack` takes them. Only their origins may call the API from a browser.
+ * `domain`: the API's own address, with an issued certificate for it in the stack's Region. Without it, AWS's address.
+ */
 export type ApiStackProps = StackProps & {
   userPool: cognito.UserPool;
   webClient: cognito.UserPoolClient;
   webUrls: string[];
+  domain?: { name: string; certificateArn: string };
 };
 
 /**
@@ -25,6 +30,9 @@ export type ApiStackProps = StackProps & {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
+    if (props.domain && !props.domain.certificateArn.startsWith(`arn:aws:acm:${this.region}:`)) {
+      throw new Error(`apiCertificateArn must be a certificate in ${this.region}, got "${props.domain.certificateArn}"`);
+    }
 
     const team = new NodejsFunction(this, "Team", {
       entry: teamEntry,
@@ -66,7 +74,17 @@ export class ApiStack extends Stack {
         allowMethods: [GET, POST, PUT, PATCH, DELETE],
       },
     });
-    api.addStage("DefaultStage", { autoDeploy: true, throttle: { rateLimit: 10, burstLimit: 20 } });
+    const domainName =
+      props.domain &&
+      new apigateway.DomainName(this, "Domain", {
+        domainName: props.domain.name,
+        certificate: acm.Certificate.fromCertificateArn(this, "Certificate", props.domain.certificateArn),
+      });
+    api.addStage("DefaultStage", {
+      autoDeploy: true,
+      throttle: { rateLimit: 10, burstLimit: 20 },
+      domainMapping: domainName && { domainName },
+    });
 
     // The five methods, never ANY or $default: those would also catch OPTIONS, and API Gateway could no longer answer
     // preflight requests, which carry no token.
@@ -79,6 +97,8 @@ export class ApiStack extends Stack {
     });
 
     // The origin only, for the web app's VITE_API_URL.
-    new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
+    new CfnOutput(this, "ApiUrl", { value: props.domain ? `https://${props.domain.name}` : api.apiEndpoint });
+    // What the domain's CNAME record points at.
+    if (domainName) new CfnOutput(this, "ApiDomainTarget", { value: domainName.regionalDomainName });
   }
 }

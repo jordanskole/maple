@@ -1,10 +1,11 @@
 # @maple/infra
 
-CDK in TypeScript for the AWS side. Three stacks, plus an optional fourth:
+CDK in TypeScript for the AWS side. Three stacks, plus two optional ones:
 
 - `MapleRunner` (`lib/runner-stack.ts`): the automation runner from `apps/durable-functions`.
 - `MapleIdentity` (`lib/identity-stack.ts`): sign-in. One Cognito user pool (Essentials plan), a prefix domain with managed login, the web app's public PKCE client, and the pre token generation trigger from `@maple/identity` (`src/aws/pre-token-generation.ts`), which puts the linked member into the ID token.
 - `MapleApi` (`lib/api-stack.ts`): the household app's API. An API Gateway HTTP API whose JWT authorizer accepts only tokens for the `MapleIdentity` pool's web client, in front of one Lambda, `apps/functions/src/team/lambda.ts`.
+- `MapleWeb` (`lib/web-stack.ts`): only with `-c web=on -c webDomain=<domain> -c webCertificateArn=<arn>`. The built `apps/web` in a private bucket behind CloudFront, at the domain, with `www` redirecting to it. The deploy workflow builds the site from the other stacks' outputs, then deploys this last; it runs only when the repository variables `WEB_DOMAIN` and `WEB_CERTIFICATE_ARN` are set. The real domain is never written in the repo.
 - `MapleGitHubDeploy` (`lib/github-deploy-stack.ts`): only when deployed with `-c githubSubject=<sub_claim_prefix>`, the repo's OIDC subject prefix from `gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix` (with GitHub's immutable subjects it is `repo:owner@id/name@id`, not `repo:owner/name`). The GitHub Actions OIDC provider and a deploy role that trusts only `v*` tags of that repo, and can only assume the CDK bootstrap roles and read `/maple/deploy/migrate-database-url`. The bootstrap roles can change anything in the account, so pushing a `v*` tag is a deploy: tag creation is restricted to the owner by a GitHub ruleset. Deployed by hand once (ask Jordan first); `.github/workflows/deploy.yml` never deploys it, so CI cannot widen its own trust. Its `DeployRoleArn` output is the repository variable `AWS_DEPLOY_ROLE_ARN`.
 
 The stacks are wired in `lib/app.ts` (`addStacks`); `bin/app.ts` only calls it. Shared function settings and the database-URL grant live in `lib/node-function.ts`.
@@ -21,7 +22,10 @@ The stacks are wired in `lib/app.ts` (`addStacks`); `bin/app.ts` only calls it. 
 - **`MapleApi` routes name their five methods**, never `ANY` or `$default`: those would catch `OPTIONS` and put preflight requests behind the authorizer. API Gateway answers preflight itself and ignores any CORS header the Lambda sends, so CORS is set only here.
 - **The API's Lambda may call seven Cognito actions, on this pool only.** They match the calls in `cognitoAccountStore` (`@maple/identity/aws`); a new call there needs its action in `lib/api-stack.ts`.
 - **`MapleApi` has one stage throttle**, 10 requests a second with a burst of 20, shared by everyone. There is no per-person limit yet.
-- **Web URLs** (with a trailing slash): `http://localhost:3000/` is always a callback and sign-out URL, and its origin may call the API; add deployed ones with `-c webUrls=https://a/,https://b/`.
+- **Web URLs** (with a trailing slash): `http://localhost:3000/` is always a callback and sign-out URL, and its origin may call the API; `-c webDomain=<domain>` adds the hosted app's; add any others with `-c webUrls=https://a/,https://b/`.
+- **`MapleWeb`'s certificate and DNS records are made by hand.** CloudFront needs the certificate in `us-east-1`, where this project cannot run `cdk bootstrap`, so request it once with the CLI (for the domain and `www.`) and keep its validation records in DNS, which renewal needs. The domain's ALIAS record and `www`'s CNAME point at the `DistributionDomainName` output.
+- **`MapleApi`'s own address is optional:** `-c apiDomain=<domain> -c apiCertificateArn=<arn>`, with a certificate made by hand in `us-east-2` (API Gateway reads it there, unlike CloudFront). `ApiUrl` becomes that address, and its CNAME points at the `ApiDomainTarget` output. AWS's own address keeps working. Deploying without the flags removes the domain.
+- **Old web assets are never deleted**, so a tab opened before a release can still load its chunks.
 - `MapleIdentity`'s outputs (`UserPoolId`, `UserPoolClientId`, `HostedDomainUrl`, `Issuer`) feed `apps/web/.env` and the account scripts in `@maple/identity`. `MapleApi` outputs `ApiUrl`, the API's origin, which is the web app's `VITE_API_URL`.
 - **Use the npm scripts** (`npm run synth|diff|deploy --workspace=@maple/infra -- <cdk args>`), not bare `cdk`: they build `@maple/prisma` and the other workspaces the bundle needs first, so a fresh clone or a schema change never ships a stale Prisma client.
 - `npm test --workspace=@maple/infra` synthesizes and checks the template; it creates nothing. `cdk synth` also creates nothing. `cdk bootstrap` and `cdk deploy` create resources: ask Jordan first.

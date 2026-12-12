@@ -26,4 +26,4 @@ packages/prisma/src/generated
 CLAUDE.local.md
 
 # CDK
-cdk.out
+cdk.out*

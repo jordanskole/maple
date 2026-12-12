@@ -10,11 +10,15 @@
 # MapleApi with their defaults (timer off, test entries off). MapleApi comes
 # after MapleIdentity, whose user pool it uses. Never MapleGitHubDeploy.
 # Synthesizing first means a build error stops the run before the database
-# changes.
+# changes. Last, if WEB_DOMAIN is set: build apps/web with those stacks' outputs
+# and deploy it as MapleWeb.
 #
 # Repository variables: AWS_DEPLOY_ROLE_ARN (required), WEB_URLS (optional,
 # comma-separated web app URLs passed as -c webUrls, for sign-in and the API's
-# CORS).
+# CORS), WEB_DOMAIN (optional: the web app's address, which is added to those
+# URLs) and WEB_CERTIFICATE_ARN (required with WEB_DOMAIN; in us-east-1),
+# API_DOMAIN and API_CERTIFICATE_ARN (optional, both or neither: the API's
+# address; in us-east-2).
 name: Deploy
 
 on:
@@ -84,8 +88,14 @@ jobs:
       - name: Build and synthesize
         env:
           WEB_URLS: ${{ vars.WEB_URLS }}
+          WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+          API_CERTIFICATE_ARN: ${{ vars.API_CERTIFICATE_ARN }}
         run: |
           args=()
+          if [ -n "$API_DOMAIN" ]; then args+=(-c "apiDomain=$API_DOMAIN"); fi
+          if [ -n "$API_CERTIFICATE_ARN" ]; then args+=(-c "apiCertificateArn=$API_CERTIFICATE_ARN"); fi
+          if [ -n "$WEB_DOMAIN" ]; then args+=(-c "webDomain=$WEB_DOMAIN"); fi
           if [ -n "$WEB_URLS" ]; then args+=(-c "webUrls=$WEB_URLS"); fi
           npm run synth --workspace=@maple/infra -- --quiet "${args[@]}"
 
@@ -100,4 +110,26 @@ jobs:
 
       - name: Deploy the stacks
         working-directory: packages/infra
-        run: npx cdk deploy --app cdk.out MapleRunner MapleIdentity MapleApi --require-approval never
+        run: npx cdk deploy --app cdk.out MapleRunner MapleIdentity MapleApi --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
+
+      # VITE_* values are public: they are built into the JavaScript every visitor downloads.
+      - name: Build the web app
+        if: ${{ vars.WEB_DOMAIN != '' }}
+        run: |
+          output() { jq -er --arg stack "$1" --arg key "$2" '.[$stack][$key]' "$RUNNER_TEMP/outputs.json"; }
+          VITE_COGNITO_AUTHORITY=$(output MapleIdentity Issuer)
+          VITE_COGNITO_CLIENT_ID=$(output MapleIdentity UserPoolClientId)
+          VITE_COGNITO_DOMAIN=$(output MapleIdentity HostedDomainUrl)
+          VITE_API_URL=$(output MapleApi ApiUrl)
+          export VITE_COGNITO_AUTHORITY VITE_COGNITO_CLIENT_ID VITE_COGNITO_DOMAIN VITE_API_URL
+          VITE_IDENTITY_PROVIDER=cognito npx turbo run build --filter=@maple/web
+
+      - name: Deploy the web app
+        if: ${{ vars.WEB_DOMAIN != '' }}
+        working-directory: packages/infra
+        env:
+          WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+          WEB_CERTIFICATE_ARN: ${{ vars.WEB_CERTIFICATE_ARN }}
+        run: |
+          npx cdk deploy MapleWeb --exclusively --require-approval never --output cdk.out.web \
+            -c web=on -c "webDomain=$WEB_DOMAIN" -c "webCertificateArn=$WEB_CERTIFICATE_ARN"

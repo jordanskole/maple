@@ -17,7 +17,7 @@ export default tseslint.config(
       "**/prisma/migrations/**",
       ".agents/**",
       ".superpowers/**",
-      "**/cdk.out/**",
+      "**/cdk.out*/**",
       "apps/durable-functions/test/lint/*.fixture.ts",
     ],
   },

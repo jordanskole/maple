@@ -125,4 +125,29 @@ describe("ApiStack", () => {
     template.hasOutput("ApiUrl", { Value: { "Fn::GetAtt": [apiId, "ApiEndpoint"] } });
     expect(Object.keys(template.findOutputs("*"))).toEqual(["ApiUrl"]);
   });
+
+  describe("with its own domain", () => {
+    const certificateArn = "arn:aws:acm:us-east-2:000000000000:certificate/11111111-2222-3333-4444-555555555555";
+    const withDomain = (arn: string) => {
+      const app = new App();
+      const { userPool, webClient } = new IdentityStack(app, "Identity", { env, webUrls });
+      const domain = { name: "api.maple.example", certificateArn: arn };
+      return Template.fromStack(new ApiStack(app, "Api", { env, webUrls, userPool, webClient, domain }));
+    };
+
+    it("maps the domain to the throttled stage, and outputs it as ApiUrl", () => {
+      const own = withDomain(certificateArn);
+      own.hasResourceProperties("AWS::ApiGatewayV2::DomainName", {
+        DomainName: "api.maple.example",
+        DomainNameConfigurations: [{ CertificateArn: certificateArn, EndpointType: "REGIONAL" }],
+      });
+      own.hasResourceProperties("AWS::ApiGatewayV2::ApiMapping", { Stage: "$default" });
+      own.hasOutput("ApiUrl", { Value: "https://api.maple.example" });
+      expect(Object.keys(own.findOutputs("*")).sort()).toEqual(["ApiDomainTarget", "ApiUrl"]);
+    });
+
+    it("refuses a certificate in another Region", () => {
+      expect(() => withDomain(certificateArn.replace("us-east-2", "us-east-1"))).toThrow(/us-east-2/);
+    });
+  });
 });
