@@ -31,10 +31,4 @@ An always-on, headless **Jetson Orin** in the house that acts as the family's ho
 ## Limits
 - Running cost target: about $50 a month.
 
-## The team building it
-- **chief-of-staff** — macro strategy, decisions, sequencing; delegates.
-- **product** — what we want and why.
-- **architect** — big building blocks (orchestration, local vs cloud, integration patterns).
-- **workers** — implementation, spawned and named by Jordan in their own terminals.
-
 Most of this is still undecided; see `open-questions/`.

@@ -15,10 +15,10 @@ History lives in `decisions.md` and `delegations/`; this file says only where th
 - On the Orin: remove the disabled Matrix service and its data when convenient.
 - Neon, by hand, before real mail goes in: read the terms, turn on two-step sign-in, set the compute maximum to the smallest size and a spending alert so the capped card is not the first thing to trip. (The paid no-minimum plan and the capped card are decided and in place; see decisions.md.) A nightly export of the database to S3 must be running before real mail goes in; it is not built yet and belongs with the next runner pass.
 - Confirm or change: events stored as JSON in S3 against the Parquet rule; the third storage bucket and whether hearth's appointments, tasks and people stay in SQL (`open-questions/data-store.md`); the model ladder (`open-questions/model-ladder.md`); what he had in mind for Firecracker (`open-questions/firecracker.md`); whether a spend limit is set on the AWS project (`open-questions/spend-limit-behaviour.md`).
-- Whether to brief product: agent naming (`open-questions/agent-hatching.md`), how approval reads in the chat, how a small child signs in.
+- Open product questions: agent naming (`open-questions/agent-hatching.md`), how approval reads in the chat, how a small child signs in.
 - Optional: delete the local backup of the pre-rewrite git history (never push from it).
 
-**Next passes to brief (chief-of-staff's proposed order; not decided)**
+**Next passes (proposed order; not decided)**
 1. Runner: await with callback and timeout (the approval step), condition and retry; a trigger that lets Neon sleep instead of the 10-minute timer; the open risks in the runner's delegation file.
 2. Decide the family chat's backend now that Matrix is dropped (`open-questions/chat-interface.md`); the lean is our own on the `@maple/schema` message shape.
 3. Join chat to the runner: a message becomes a typed event, and an approval tap resumes a waiting run.
