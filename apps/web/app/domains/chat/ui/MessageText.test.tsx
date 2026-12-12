@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import MessageText from "./MessageText";
+
+afterEach(cleanup);
+
+function show(body: string): HTMLElement {
+  const { container } = render(
+    <ChakraProvider value={defaultSystem}>
+      <MessageText body={body} />
+    </ChakraProvider>,
+  );
+  return container;
+}
+
+/** Everything the supported set does not allow. */
+const UNSUPPORTED = "h1, h2, b, i, img, table, hr, input, script, a, strong, em, del, code, pre, blockquote, ul, ol";
+
+describe("supported Markdown", () => {
+  it.each([
+    ["**b**", "strong"],
+    ["*i*", "em"],
+    ["~~s~~", "del"],
+    ["`c`", "code"],
+    ["> q", "blockquote"],
+    ["- a", "ul"],
+    ["1. a", "ol"],
+    ["```\ncode\n```", "pre"],
+  ])("renders %s", (body, tag) => {
+    expect(show(body).querySelector(tag)).not.toBeNull();
+  });
+
+  it("keeps a single line break", () => {
+    expect(show("a\nb").querySelectorAll("br")).toHaveLength(1);
+  });
+
+  it("renders a half-streamed answer", () => {
+    expect(() => show("**bold and ```ts\nconst")).not.toThrow();
+  });
+});
+
+describe("unsupported Markdown shows as typed", () => {
+  it.each([
+    "# Title",
+    "<b>hi</b>",
+    "![x](https://a.example/p.png)",
+    "| a |\n|---|\n| b |",
+    "[x](javascript:alert(1))",
+  ])("shows %j as it was typed, with no element for it", (body) => {
+    const container = show(body);
+    expect(container.textContent).toContain(body.split("\n")[0]);
+    expect(container.querySelector("h1, b, img, table, a")).toBeNull();
+  });
+
+  it.each([
+    "---",
+    "[x]: https://a.example",
+    "![x][r]\n\n[r]: https://a.example/p.png",
+    "<script>alert(1)</script>",
+    "Text[^1]\n\n[^1]: a note",
+    "<div>\nhi\n</div>",
+    "| a | b |\n|---|---|\n| c | d |",
+  ])("shows %j in full, line breaks included", (body) => {
+    const container = show(body);
+    const text = Array.from(container.querySelectorAll("p"))
+      .map((p) => p.innerHTML.replace(/<br>/g, "\n"))
+      .join("\n")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+    expect(text.replace(/\s+/g, " ")).toContain(body.replace(/\s+/g, " ").split("\n\n")[0]);
+    expect(container.querySelector(UNSUPPORTED)).toBeNull();
+  });
+
+  it("shows a task list's box as text in a list item", () => {
+    const container = show("- [ ] milk\n- [x] eggs");
+    const items = container.querySelectorAll("li");
+    expect(items).toHaveLength(2);
+    expect(items[0]?.textContent).toBe("[ ] milk");
+    expect(items[1]?.textContent).toBe("[x] eggs");
+    expect(container.querySelector("input")).toBeNull();
+  });
+
+  it("shows an empty task item's box", () => {
+    expect(show("- [ ]").querySelector("li")?.textContent).toBe("[ ]");
+  });
+
+  it("keeps two unsupported blocks apart", () => {
+    const paragraphs = Array.from(show("# a\n# b\n\n---\n\n[x]: https://a.example").querySelectorAll("p"));
+    expect(paragraphs.map((p) => p.textContent)).toEqual(["# a", "# b", "---", "[x]: https://a.example"]);
+  });
+
+  it("keeps the line breaks around inline HTML", () => {
+    const container = show("one\n<b>x</b>\ntwo");
+    expect(container.querySelectorAll("br")).toHaveLength(2);
+    expect(container.textContent).toBe("one\n<b>x</b>\ntwo");
+  });
+
+  it("shows unsupported nodes inside quotes, lists, emphasis and links", () => {
+    const container = show("> # q\n\n- ![x](https://a.example/p.png)\n\n**bold ![y](https://a.example/q.png)**\n\n[![z](https://a.example/r.png)](https://b.example)");
+    expect(container.querySelector("img, h1")).toBeNull();
+    expect(container.querySelector("blockquote")?.textContent).toContain("# q");
+    expect(container.querySelector("li")?.textContent).toContain("![x](https://a.example/p.png)");
+    expect(container.querySelector("strong")?.textContent).toContain("![y](https://a.example/q.png)");
+    expect(container.querySelector("a")?.textContent).toBe("![z](https://a.example/r.png)");
+  });
+});
+
+describe("links", () => {
+  it("opens a safe link in a new tab", () => {
+    const link = show("[x](https://a.example/p)").querySelector("a");
+    expect(link?.getAttribute("href")).toBe("https://a.example/p");
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it.each([
+    ["[x](mailto:a@b.example)", "mailto:a@b.example"],
+    ["[x](HTTPS://a.example/)", "https://a.example/"],
+    ["see https://a.example/x now", "https://a.example/x"],
+    ["see www.a.example now", "http://www.a.example/"],
+    ["write a@b.example now", "mailto:a@b.example"],
+  ])("links %s", (body, href) => {
+    expect(show(body).querySelector("a")?.getAttribute("href")).toBe(href);
+  });
+
+  it.each([
+    "[x](javascript:alert(1))",
+    "[x](JaVaScRiPt:alert(1))",
+    "[x]( javascript:alert(1))",
+    "[x](<\u0001javascript:alert(1)>)",
+    "[x](&#106;avascript:alert(1))",
+    "[x](&#x6A;avascript:alert(1))",
+    "[x](java&#9;script:alert(1))",
+    "[x](\\javascript:alert(1))",
+    "[x](data:text/html;base64,AAAA)",
+    "[x](vbscript:msgbox)",
+    "[x](/relative/path)",
+    "[x](#anchor)",
+    "[x](//evil.example/p)",
+    "[x](page.html)",
+    "[x][r]\n\n[r]: javascript:alert(1)",
+    "[**x**](javascript:alert(1))",
+  ])("shows %j as typed", (body) => {
+    const container = show(body);
+    expect(container.querySelector("a, strong")).toBeNull();
+    expect(container.textContent).toContain(body.split("\n")[0]);
+  });
+});
