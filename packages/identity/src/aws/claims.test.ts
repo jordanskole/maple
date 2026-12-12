@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import { CLAIMS, memberClaims } from "./claims.js";
 
 describe("memberClaims", () => {
-  it("puts the member's id, household, role and name into the maple claims", () => {
+  it("puts the member's id, household and name into the maple claims", () => {
     const parent = PLACEHOLDER_MEMBERS[0]!;
     expect(memberClaims(parent)).toEqual({
       [CLAIMS.memberId]: parent.id,
       [CLAIMS.householdId]: parent.householdId,
-      [CLAIMS.role]: "parent",
       [CLAIMS.displayName]: parent.displayName,
     });
   });
@@ -17,13 +16,12 @@ describe("memberClaims", () => {
     expect(CLAIMS).toEqual({
       memberId: "maple:memberId",
       householdId: "maple:householdId",
-      role: "maple:role",
       displayName: "maple:displayName",
     });
   });
 
-  it("refuses a member whose role is not a known role", () => {
+  it("refuses a member with no display name", () => {
     const parent = PLACEHOLDER_MEMBERS[0]!;
-    expect(() => memberClaims({ ...parent, role: "admin" as never })).toThrow();
+    expect(() => memberClaims({ ...parent, displayName: "" })).toThrow();
   });
 });

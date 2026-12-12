@@ -26,9 +26,11 @@ export default function SignInPicker({
               onClick={() => onChoose(choice.memberId)}
             >
               <Text>{choice.displayName}</Text>
-              <Text color="fg.muted" fontSize="xs">
-                {choice.role}
-              </Text>
+              {choice.detail && (
+                <Text color="fg.muted" fontSize="xs">
+                  {choice.detail}
+                </Text>
+              )}
             </Button>
           ))}
         </Stack>

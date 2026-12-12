@@ -21,15 +21,16 @@ describe("placeholder household", () => {
   });
 
   it("has two parents and three kids", () => {
-    expect(PLACEHOLDER_MEMBERS.filter((member) => member.role === "parent")).toHaveLength(2);
-    expect(PLACEHOLDER_MEMBERS.filter((member) => member.role === "kid")).toHaveLength(3);
+    expect(PLACEHOLDER_MEMBERS.filter((member) => member.starterRole === "parent")).toHaveLength(2);
+    expect(PLACEHOLDER_MEMBERS.filter((member) => member.starterRole === "kid")).toHaveLength(3);
   });
 
   it("uses unique UUID v7 ids in the same household", () => {
     const ids = PLACEHOLDER_MEMBERS.map((member) => member.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const member of PLACEHOLDER_MEMBERS) {
-      expect(MemberSchema.parse(member)).toEqual(member);
+      const { starterRole: _starterRole, ...stored } = member;
+      expect(MemberSchema.parse(member)).toEqual(stored);
       expect(member.id).toMatch(UUID_V7);
       expect(member.householdId).toBe(PLACEHOLDER_HOUSEHOLD.id);
     }

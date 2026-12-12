@@ -16,7 +16,7 @@ try {
   });
   await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
   for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
-  const author = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent");
+  const author = PLACEHOLDER_MEMBERS.find((member) => member.starterRole === "parent");
   if (!author) throw new Error("The placeholder household has no parent");
 
   let created = 0;

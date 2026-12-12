@@ -2,8 +2,8 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { SessionProvider } from "~/domains/identity";
+import { connect } from "~/lib/api";
 import { ColorModeProvider } from "~/lib/colorMode";
-import { getIdentityProvider } from "~/lib/identity";
 import ToasterHost from "~/lib/ToasterHost";
 
 const queryClient = new QueryClient();
@@ -39,7 +39,7 @@ function RootComponent() {
     <ChakraProvider value={defaultSystem}>
       <ColorModeProvider>
         <QueryClientProvider client={queryClient}>
-          <SessionProvider createProvider={getIdentityProvider}>
+          <SessionProvider connect={connect}>
             <Outlet />
           </SessionProvider>
           <ToasterHost />

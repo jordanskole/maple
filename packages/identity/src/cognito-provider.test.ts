@@ -1,15 +1,14 @@
-import { PLACEHOLDER_MEMBERS, permissionsForRole } from "@maple/schema";
+import { PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { ErrorResponse } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
 import { CLAIMS } from "./aws/claims.js";
-import { CognitoIdentityProvider, resolveProviderKind, sessionFromClaims, type OidcClient } from "./cognito-provider.js";
+import { CognitoIdentityProvider, identityFromClaims, resolveProviderKind, type OidcClient } from "./cognito-provider.js";
 
 const parent = PLACEHOLDER_MEMBERS[0]!;
 const parentClaims = {
   sub: "cognito-sub",
   [CLAIMS.memberId]: parent.id,
   [CLAIMS.householdId]: parent.householdId,
-  [CLAIMS.role]: parent.role,
   [CLAIMS.displayName]: parent.displayName,
 };
 const config = {
@@ -19,7 +18,7 @@ const config = {
   redirectUri: "http://localhost:3000/",
 };
 
-type StoredUser = { profile: Record<string, unknown>; expired?: boolean } | null;
+type StoredUser = { profile: Record<string, unknown>; id_token?: string; expired?: boolean; expires_in?: number } | null;
 
 function fakeClient(options: { user?: StoredUser; callback?: () => Promise<unknown>; silent?: () => Promise<StoredUser> } = {}) {
   let user: StoredUser = options.user ?? null;
@@ -31,7 +30,10 @@ function fakeClient(options: { user?: StoredUser; callback?: () => Promise<unkno
       return user;
     }),
     getUser: vi.fn(async () => user),
-    signinSilent: vi.fn(async () => (options.silent ? options.silent() : null)),
+    signinSilent: vi.fn(async () => {
+      user = options.silent ? await options.silent() : null;
+      return user;
+    }),
     removeUser: vi.fn(async () => {
       user = null;
     }),
@@ -46,46 +48,42 @@ function browser(href: string) {
   };
 }
 
-describe("sessionFromClaims", () => {
-  it("builds the session and choice from the maple claims, with permissions from the role", () => {
-    const result = sessionFromClaims(parentClaims);
-    expect(result?.session).toEqual({
-      memberId: parent.id,
-      householdId: parent.householdId,
-      role: "parent",
-      permissions: permissionsForRole("parent"),
-    });
-    expect(result?.choice).toEqual({ memberId: parent.id, displayName: parent.displayName, role: "parent" });
+const parentIdentity = { memberId: parent.id, householdId: parent.householdId, displayName: parent.displayName };
+
+describe("identityFromClaims", () => {
+  it("reads the identity without a role claim", () => {
+    expect(identityFromClaims(parentClaims)).toEqual(parentIdentity);
+  });
+
+  it("ignores the role claim that older tokens carry, whatever it says", () => {
+    expect(identityFromClaims({ ...parentClaims, "maple:role": "parent" })).toEqual(parentIdentity);
+    expect(identityFromClaims({ ...parentClaims, "maple:role": "admin" })).toEqual(parentIdentity);
   });
 
   it("returns null when a claim is missing", () => {
     const { [CLAIMS.memberId]: _omitted, ...rest } = parentClaims;
-    expect(sessionFromClaims(rest)).toBeNull();
-  });
-
-  it("returns null for a role that is not known", () => {
-    expect(sessionFromClaims({ ...parentClaims, [CLAIMS.role]: "admin" })).toBeNull();
+    expect(identityFromClaims(rest)).toBeNull();
   });
 
   it("returns null for a member id that is not a UUID", () => {
-    expect(sessionFromClaims({ ...parentClaims, [CLAIMS.memberId]: "cognito-sub" })).toBeNull();
+    expect(identityFromClaims({ ...parentClaims, [CLAIMS.memberId]: "cognito-sub" })).toBeNull();
   });
 });
 
 describe("CognitoIdentityProvider", () => {
-  it("finishes the sign-in redirect once, even when the session and choices are read together", async () => {
+  it("finishes the sign-in redirect once, even when the identity and choices are read together", async () => {
     let release!: () => void;
     const client = fakeClient({ callback: () => new Promise<void>((resolve) => (release = resolve)) });
     const env = browser("http://localhost:3000/?code=c&state=s");
     const provider = new CognitoIdentityProvider({ config, client, ...env });
 
-    const both = Promise.all([provider.getSession(), provider.listSignInChoices()]);
+    const both = Promise.all([provider.getIdentity(), provider.listSignInChoices()]);
     await Promise.resolve();
     release();
-    const [session, choices] = await both;
+    const [identity, choices] = await both;
 
-    expect(session?.memberId).toBe(parent.id);
-    expect(choices[0]?.memberId).toBe(session?.memberId);
+    expect(identity?.memberId).toBe(parent.id);
+    expect(choices[0]?.memberId).toBe(identity?.memberId);
     expect(client.signinCallback).toHaveBeenCalledTimes(1);
     expect(env.history.replaceState).toHaveBeenCalledWith(null, "", "http://localhost:3000/");
   });
@@ -95,7 +93,7 @@ describe("CognitoIdentityProvider", () => {
     const env = browser("http://localhost:3000/?error=access_denied&error_description=x&state=s");
     const provider = new CognitoIdentityProvider({ config, client, ...env });
 
-    await expect(provider.getSession()).resolves.toBeNull();
+    await expect(provider.getIdentity()).resolves.toBeNull();
     expect(env.history.replaceState).toHaveBeenCalledWith(null, "", "http://localhost:3000/");
     expect(client.signinRedirect).not.toHaveBeenCalled();
   });
@@ -106,7 +104,7 @@ describe("CognitoIdentityProvider", () => {
       silent: async () => ({ profile: parentClaims }),
     });
     const provider = new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
-    expect((await provider.getSession())?.memberId).toBe(parent.id);
+    expect((await provider.getIdentity())?.memberId).toBe(parent.id);
     expect(client.signinSilent).toHaveBeenCalledTimes(1);
   });
 
@@ -116,7 +114,7 @@ describe("CognitoIdentityProvider", () => {
       silent: () => Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
     });
     const provider = new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
-    await expect(provider.getSession()).resolves.toBeNull();
+    await expect(provider.getIdentity()).resolves.toBeNull();
     expect(client.removeUser).toHaveBeenCalled();
   });
 
@@ -126,14 +124,14 @@ describe("CognitoIdentityProvider", () => {
       silent: () => Promise.reject(new TypeError("Failed to fetch")),
     });
     const provider = new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
-    expect((await provider.getSession())?.memberId).toBe(parent.id);
+    expect((await provider.getIdentity())?.memberId).toBe(parent.id);
     expect(client.removeUser).not.toHaveBeenCalled();
   });
 
   it("offers no choices when nobody is signed in", async () => {
     const provider = new CognitoIdentityProvider({ config, client: fakeClient(), ...browser("http://localhost:3000/") });
     await expect(provider.listSignInChoices()).resolves.toEqual([]);
-    await expect(provider.getSession()).resolves.toBeNull();
+    await expect(provider.getIdentity()).resolves.toBeNull();
   });
 
   it("redirects to the hosted page to sign in", async () => {
@@ -152,6 +150,86 @@ describe("CognitoIdentityProvider", () => {
     expect(env.location.assign).toHaveBeenCalledWith(
       "https://d.example/logout?client_id=cid&logout_uri=http%3A%2F%2Flocalhost%3A3000%2F",
     );
+  });
+});
+
+describe("CognitoIdentityProvider.authHeaders", () => {
+  const signedIn = { profile: parentClaims, id_token: "token-1" };
+  const refreshed = { profile: parentClaims, id_token: "token-2" };
+  const providerFor = (client: OidcClient) =>
+    new CognitoIdentityProvider({ config, client, ...browser("http://localhost:3000/") });
+
+  it("authHeaders returns the ID token as a bearer token", async () => {
+    const client = fakeClient({ user: signedIn });
+    expect(await providerFor(client).authHeaders()).toEqual({ authorization: "Bearer token-1" });
+    expect(client.signinSilent).not.toHaveBeenCalled();
+  });
+
+  it("is empty when signed out", async () => {
+    expect(await providerFor(fakeClient()).authHeaders()).toEqual({});
+  });
+
+  it("ten authHeaders calls with an expired token refresh once", async () => {
+    let finish!: () => void;
+    const client = fakeClient({
+      user: { ...signedIn, expired: true },
+      silent: () => new Promise((resolve) => (finish = () => resolve(refreshed))),
+    });
+    const provider = providerFor(client);
+    const ten = Promise.all(Array.from({ length: 10 }, () => provider.authHeaders()));
+    await vi.waitFor(() => expect(client.signinSilent).toHaveBeenCalled());
+    finish();
+    expect(await ten).toEqual(Array.from({ length: 10 }, () => ({ authorization: "Bearer token-2" })));
+    expect(client.signinSilent).toHaveBeenCalledTimes(1);
+  });
+
+  it("authHeaders refreshes a token that expired after page load", async () => {
+    const user = { ...signedIn, expired: false };
+    const client = fakeClient({ user, silent: async () => refreshed });
+    const provider = providerFor(client);
+    await provider.getIdentity();
+    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-1" });
+    user.expired = true;
+    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-2" });
+    expect(client.signinSilent).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes a token about to expire, so it can't expire on the way", async () => {
+    const client = fakeClient({ user: { ...signedIn, expired: false, expires_in: 5 }, silent: async () => refreshed });
+    expect(await providerFor(client).authHeaders()).toEqual({ authorization: "Bearer token-2" });
+  });
+
+  it("fails on a network problem, keeping the sign-in, and tries again on the next call", async () => {
+    const silent = vi.fn<() => Promise<StoredUser>>().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(refreshed);
+    const client = fakeClient({ user: { ...signedIn, expired: true }, silent });
+    const provider = providerFor(client);
+    await expect(provider.authHeaders()).rejects.toThrow("Failed to fetch");
+    expect(client.removeUser).not.toHaveBeenCalled();
+    expect(await provider.authHeaders()).toEqual({ authorization: "Bearer token-2" });
+  });
+
+  it("is empty once Cognito refuses the refresh token", async () => {
+    const client = fakeClient({
+      user: { ...signedIn, expired: true },
+      silent: () => Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
+    });
+    expect(await providerFor(client).authHeaders()).toEqual({});
+    expect(client.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays signed out when a refresh was under way at sign-out", async () => {
+    let finish!: () => void;
+    const client = fakeClient({
+      user: { ...signedIn, expired: true },
+      silent: () => new Promise((resolve) => (finish = () => resolve(refreshed))),
+    });
+    const provider = providerFor(client);
+    const headers = provider.authHeaders();
+    await vi.waitFor(() => expect(client.signinSilent).toHaveBeenCalled());
+    const signOut = provider.signOut();
+    finish();
+    await Promise.all([headers, signOut]);
+    expect(await provider.authHeaders()).toEqual({});
   });
 });
 

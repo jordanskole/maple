@@ -10,17 +10,15 @@ export const COGNITO_PROVIDER = "cognito";
 export const CLAIMS = {
   memberId: "maple:memberId",
   householdId: "maple:householdId",
-  role: "maple:role",
   displayName: "maple:displayName",
 } as const;
 
-/** The claims for a member. Throws if the member (including its role) does not validate. */
+/** The claims for a member. Throws if the member does not validate. */
 export function memberClaims(member: Member): Record<string, string> {
   const valid = MemberSchema.parse(member);
   return {
     [CLAIMS.memberId]: valid.id,
     [CLAIMS.householdId]: valid.householdId,
-    [CLAIMS.role]: valid.role,
     [CLAIMS.displayName]: valid.displayName,
   };
 }

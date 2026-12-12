@@ -26,6 +26,10 @@ export const MeSchema = z.object({
 });
 export type Me = z.infer<typeof MeSchema>;
 
+/** The signed-in member in the app. Role names are left out: access is checked by permission only. */
+export const SessionSchema = MeSchema.omit({ roleNames: true });
+export type Session = z.infer<typeof SessionSchema>;
+
 export const TeamMemberSchema = z.object({
   id: z.uuid(),
   displayName: z.string(),

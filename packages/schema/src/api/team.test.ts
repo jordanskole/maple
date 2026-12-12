@@ -3,6 +3,7 @@ import {
   AssignRolesRequestSchema,
   CreateMemberRequestSchema,
   DisplayNameSchema,
+  SessionSchema,
   UsernameSchema,
 } from "./team.js";
 
@@ -41,5 +42,12 @@ describe("role ids", () => {
   it("accepts distinct roles and an optional email", () => {
     const parsed = CreateMemberRequestSchema.parse({ ...base, email: "a@b.co", roleIds: [ID_A, ID_B] });
     expect(parsed.roleIds).toEqual([ID_A, ID_B]);
+  });
+});
+
+describe("SessionSchema", () => {
+  it("is what GET /v1/me returns, without the role names", () => {
+    const session = { memberId: ID_A, householdId: ID_B, displayName: "Kid 1", permissions: ["create:message@self"] };
+    expect(SessionSchema.parse({ ...session, roleNames: ["kid"] })).toEqual(session);
   });
 });

@@ -21,14 +21,3 @@ export const STARTER_ROLES: Record<StarterRoleName, readonly Permission[]> = {
 export function effectivePermissions(roles: readonly { permissions: readonly string[] }[]): string[] {
   return [...new Set(roles.flatMap((role) => role.permissions))];
 }
-
-// The hard-coded role enum below stays until members hold roles from the database.
-export const ROLES = ["parent", "kid"] as const;
-
-export type Role = (typeof ROLES)[number];
-
-export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = STARTER_ROLES;
-
-export function permissionsForRole(role: Role): Permission[] {
-  return [...ROLE_PERMISSIONS[role]];
-}

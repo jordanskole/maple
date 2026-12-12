@@ -112,7 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
   });
 
   it("refuses an id that belongs to a member", async () => {
-    const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent")!;
+    const parent = PLACEHOLDER_MEMBERS.find((member) => member.starterRole === "parent")!;
     const agent = await testAgent({ id: parent.id });
     await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/member/);
     expect(await prisma.agent.findUnique({ where: { id: parent.id } })).toBeNull();

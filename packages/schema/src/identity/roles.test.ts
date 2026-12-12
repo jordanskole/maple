@@ -1,26 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS, PERMISSION_DESCRIPTIONS } from "./permissions.js";
-import { effectivePermissions, permissionsForRole, ROLE_PERMISSIONS, ROLES, STARTER_ROLES } from "./roles.js";
+import { effectivePermissions, STARTER_ROLES } from "./roles.js";
 
 const allPermissions = Object.values(PERMISSIONS);
-
-describe("roles", () => {
-  it("gives a parent every catalog permission", () => {
-    expect([...permissionsForRole("parent")].sort()).toEqual([...allPermissions].sort());
-  });
-
-  it("gives a kid only create:message@self", () => {
-    expect(permissionsForRole("kid")).toEqual(["create:message@self"]);
-  });
-
-  it("only uses permissions from the catalog", () => {
-    for (const role of ROLES) {
-      for (const permission of ROLE_PERMISSIONS[role]) {
-        expect(allPermissions).toContain(permission);
-      }
-    }
-  });
-});
 
 describe("starter roles", () => {
   it("unions permissions across roles without repeats", () => {

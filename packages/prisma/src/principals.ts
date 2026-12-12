@@ -9,6 +9,7 @@ import {
   type AgentConfig,
   type Member,
   type OwnerLookup,
+  type StarterRoleName,
 } from "@maple/schema";
 import type { Prisma, PrismaClient } from "./generated/client.js";
 import { serializable } from "./transactions.js";
@@ -17,11 +18,12 @@ const CATALOG: ReadonlySet<string> = new Set(Object.values(PERMISSIONS));
 
 /**
  * Insert or update a member with a fixed id (fixtures), and its principal. A member with no roles
- * gets the starter role named by the fixture's `role` (run `ensureStarterRoles` first); one that
+ * gets the starter role named by the fixture's `starterRole` (run `ensureStarterRoles` first); one that
  * already has roles keeps them. Safe to run repeatedly.
  */
-export async function upsertMember(prisma: PrismaClient, member: Member): Promise<void> {
-  const { id, householdId, displayName, role } = MemberSchema.parse(member);
+export async function upsertMember(prisma: PrismaClient, member: Member & { starterRole: StarterRoleName }): Promise<void> {
+  const { id, householdId, displayName } = MemberSchema.parse(member);
+  const { starterRole } = member;
   const existing = await prisma.principal.findUnique({ where: { id }, select: { kind: true, householdId: true } });
   if (existing && existing.kind !== "member") throw new Error(`Principal ${id} is a ${existing.kind}, not a member`);
   if (existing && existing.householdId !== householdId) {
@@ -31,8 +33,8 @@ export async function upsertMember(prisma: PrismaClient, member: Member): Promis
     await tx.principal.upsert({ where: { id }, create: { id, kind: "member", householdId }, update: {} });
     await tx.member.upsert({ where: { id }, create: { id, householdId, displayName }, update: { displayName } });
     if ((await tx.memberRole.count({ where: { memberId: id } })) > 0) return;
-    const starter = await tx.role.findUnique({ where: { householdId_name: { householdId, name: role } }, select: { id: true } });
-    if (!starter) throw new Error(`There is no role named ${role} in household ${householdId}`);
+    const starter = await tx.role.findUnique({ where: { householdId_name: { householdId, name: starterRole } }, select: { id: true } });
+    if (!starter) throw new Error(`There is no role named ${starterRole} in household ${householdId}`);
     await tx.memberRole.create({ data: { memberId: id, roleId: starter.id } });
   });
 }

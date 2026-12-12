@@ -1,15 +1,20 @@
-import { createCognitoProviderFromEnv, DevIdentityProvider, resolveProviderKind, type IdentityProvider } from "@maple/identity";
+import { createCognitoProviderFromEnv, DevIdentityProvider, resolveProviderKind, type IdentityProvider, type ProviderKind } from "@maple/identity";
 
 let provider: IdentityProvider | null = null;
 
 /**
- * The app's identity provider, chosen by VITE_IDENTITY_PROVIDER: `dev` (the placeholder-member
+ * Which provider VITE_IDENTITY_PROVIDER names: `dev` (the placeholder-member
  * picker; the default in development only) or `cognito` (real sign-in; see apps/web/.env.example).
  * A production build without it throws rather than ship the picker.
  */
+export function getProviderKind(): ProviderKind {
+  return resolveProviderKind(import.meta.env.VITE_IDENTITY_PROVIDER, import.meta.env.PROD);
+}
+
+/** The app's one identity provider. Browser only. */
 export function getIdentityProvider(): IdentityProvider {
   provider ??=
-    resolveProviderKind(import.meta.env.VITE_IDENTITY_PROVIDER, import.meta.env.PROD) === "cognito"
+    getProviderKind() === "cognito"
       ? createCognitoProviderFromEnv(import.meta.env)
       : new DevIdentityProvider({ storage: window.localStorage });
   return provider;

@@ -19,7 +19,7 @@ app/
     __root.tsx       ChakraProvider → ColorModeProvider → QueryClientProvider → SessionProvider
   routeTree.gen.ts   generated; do not edit
   router.tsx         getRouter()
-  lib/               helpers shared by several domains (color mode, the identity provider instance)
+  lib/               helpers shared by several domains (color mode, the identity provider and the API client)
   domains/           bounded contexts; read domains/CLAUDE.md
 ```
 

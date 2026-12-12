@@ -1,12 +1,15 @@
-import { MemberIdSchema, RoleSchema, permissionsForRole, type Session } from "@maple/schema";
+import { MemberIdSchema } from "@maple/schema";
 import { ErrorResponse, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { z } from "zod";
 import { CLAIMS } from "./aws/claims.js";
-import type { IdentityProvider, SignInChoice } from "./provider.js";
+import type { IdentityProvider, SignedInIdentity, SignInChoice } from "./provider.js";
 
 export type CognitoConfig = { authority: string; clientId: string; domain: string; redirectUri: string };
 
-type OidcUser = { profile: Record<string, unknown>; expired?: boolean };
+type OidcUser = { profile: Record<string, unknown>; id_token?: string; expired?: boolean; expires_in?: number };
+
+/** Refresh a token with less than this left, so it does not expire on its way to the API. */
+const REFRESH_MARGIN_SECONDS = 30;
 
 /** The part of oidc-client-ts's UserManager this provider uses. */
 export interface OidcClient {
@@ -20,23 +23,16 @@ export interface OidcClient {
 const ClaimsSchema = z.object({
   [CLAIMS.memberId]: MemberIdSchema,
   [CLAIMS.householdId]: z.uuid(),
-  [CLAIMS.role]: RoleSchema,
   [CLAIMS.displayName]: z.string().min(1),
 });
 
-/** The session and sign-in choice in an ID token's maple claims, or null if any is missing or invalid. */
-export function sessionFromClaims(claims: Record<string, unknown>): { session: Session; choice: SignInChoice } | null {
+/** The identity in an ID token's maple claims, or null if any is missing or invalid. Other claims are ignored. */
+export function identityFromClaims(claims: Record<string, unknown>): SignedInIdentity | null {
   const parsed = ClaimsSchema.safeParse(claims);
   if (!parsed.success) return null;
   const c = parsed.data;
-  const role = c[CLAIMS.role];
-  return {
-    session: { memberId: c[CLAIMS.memberId], householdId: c[CLAIMS.householdId], role, permissions: permissionsForRole(role) },
-    choice: { memberId: c[CLAIMS.memberId], displayName: c[CLAIMS.displayName], role },
-  };
+  return { memberId: c[CLAIMS.memberId], householdId: c[CLAIMS.householdId], displayName: c[CLAIMS.displayName] };
 }
-
-type Signed = { session: Session; choice: SignInChoice } | null;
 
 /**
  * Sign-in through Cognito's hosted page (authorization code + PKCE). The member comes
@@ -47,7 +43,8 @@ export class CognitoIdentityProvider implements IdentityProvider {
   private readonly client: OidcClient;
   private readonly location: Pick<Location, "href" | "assign">;
   private readonly history: Pick<History, "replaceState">;
-  private settled: Promise<Signed> | undefined;
+  private settled: Promise<SignedInIdentity | null> | undefined;
+  private refreshing: Promise<OidcUser | null> | undefined;
 
   constructor(options: {
     config: CognitoConfig;
@@ -65,23 +62,27 @@ export class CognitoIdentityProvider implements IdentityProvider {
         response_type: "code",
         scope: "openid profile",
         userStore: new WebStorageStateStore({ store: window.localStorage }),
+        // Cognito rotates refresh tokens, so only `currentUser` refreshes, one at a time.
+        automaticSilentRenew: false,
       });
     this.location = options.location ?? window.location;
     this.history = options.history ?? window.history;
   }
 
-  async getSession(): Promise<Session | null> {
-    return (await this.settle())?.session ?? null;
+  getIdentity(): Promise<SignedInIdentity | null> {
+    return this.settle();
   }
 
   /** Redirects to the hosted sign-in page; a member id is ignored (the dev stand-in's choice only). */
-  async signIn(_options?: { memberId?: string }): Promise<Session> {
+  async signIn(_options?: { memberId?: string }): Promise<SignedInIdentity> {
     await this.client.signinRedirect();
     // The page navigates away; this never settles in a browser.
-    return new Promise<Session>(() => {});
+    return new Promise<SignedInIdentity>(() => {});
   }
 
   async signOut(): Promise<void> {
+    // A refresh under way would store its new tokens after they were removed, so let it finish first.
+    await this.refreshing?.catch(() => null);
     await this.client.removeUser();
     this.settled = Promise.resolve(null);
     const { domain, clientId, redirectUri } = this.config;
@@ -89,17 +90,26 @@ export class CognitoIdentityProvider implements IdentityProvider {
   }
 
   async listSignInChoices(): Promise<SignInChoice[]> {
-    const signed = await this.settle();
-    return signed ? [signed.choice] : [];
+    const identity = await this.settle();
+    return identity ? [{ memberId: identity.memberId, displayName: identity.displayName }] : [];
+  }
+
+  /**
+   * The ID token as a bearer token, refreshed first if it has expired. Throws if the refresh fails for a network
+   * reason; a refused refresh is signed out.
+   */
+  async authHeaders(): Promise<Record<string, string>> {
+    const token = (await this.currentUser())?.id_token;
+    return token ? { authorization: `Bearer ${token}` } : {};
   }
 
   /** Finish a sign-in redirect if this page load is one, then read (and refresh) the stored user. Runs once. */
-  private settle(): Promise<Signed> {
+  private settle(): Promise<SignedInIdentity | null> {
     this.settled ??= this.load();
     return this.settled;
   }
 
-  private async load(): Promise<Signed> {
+  private async load(): Promise<SignedInIdentity | null> {
     const url = new URL(this.location.href);
     const params = url.searchParams;
     if ((params.has("code") || params.has("error")) && params.has("state")) {
@@ -111,21 +121,41 @@ export class CognitoIdentityProvider implements IdentityProvider {
       url.search = "";
       this.history.replaceState(null, "", url.toString());
     }
-    let user = await this.client.getUser();
-    if (user?.expired) {
-      const stored = user;
-      try {
-        user = await this.client.signinSilent();
-      } catch (error) {
-        // Cognito refused the refresh token (revoked, expired, rotated away): sign out.
-        // Anything else (offline, a timeout) keeps the stored sign-in for the next load to retry.
-        if (!(error instanceof ErrorResponse)) return sessionFromClaims(stored.profile);
-        await this.client.removeUser();
-        return null;
-      }
+    let user: OidcUser | null;
+    try {
+      user = await this.currentUser();
+    } catch {
+      // Offline or a timeout: keep the stored sign-in for the next request to retry.
+      user = await this.client.getUser();
     }
-    return user ? sessionFromClaims(user.profile) : null;
+    return user ? identityFromClaims(user.profile) : null;
   }
+
+  /** The stored user, refreshed first if the token has expired. Calls made together share one refresh. */
+  private async currentUser(): Promise<OidcUser | null> {
+    if (this.refreshing) return this.refreshing;
+    const user = await this.client.getUser();
+    if (!user || !needsRefresh(user)) return user;
+    this.refreshing ??= this.refresh().finally(() => {
+      this.refreshing = undefined;
+    });
+    return this.refreshing;
+  }
+
+  private async refresh(): Promise<OidcUser | null> {
+    try {
+      return await this.client.signinSilent();
+    } catch (error) {
+      // Cognito refused the refresh token (revoked, expired, rotated away): sign out. Anything else is for the caller.
+      if (!(error instanceof ErrorResponse)) throw error;
+      await this.client.removeUser();
+      return null;
+    }
+  }
+}
+
+function needsRefresh(user: OidcUser): boolean {
+  return user.expired === true || (user.expires_in !== undefined && user.expires_in < REFRESH_MARGIN_SECONDS);
 }
 
 /** The provider configured from Vite env vars. Throws naming the first one missing. */
