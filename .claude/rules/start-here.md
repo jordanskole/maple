@@ -2,6 +2,8 @@
 
 `packages/schema` (`@maple/schema`) is the most important directory in this repo. Start every session by exploring it (an `Explore` sub-agent works well), then read the `CLAUDE.md` of whatever workspace you are changing.
 
+How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`workflow.md`](workflow.md).
+
 ## What the schema package drives
 
 | Defined in `@maple/schema` | Drives |

@@ -71,6 +71,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test the agent hooks
+        run: .claude/hooks/require-worktree.test.sh
+
       - name: Typecheck
         run: npm run typecheck
 
