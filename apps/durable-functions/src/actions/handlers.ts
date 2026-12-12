@@ -1,11 +1,11 @@
-import type { StoredEvent } from "@maple/schema";
+import type { CloudEvent } from "@maple/schema";
 
 /**
  * A step can run more than once (a retry, or a re-run when its result was not
  * saved). `idempotencyKey` is the same every time the same action of the same run
  * runs, so a handler with side effects can pass it on to the service it calls.
  */
-export type ActionContext = { event: StoredEvent; idempotencyKey: string };
+export type ActionContext = { event: CloudEvent; idempotencyKey: string };
 
 export type ActionHandler = (params: Record<string, unknown>, ctx: ActionContext) => Promise<unknown>;
 

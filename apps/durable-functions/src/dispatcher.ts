@@ -1,5 +1,5 @@
 import type { AutomationConfig } from "@maple/schema";
-import type { StoredEvent } from "@maple/schema";
+import type { CloudEvent } from "@maple/schema";
 import { reactorExecutionName } from "./run/execution-name.js";
 import type { AutomationRef, DispatcherInput, ReactorInput, RunContext, RunControl } from "./run/types.js";
 
@@ -7,16 +7,16 @@ import type { AutomationRef, DispatcherInput, ReactorInput, RunContext, RunContr
  * Each event paired with every automation whose trigger is exactly its type and
  * that was enabled at or before the event happened. Pure.
  */
-export function matchEvents(definitions: AutomationRef[], events: StoredEvent[]): ReactorInput[] {
+export function matchEvents(definitions: AutomationRef[], events: CloudEvent[]): ReactorInput[] {
   const matches: ReactorInput[] = [];
   for (const definition of definitions) {
     const eventType = (definition.version.config as Partial<AutomationConfig> | null)?.trigger?.eventType;
     const enabledAt = Date.parse(definition.enabledAt);
     for (const event of events) {
       if (event.type !== eventType) continue;
-      if (Date.parse(event.occurredAt) < enabledAt) continue;
+      if (Date.parse(event.time) < enabledAt) continue;
       matches.push({
-        householdId: event.householdId,
+        householdId: event.householdid,
         definition: { id: definition.id, name: definition.name },
         version: definition.version,
         event,

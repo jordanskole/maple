@@ -9,7 +9,7 @@ const config: AutomationConfig = {
     { order: 1, action: { type: "logNote", text: "b" } },
   ],
 };
-const trigger = { type: "trigger.received" as const, event: { type: "Maple.Test.Triggered", id: "evt-1", payload: {} } };
+const trigger = { type: "trigger.received" as const, event: { type: "Maple.Test.Triggered", id: "evt-1", data: {} } };
 
 describe("runMachine", () => {
   it("walks trigger, then each action.completed, to done", () => {

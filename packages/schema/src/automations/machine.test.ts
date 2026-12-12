@@ -11,7 +11,7 @@ const config: AutomationConfig = {
   ],
 };
 
-const trigger = { type: "Test.Thing.Happened", id: "evt-1", payload: { n: 1 } };
+const trigger = { type: "Test.Thing.Happened", id: "evt-1", data: { n: 1 } };
 
 describe("createMachineConfig", () => {
   it("builds idle, one state per action, and done", () => {

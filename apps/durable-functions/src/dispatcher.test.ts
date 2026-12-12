@@ -37,8 +37,8 @@ describe("matchEvents", () => {
 describe("matching only events after the automation was enabled", () => {
   it("skips events that happened before enabledAt", () => {
     const automation = { ...ref(NOTES), enabledAt: "2026-12-08T10:00:00.000Z" };
-    const before = makeEvent({ occurredAt: "2026-12-08T09:59:59.999Z" });
-    const after = makeEvent({ occurredAt: "2026-12-08T10:00:00.000Z" });
+    const before = makeEvent({ time: "2026-12-08T09:59:59.999Z" });
+    const after = makeEvent({ time: "2026-12-08T10:00:00.000Z" });
     expect(matchEvents([automation], [before, after]).map((match) => match.event.id)).toEqual([after.id]);
   });
 });

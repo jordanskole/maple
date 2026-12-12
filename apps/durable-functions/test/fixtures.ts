@@ -1,4 +1,4 @@
-import { PLACEHOLDER_HOUSEHOLD, type StoredEvent } from "@maple/schema";
+import { createEvent, PLACEHOLDER_HOUSEHOLD, type CloudEvent } from "@maple/schema";
 import { v7 as uuidv7 } from "uuid";
 import type { ReactorInput } from "../src/run/types.js";
 
@@ -47,18 +47,20 @@ export const WAIT_3H = automation(5, "Test: three-hour wait", [
 
 export const TEST_AUTOMATIONS = [NOTES, WAIT_SHORT, FAIL, WAIT_1H, WAIT_3H];
 
-export function makeEvent(overrides: Partial<StoredEvent> = {}): StoredEvent {
-  return {
+export function makeEvent(overrides: Partial<CloudEvent> = {}): CloudEvent {
+  const householdid = overrides.householdid ?? TEST_HOUSEHOLD_ID;
+  return createEvent({
     id: uuidv7(),
+    source: `/households/${householdid}/test`,
     type: "Maple.Test.Triggered",
-    householdId: TEST_HOUSEHOLD_ID,
-    occurredAt: new Date().toISOString(),
-    payload: { note: "test" },
+    time: new Date().toISOString(),
+    householdid,
+    data: { note: "test" },
     ...overrides,
-  };
+  });
 }
 
-export function reactorInputFor(automation: TestAutomation, event: StoredEvent = makeEvent()): ReactorInput {
+export function reactorInputFor(automation: TestAutomation, event: CloudEvent = makeEvent()): ReactorInput {
   return {
     householdId: TEST_HOUSEHOLD_ID,
     definition: { id: automation.definitionId, name: automation.name },

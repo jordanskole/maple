@@ -1,7 +1,7 @@
 import { assign, setup } from "xstate";
 import type { AutomationAction, AutomationConfig } from "./definition.js";
 
-export type TriggerEvent = { type: string; id: string; payload: unknown };
+export type TriggerEvent = { type: string; id: string; data: unknown };
 
 export type AutomationMachineEvent =
   | { type: "trigger.received"; event: TriggerEvent }

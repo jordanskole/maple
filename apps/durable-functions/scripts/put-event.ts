@@ -6,6 +6,6 @@ import { stackOutputs } from "./stack-outputs.js";
 
 /** Write one Maple.Test.Triggered event to the deployed events bucket, standing in for a box. */
 const { EventsBucketName } = await stackOutputs();
-const event = makeEvent({ householdId: arg("household") ?? TEST_HOUSEHOLD_ID, payload: { note: arg("note") ?? "from event:put" } });
+const event = makeEvent({ householdid: arg("household") ?? TEST_HOUSEHOLD_ID, data: { note: arg("note") ?? "from event:put" } });
 await createS3EventStore(new S3Client({ region: REGION }), EventsBucketName).put(event);
-console.log(`Put event ${event.id} for household ${event.householdId}.`);
+console.log(`Put event ${event.id} for household ${event.householdid}.`);

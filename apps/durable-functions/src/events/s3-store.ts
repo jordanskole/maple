@@ -1,5 +1,5 @@
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
-import { StoredEventSchema, type StoredEvent } from "@maple/schema";
+import { CloudEventSchema, type CloudEvent } from "@maple/schema";
 import type { EventStore } from "./store.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -8,9 +8,9 @@ function dayPrefix(householdId: string, day: Date): string {
   return `events/${householdId}/${day.getUTCFullYear()}/${pad(day.getUTCMonth() + 1)}/${pad(day.getUTCDate())}/`;
 }
 
-/** `events/{householdId}/{yyyy}/{mm}/{dd}/{eventId}.json`, dated by `occurredAt` in UTC. */
-export function eventKey(event: StoredEvent): string {
-  return `${dayPrefix(event.householdId, new Date(event.occurredAt))}${event.id}.json`;
+/** `events/{householdId}/{yyyy}/{mm}/{dd}/{eventId}.json`, dated by `time` in UTC. */
+export function eventKey(event: CloudEvent): string {
+  return `${dayPrefix(event.householdid, new Date(event.time))}${encodeURIComponent(event.id)}.json`;
 }
 
 function daysBetween(since: Date, until: Date): Date[] {
@@ -26,11 +26,12 @@ function daysBetween(since: Date, until: Date): Date[] {
 /** Events as one JSON object each in S3. */
 export function createS3EventStore(s3: S3Client, bucket: string): EventStore {
   return {
-    async put(event) {
+    async put(input) {
+      const event = CloudEventSchema.parse(input);
       await s3.send(
         new PutObjectCommand({
           Bucket: bucket,
-          Key: eventKey(StoredEventSchema.parse(event)),
+          Key: eventKey(event),
           Body: JSON.stringify(event),
           ContentType: "application/json",
         }),
@@ -51,10 +52,10 @@ export function createS3EventStore(s3: S3Client, bucket: string): EventStore {
         } while (token);
       }
 
-      const events: StoredEvent[] = [];
+      const events: CloudEvent[] = [];
       for (const key of keys) {
         const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-        const parsed = StoredEventSchema.safeParse(JSON.parse((await object.Body?.transformToString()) ?? "null"));
+        const parsed = CloudEventSchema.safeParse(JSON.parse((await object.Body?.transformToString()) ?? "null"));
         if (parsed.success) events.push(parsed.data);
         else console.warn(`[events] skipping ${key}: not a stored event`);
       }
