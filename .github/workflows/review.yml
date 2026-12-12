@@ -3,6 +3,11 @@
 # gets new reviews; earlier ones stay. How a review runs is in ai-review.yml.
 # GitHub treats each layer of a `gh stack` as targeting the stack's trunk, so
 # `branches: [main]` covers them all.
+#
+#   review         every PR, with the pr-reviewer skill;
+#   schema-review  PRs whose own diff touches packages/schema, on Fable;
+#   seam-review    PRs whose own diff touches TypeScript source.
+#
 # Pull requests from forks and drafts are skipped: forks get no secrets, and
 # their text is untrusted input to an agent.
 name: pr-ping-pong
@@ -37,5 +42,67 @@ jobs:
     with:
       title: AI review
       skill: pr-reviewer
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # Which of the reviewers below this pull request needs, from its own diff: a layer
+  # of a stack is not reviewed again for files that only a lower layer changed.
+  scope:
+    name: scope
+    if: >-
+      ${{ !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'changeset-release/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      schema: ${{ steps.files.outputs.schema }}
+      seams: ${{ steps.files.outputs.seams }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A renamed file counts under both its names.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          has() { if grep -q . <<<"$1"; then echo true; else echo false; fi; }
+          schema=$(grep '^packages/schema/' <<<"$files" || true)
+          seams=$(grep -E '\.tsx?$' <<<"$files" | grep -vE '\.(test|gen)\.tsx?$|/src/generated/' || true)
+          {
+            echo "schema=$(has "$schema")"
+            echo "seams=$(has "$seams")"
+          } >> "$GITHUB_OUTPUT"
+
+  schema-review:
+    name: schema review
+    needs: scope
+    if: ${{ needs.scope.outputs.schema == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/ai-review.yml
+    with:
+      title: Schema review
+      skill: schema-reviewer
+      model: claude-fable-5-2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  seam-review:
+    name: seam review
+    needs: scope
+    if: ${{ needs.scope.outputs.seams == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/ai-review.yml
+    with:
+      title: Seam review
+      skill: seam-reviewer
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
