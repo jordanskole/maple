@@ -27,3 +27,6 @@ CLAUDE.local.md
 
 # CDK
 cdk.out*
+
+# Local run records (Parquet)
+.data/

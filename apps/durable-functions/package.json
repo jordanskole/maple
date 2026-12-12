@@ -20,6 +20,7 @@
     "@aws-sdk/client-s3": "^3.1186.0",
     "@aws-sdk/client-ssm": "^3.1186.0",
     "@aws/durable-execution-sdk-js": "^3.2.0",
+    "@maple/datasets": "*",
     "@maple/library": "*",
     "@maple/prisma": "*",
     "@maple/schema": "*",
