@@ -13,6 +13,11 @@ export function isSessionOver(error: unknown): boolean {
   return error instanceof SessionChangedError || (error instanceof ApiRequestError && error.status === 401);
 }
 
+/** True when a change may have been made even though it failed: no usable answer came back, or the server broke. */
+export function mayHaveWorked(error: unknown): boolean {
+  return error instanceof ApiUnreachableError || (error instanceof ApiRequestError && error.status >= 500);
+}
+
 /**
  * A failed request, in words for the screen. `formFields` are the fields the form shows: a problem with any other one
  * keeps the general message, so nothing is hidden.

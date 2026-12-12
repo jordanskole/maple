@@ -1,7 +1,7 @@
 import { Text } from "@chakra-ui/react";
 import type { TeamMember } from "@maple/schema";
 import { useResetPassword } from "@maple/team";
-import { readError } from "../hooks/readError";
+import { mayHaveWorked, readError } from "../hooks/readError";
 import CredentialsDialog from "./CredentialsDialog";
 import TeamDialog from "./TeamDialog";
 
@@ -24,6 +24,9 @@ export default function ResetPasswordDialog({ member, onClose }: { member: TeamM
     <TeamDialog
       title={`Reset password for ${member.displayName}?`}
       message={readError(resetPassword.error).message}
+      messageDetail={
+        mayHaveWorked(resetPassword.error) ? "The password may have changed. Reset it again to get one that works." : undefined
+      }
       submitLabel="Reset password"
       destructive
       pending={resetPassword.isPending}

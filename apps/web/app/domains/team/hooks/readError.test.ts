@@ -1,6 +1,6 @@
 import { ApiRequestError, ApiUnreachableError, SessionChangedError } from "@maple/identity";
 import { describe, expect, it } from "vitest";
-import { readError } from "./readError";
+import { mayHaveWorked, readError } from "./readError";
 
 const invalid = (...paths: string[]) =>
   new ApiRequestError({
@@ -31,5 +31,17 @@ describe("readError", () => {
       message: "The request is not valid.",
       fields: { username: "Fix username" },
     });
+  });
+});
+
+describe("mayHaveWorked", () => {
+  const answer = (status: number) => new ApiRequestError({ status, code: "INTERNAL_ERROR", message: "No." });
+
+  it("is true when there was no usable answer, or the server failed", () => {
+    for (const error of [new ApiUnreachableError(), answer(500), answer(503)]) expect(mayHaveWorked(error)).toBe(true);
+  });
+
+  it("is false for a refusal, an ended session and no error", () => {
+    for (const error of [null, new SessionChangedError(), answer(400), answer(401), answer(409)]) expect(mayHaveWorked(error)).toBe(false);
   });
 });

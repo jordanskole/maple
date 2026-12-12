@@ -360,6 +360,7 @@ describe("adding a person", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(message);
     expect(document.querySelector("form input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+    expect(screen.queryByText(/They may have been added/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(await button("Set up sign-in for Kid 2")).toBeTruthy();
   });
@@ -405,6 +406,76 @@ describe("adding a person", () => {
       username: "kid-2",
       roleIds: [kid.id],
     });
+  });
+});
+
+describe("a failure that may have happened after the work was done", () => {
+  const reset = {
+    name: "a reset",
+    open: () => choose("Kid 1", "Reset password"),
+    line: "The password may have changed. Reset it again to get one that works.",
+  };
+  const add = {
+    name: "an add",
+    open: fillInNewPerson,
+    line: "They may have been added. Close this and check the list. If they have a username, use Reset password; if not, use Set up sign-in.",
+  };
+  const setUp = {
+    name: "setting up sign-in",
+    open: async () => {
+      await click("Set up sign-in for Kid 3");
+      await type(/^Username/, "kid-3");
+    },
+    line: "It may have worked. If the list shows a username, use Reset password.",
+  };
+  const unreachable = {
+    failure: "an unreachable server",
+    answer: (): Reply => {
+      throw new TypeError("Failed to fetch");
+    },
+    message: "Maple can't reach its server.",
+  };
+  const broken = {
+    failure: "a 500",
+    answer: () => refuse(500, "INTERNAL_ERROR", "Something went wrong."),
+    message: "Something went wrong.",
+  };
+  const refused = {
+    failure: "a refusal",
+    answer: () => refuse(403, "FORBIDDEN", "You don't have permission."),
+    message: "You don't have permission.",
+  };
+
+  /** Submit the dialog, and give the text of the alert that the answer leads to. */
+  async function fail({ open }: { open: () => Promise<void> }, answer: () => Reply) {
+    const { server } = setup();
+    server.members.push(person(PARENT_B, "Kid 3", { account: null }));
+    await open();
+    await waitFor(() => expect(document.querySelector("form")).toBeTruthy());
+    server.reply = ({ method }) => (method === "POST" ? answer() : undefined);
+    submit();
+    return (await screen.findByRole("alert")).textContent;
+  }
+
+  const each = (...failures: (typeof broken)[]) => [reset, add, setUp].flatMap((dialog) => failures.map((failure) => ({ ...dialog, ...failure })));
+
+  it.each(each(unreachable, broken))("says what may have happened: $name, $failure", async ({ open, answer, message, line }) => {
+    const alert = await fail({ open }, answer);
+    expect(alert).toContain(message);
+    expect(alert).toContain(line);
+  });
+
+  it.each(each(refused))("says only why after $failure: $name", async ({ open, answer, message }) => {
+    expect(await fail({ open }, answer)).toBe(message);
+    expect(document.querySelector("form button[type=submit]")).toBeTruthy();
+  });
+
+  it.each([unreachable, broken])("takes the add form away after $failure, so nobody is added twice", async ({ answer }) => {
+    await fail(add, answer);
+    expect(document.querySelector("form input")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 

@@ -9,6 +9,7 @@ import ErrorAlert from "./ErrorAlert";
 export default function TeamDialog({
   title,
   message,
+  messageDetail,
   submitLabel,
   destructive = false,
   canSubmit = true,
@@ -21,6 +22,8 @@ export default function TeamDialog({
 }: {
   title: string;
   message?: string | null;
+  /** A line below the message, shown only with it. */
+  messageDetail?: string;
   submitLabel?: string;
   destructive?: boolean;
   canSubmit?: boolean;
@@ -58,7 +61,7 @@ export default function TeamDialog({
               </Dialog.Header>
               <Dialog.Body>
                 <Stack direction="column" gap="4">
-                  {message && <ErrorAlert message={message} />}
+                  {message && <ErrorAlert message={message} detail={messageDetail} />}
                   {children}
                 </Stack>
               </Dialog.Body>
