@@ -6,6 +6,7 @@ TanStack Start (React 19) in **SPA mode**, with Chakra UI v3 and TanStack Query.
 
 ```bash
 npm run dev        # vite dev on http://localhost:3000 (route tree regenerates on change)
+                   # needs the local API and Postgres too: npm run db:up, npm run dev -w @maple/functions
 npm run build      # vite build
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
