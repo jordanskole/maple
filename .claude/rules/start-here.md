@@ -38,6 +38,7 @@ packages/library    @maple/library   the triggers and actions automations are bu
 packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
+packages/reviewer   @maple/reviewer  a second opinion on pull requests, from a model on Bedrock (run by CI only)
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)
 packages/infra      @maple/infra     AWS CDK in TypeScript
 ```
