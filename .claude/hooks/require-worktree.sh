@@ -2,7 +2,8 @@
 # PreToolUse(Edit|Write|NotebookEdit): refuses edits in this repo's main checkout,
 # so agents work in a worktree. Gitignored files (.env, CLAUDE.local.md) live only
 # there and stay editable. Shell commands are not checked: see rules/workflow.md.
-# Exit 0 allows; exit 2 refuses and shows stderr to the agent.
+# Exit 0 allows; exit 2 refuses and shows stderr to the agent. It is a reminder, not
+# a security boundary: input it cannot read (or a machine without jq) is allowed.
 set -uo pipefail
 
 input=$(cat)

@@ -2,7 +2,7 @@
 
 ## Worktrees
 
-- **Always work in a worktree, never the main checkout.** Several sessions run at once and would overwrite each other. A hook refuses Edit and Write calls there; it cannot see edits made through shell commands, so the rule covers those too.
+- **Always work in a worktree, never the main checkout.** Several sessions run at once and would overwrite each other. A hook refuses Edit and Write calls there; it cannot see edits made through shell commands, so the rule covers those too. It applies to `CLAUDE.md` and these rules as well.
 - A new worktree has no `node_modules` or `.env`. Run `npm ci`, and copy `.env.example` to `.env`.
 
 ## Superpowers
@@ -19,13 +19,22 @@
 - Fix a problem in the PR that owns the code, then `gh stack rebase` and `gh stack push`.
 - **Force-push only through `gh stack`, only on your own stack's branches, never on `main`.**
 
-## AI reviews
+## pr-ping-pong
+
+CI serves a review of every push, pr-shepherd returns every finding, and the two rally until Jordan merges. Each review is a new one on the PR's timeline; earlier ones stay.
 
 - **If a review has a "Split this PR" section, split that PR into a stack.** It means the reviewer did not read every file, so part of the change is unreviewed.
-- Answer every finding, however small: fix it, or reply on the PR with the reason not to.
+- **Answer every finding of every review, nits and open questions included.** Check each one against the code, or the live service, before you accept or reject it. Fix it in the PR that owns the code.
+- Post one comment per review, linking to it, with a table of every finding:
+
+  | Finding | Outcome |
+  | --- | --- |
+  | `s3-store.ts`: `put` stores the unchecked input | **Fixed** in 2489205d, with a test. |
+  | The registry says `payload` where the envelope says `data` | **Fixed in #27**, which renames it. |
+  | Old-format events are skipped, not converted | **Not changed.** The bucket holds one test event, so there is nothing to convert. |
 
 ## The schema and the seams
 
 - **Treat `packages/schema` with the utmost care.** Everything derives from it, and stored data and API clients depend on it. Make the smallest change that works, put it in its own PR, and check every consumer of what you changed.
 - **No `unknown` and no `any`.** They hide a broken contract until it fails at runtime. Data we do not control, such as a fetch response, goes through a Zod schema in the expression that receives it: `Reply.parse(await response.json())`. Error callbacks (`.catch((error: unknown) => …)`) are the one exception, because JavaScript can throw anything.
-- Lint rejects new `unknown`s and records the old ones in each workspace's `eslint-suppressions.json`. When you remove an old one, run `npm run lint --workspace=<name> -- --prune-suppressions` and commit the result. Never add to that file to get past lint.
+- Lint rejects new `unknown`s and records the old ones in each workspace's `eslint-suppressions.json`. When you remove an old one, run `npm run lint --workspace=<name> -- --prune-suppressions` and commit the result. Never add to that file, or disable the rule in a comment, to get past lint. Run lint with `npm run lint` or inside a workspace: from the repo root, ESLint does not see those files.
