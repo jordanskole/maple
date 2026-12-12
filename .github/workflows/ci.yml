@@ -74,6 +74,9 @@ jobs:
       - name: Test the agent hooks
         run: .claude/hooks/require-worktree.test.sh
 
+      - name: Test the review workflow's scripts
+        run: for test in .github/tests/*.test.sh; do "$test" || exit 1; done
+
       - name: Typecheck
         run: npm run typecheck
 

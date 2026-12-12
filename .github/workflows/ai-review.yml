@@ -169,11 +169,13 @@ jobs:
             Return two fields:
             - `report`: the report, exactly as you would print it.
             - `unreadFiles`: the path of every file in the skill's scope that this pull
-              request changes and that you did not read in full, documents and tests
-              included. Files you only skimmed or saw in a file list count as unread.
-              List nothing else here: gaps in tools or metadata belong in the report.
-              Be honest: these paths decide whether the pull request is split, and an
-              empty list says you read everything.
+              request changes and that has a changed line you did not read, documents
+              and tests included. Reading all of a file's diff counts as reading it;
+              skimming it or seeing it in a file list does not. Before you finish, go
+              back and read whatever you have not: list a file only when the pull
+              request is too large for that. List nothing else here: gaps in tools or
+              metadata belong in the report. Be honest: these paths decide whether the
+              pull request is split, and an empty list says you read everything.
           claude_args: >-
             --json-schema '{"type":"object","properties":{"report":{"type":"string"},"unreadFiles":{"type":"array","items":{"type":"string"}}},"required":["report","unreadFiles"]}'
             ${{ inputs.model != '' && format('--model {0}', inputs.model) || '' }}
@@ -211,18 +213,19 @@ jobs:
             echo "The report contains something shaped like a token; not posting it." >&2
             exit 1
           fi
-          # pr-shepherd looks for the marker and the "Split this PR" heading: keep both.
+          # pr-shepherd reads the first line to find reviews and split requests. Only this
+          # script writes it, so nothing in a report can ask for a split.
           # GitHub refuses a body over 65,536 characters, so a longer one is cut.
           jq -r --arg title "$TITLE" --arg skill "$SKILL" --arg sha "${HEAD_SHA:0:12}" '
             (.unreadFiles // [] | map(select(
               test("(^|/)package-lock\\.json$|\\.gen\\.tsx?$|(^|/)src/generated/") | not))) as $unread
-            | ["<!-- ai-review:\($skill) -->",
+            | ["<!-- ai-review:\($skill)\(if $unread == [] then "" else " split" end) -->",
                "**\($title)** (\($skill) skill, Claude Code) of `\($sha)`. Advisory: it does not block merging.",
                ""]
               + (if $unread == [] then [] else
                   ["## Split this PR", "",
-                   "This review did not read every file. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).",
-                   "", "Not read in full:", ""] + ($unread | map("- `\(gsub("[`\n\r]"; ""))`")) + [""]
+                   "This review did not read every changed line. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).",
+                   "", "Not fully read:", ""] + ($unread | map("- `\(gsub("[`\n\r]"; ""))`")) + [""]
                 end)
               + [.report]
             | join("\n")
