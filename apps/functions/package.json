@@ -1,0 +1,24 @@
+{
+  "name": "@maple/functions",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/team/local.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@maple/identity": "*",
+    "@maple/prisma": "*",
+    "@maple/schema": "*",
+    "dotenv": "^18.0.10",
+    "hono": "^5.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}
