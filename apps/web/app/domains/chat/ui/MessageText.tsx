@@ -8,7 +8,7 @@ import showUnsupportedAsTyped from "./showUnsupportedAsTyped";
 import TextBoundary from "./TextBoundary";
 
 // Defined once, so a streamed answer re-rendering does not rebuild them.
-const REMARK_PLUGINS = [remarkGfm, showUnsupportedAsTyped, remarkBreaks];
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks, showUnsupportedAsTyped];
 const ALLOWED_ELEMENTS = [...MARKDOWN_ELEMENTS];
 const COMPONENTS = {
   a: ({ node: _node, ...props }: ComponentProps<"a"> & { node?: object }) => (

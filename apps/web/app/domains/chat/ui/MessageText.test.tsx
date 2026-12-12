@@ -158,10 +158,48 @@ describe("line breaks", () => {
     expect(paragraph ? getComputedStyle(paragraph).whiteSpace : "").not.toMatch(/pre/);
   });
 
-  it("keeps the lines and the runs of spaces of text shown as typed", () => {
+  it("keeps the lines and the runs of spaces of a block shown as typed, as typed", () => {
     const paragraph = show("<div>\n  hi  there\n</div>").querySelector("p");
-    expect(paragraph?.querySelectorAll("br")).toHaveLength(2);
-    expect(paragraph?.textContent?.replace(/\n/g, "").replace(/\u00a0/g, " ")).toBe("<div>  hi  there</div>");
+    // The paragraph keeps its own white space, so the typed "\n" is the one break: no <br> beside it.
+    expect(paragraph?.querySelectorAll("br")).toHaveLength(0);
+    expect(paragraph?.textContent).toBe("<div>\n  hi  there\n</div>");
+    expect(paragraph ? getComputedStyle(paragraph).whiteSpace : "").toBe("pre-wrap");
+  });
+
+  it("keeps a tab as a tab", () => {
+    expect(show("<div>\n\thi\n</div>").querySelector("p")?.textContent).toBe("<div>\n\thi\n</div>");
+  });
+
+  it.each([
+    "<div>\n  hi  there\n</div>",
+    "| a  | b |\n|----|---|\n|  c | d |",
+    "- <div>\n      hi\n  </div>",
+    "- [ ] a\n\n  <div>\n      hi\n  </div>",
+    "-\t<div>\n\thi",
+    "> <div>\n>   hi\n> </div>",
+    "a ![x](https://a.example/p.png)  b",
+  ])("holds no no-break space that was not typed in %j", (body) => {
+    expect(show(body).textContent).not.toContain("\u00a0");
+  });
+
+  it("keeps the line breaks of typed text inside a line of text", () => {
+    const paragraph = show("one <a\nhref>  two").querySelector("p");
+    expect(paragraph?.querySelectorAll("br").length).toBeGreaterThanOrEqual(1);
+    expect(paragraph ? getComputedStyle(paragraph).whiteSpace : "").not.toMatch(/pre/);
+  });
+});
+
+describe("the indent a list item takes off later lines", () => {
+  it("is the marker's width, in a task item too", () => {
+    const text = (body: string) => show(body).querySelector("li")?.textContent?.replace(/\n/g, "");
+    expect(text("- <div>\n      hi\n  </div>")).toBe("<div>    hi</div>");
+    // The paragraph starts after the box, but the indent is the marker's.
+    expect(text("- [ ] a\n\n  <div>\n      hi\n  </div>")).toBe("[ ] a<div>    hi</div>");
+  });
+
+  it("counts a tab after the marker, and a tab on a later line, as the spaces they stand for", () => {
+    expect(show("-\t<div>\n\thi").querySelector("li")?.textContent?.replace(/\n/g, "")).toBe("<div>hi");
+    expect(show("-\t<div>\n\t\thi").querySelector("li")?.textContent?.replace(/\n/g, "")).toBe("<div>\thi");
   });
 });
 
