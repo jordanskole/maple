@@ -3,8 +3,8 @@ import { canAssign, type HouseholdRole } from "@maple/schema";
 import { useRoles } from "@maple/team";
 import { useEffect, useRef } from "react";
 import { useSession } from "~/domains/identity";
-import { readError } from "../hooks/readError";
-import ErrorAlert from "./ErrorAlert";
+import { readError } from "~/lib/readError";
+import ErrorAlert from "~/lib/ErrorAlert";
 
 /**
  * The household's roles to choose from. One that holds more than you do can't be given, so it is disabled, unless the

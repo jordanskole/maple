@@ -1,9 +1,11 @@
 # Automations domain
 
-The automations list and the new-automation canvas.
+The automations list, one automation's page with its run log, and the canvas that makes a new one.
 
-- **List** (`/automations`): `useAutomations()` over `api/listAutomations`, which returns `[]` until an API exists. Needs `read:automation@household`; "New automation" needs `create:automation@household`.
-- **Canvas** (`/automations/new`): React Flow (`@xyflow/react`). A trigger node, one node per action, and an "Add action" node. Clicking the trigger or "Add action" opens `PickerPanel`, which lists `eventRegistry` / `actionRegistry` from `@maple/schema`. The registries hold only `wait` for now (the runner's test entries never reach them); with an empty registry the panels say "No triggers defined yet" / "No actions defined yet".
-- **The draft** lives in `useAutomationDraft` as an `AutomationConfig` in progress and is checked with `validateAutomationConfig` on every change; Save is enabled only when the name is set and the config is valid. Once events and actions are registered, the pickers and Save work without changes here.
-- `api/createAutomation` is a stub that throws until an API exists.
-- Action params editing is not built yet: actions are added with only their `type`.
+- **Data**: `api/client.ts` holds every call to the API, through the session's client, which `AutomationsProvider` gets in `routes/_layout.tsx`. `hooks/queries.ts` reads and `hooks/mutations.ts` changes; a change refetches everything under `["automations"]`, ignores a second click while the first is on its way, and shows a failure as a toast.
+- **List** (`/automations`): needs `read:automation@household`; "New automation" needs `create:automation@household`.
+- **Automation page** (`/automations/$id`): what it does, its switch, "Run now" (schedules only) and its runs. The runs are refetched every 3 seconds while one is in progress, and for 15 seconds after "Run now". Times are in the automation's own time zone. An action shows `output.summary` when it has one.
+- An automation may have a trigger or action the libraries don't have (an older one, or a test one): show its raw type, never throw.
+- Component tests render the pages with `ui/testApp.tsx`: the real session, API client and router over a fake server.
+- **Canvas** (`/automations/new`): React Flow (`@xyflow/react`). A trigger node, one node per action, and an "Add action" node. Clicking the trigger or "Add action" opens `PickerPanel`, which lists the `registries` of `@maple/library`.
+- **The draft** lives in `useAutomationDraft` and is checked with `validateAutomationConfig` on every change; Save is enabled only when the name is set and the config is valid.

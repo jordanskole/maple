@@ -1,6 +1,6 @@
 import { Button, CloseButton, Dialog, Portal, Stack } from "@chakra-ui/react";
 import { useRef, type FormEvent } from "react";
-import ErrorAlert from "./ErrorAlert";
+import ErrorAlert from "~/lib/ErrorAlert";
 
 /**
  * The frame of this screen's dialogs: a form with the server's message above it. While a request is under way it can't

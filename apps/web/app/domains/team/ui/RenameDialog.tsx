@@ -2,7 +2,7 @@ import type { TeamMember } from "@maple/schema";
 import { useRenameMember } from "@maple/team";
 import { useState } from "react";
 import { useSession } from "~/domains/identity";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import TeamDialog from "./TeamDialog";
 import TextField from "./TextField";
 

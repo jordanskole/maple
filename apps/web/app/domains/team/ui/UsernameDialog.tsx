@@ -1,7 +1,7 @@
 import type { TeamMember } from "@maple/schema";
 import { useSetUsername } from "@maple/team";
 import { useState } from "react";
-import { readError } from "../hooks/readError";
+import { readError } from "~/lib/readError";
 import TeamDialog from "./TeamDialog";
 import UsernameField from "./UsernameField";
 

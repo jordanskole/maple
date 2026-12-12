@@ -2,7 +2,7 @@ import { Text } from "@chakra-ui/react";
 import { ADDED_WITHOUT_SIGN_IN } from "@maple/schema";
 import { useAddMember } from "@maple/team";
 import { useState } from "react";
-import { mayHaveWorked, readError } from "../hooks/readError";
+import { mayHaveWorked, readError } from "~/lib/readError";
 import CredentialsDialog from "./CredentialsDialog";
 import EmailField from "./EmailField";
 import RoleCheckboxes from "./RoleCheckboxes";
