@@ -28,6 +28,10 @@ describe("runEventKey", () => {
   });
 });
 
+it.each(["a/b", ".."])("runEventKey refuses %j as a run id: it would break the run's folder", (runId) => {
+  expect(() => runEventKey(started({ ...run(1), runId }, START), START)).toThrow("is not a run record");
+});
+
 describe("the run-event dataset", () => {
   it("gives back exactly what was written", async () => {
     const events = [started(run(1), START, `It's "☀️" — 'quoted'; drop table x;`), finished(run(1), "2026-12-12T14:00:01.000Z")];
@@ -97,6 +101,14 @@ describe("the run-event dataset", () => {
     expect(await latest()).toEqual([good]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("000001.parquet"));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(other.id));
+    warn.mockRestore();
+  });
+
+  it("fails when it can't read any file, rather than say there were no runs", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = localFileStore(dir);
+    for (const event of [started(run(1), START), finished(run(1), START)]) await store.put(runEventKey(event, START), Buffer.from("not parquet"));
+    await expect(latest()).rejects.toThrow();
     warn.mockRestore();
   });
 

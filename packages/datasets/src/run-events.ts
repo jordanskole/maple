@@ -40,7 +40,8 @@ const automationPrefix = (householdId: string, automationId: string) =>
  */
 export function runEventKey(event: CloudEvent, runStartedAt: string): string {
   const { householdid, automationid, subject, sequence } = event;
-  if (!automationid || !subject || !sequence) throw new Error(`"${event.id}" is not a run record`);
+  // The run's id is a folder name, so nothing that could change the path.
+  if (!automationid || !subject || !/^[\w-]+$/.test(subject) || !sequence) throw new Error(`"${event.id}" is not a run record`);
   const start = new Date(runStartedAt).toISOString();
   return `${automationPrefix(householdid, automationid)}date=${start.slice(0, 10)}/run=${start.replaceAll(":", "-")}-${subject}/${sequence}.parquet`;
 }
@@ -111,7 +112,7 @@ export async function latestRunEvents(
       );
       return result.getRowObjectsJson();
     };
-    const rows = await read(files).catch(async () => {
+    const rows = await read(files).catch(async (cause: unknown) => {
       // One unreadable file fails the whole query, so read them one by one and leave it out.
       const readable: Awaited<ReturnType<typeof read>> = [];
       for (const [i, file] of files.entries()) {
@@ -121,6 +122,8 @@ export async function latestRunEvents(
           console.warn(`[datasets] skipping ${keys[i]}: ${String(error)}`);
         }
       }
+      // Not one could be read, so it is the reader that is broken: an empty log would say there were no runs.
+      if (readable.length === 0) throw cause;
       return readable;
     });
     return rows.flatMap(toEvent);

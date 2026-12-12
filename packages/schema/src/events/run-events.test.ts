@@ -33,7 +33,24 @@ describe("createRunEvent", () => {
 
   it("replaces an output too large to log with a note of its size", () => {
     const event = createRunEvent(ref, 1, time, ACTION_FINISHED, { ...finished, output: "x".repeat(40 * 1024) });
-    expect(event.data).toEqual({ ...finished, output: { omitted: "Result was 40 KB, too large to log" } });
+    expect(event.data).toEqual({ ...finished, output: { omitted: "40 KB, too large to log" } });
+  });
+});
+
+describe("what a record leaves out", () => {
+  const started = { name: "x", version: 1, config: { a: 1 }, eventId: "e", eventSource: "/s", eventType: "Core.Schedule.Fired", eventData: {} };
+
+  it("a trigger's data too large to log, but never the config, which says what the run was", () => {
+    const big = "x".repeat(40 * 1024);
+    const event = createRunEvent(ref, 0, time, RUN_STARTED, { ...started, config: { big }, eventData: big });
+    expect(event.data).toEqual({ ...started, config: { big }, eventData: { omitted: "40 KB, too large to log" } });
+  });
+
+  it("the end of a very long error", () => {
+    const long = "x".repeat(5000);
+    const cut = `${"x".repeat(2000)}…`;
+    expect(createRunEvent(ref, 1, time, ACTION_FINISHED, { ...finished, error: long }).data).toMatchObject({ error: cut });
+    expect(createRunEvent(ref, 2, time, RUN_FINISHED, { status: "failed", error: long }).data).toEqual({ status: "failed", error: cut });
   });
 });
 

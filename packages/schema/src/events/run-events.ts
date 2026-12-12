@@ -44,11 +44,23 @@ type RunEventData = {
   [RUN_FINISHED]: RunFinishedData;
 };
 
-const MAX_OUTPUT_BYTES = 32 * 1024;
+const MAX_BYTES = 32 * 1024;
+const MAX_ERROR_LENGTH = 2000;
 
-function loggable(output: unknown): unknown {
-  const bytes = new TextEncoder().encode(JSON.stringify(output) ?? "").length;
-  return bytes > MAX_OUTPUT_BYTES ? { omitted: `Result was ${Math.round(bytes / 1024)} KB, too large to log` } : output;
+/** An action's result or a trigger's data: JSON already, so only its size can be a problem. */
+function loggable(value: unknown): unknown {
+  const bytes = new TextEncoder().encode(JSON.stringify(value) ?? "").length;
+  return bytes > MAX_BYTES ? { omitted: `${Math.round(bytes / 1024)} KB, too large to log` } : value;
+}
+
+/** Records are kept for good and read again for every run log, so anything that can be huge is cut down. */
+function trimmed<T extends RunStartedData | ActionFinishedData | RunFinishedData>(data: T): T {
+  return {
+    ...data,
+    ...("output" in data ? { output: loggable(data.output) } : {}),
+    ...("eventData" in data ? { eventData: loggable(data.eventData) } : {}),
+    ...("error" in data && data.error && data.error.length > MAX_ERROR_LENGTH ? { error: `${data.error.slice(0, MAX_ERROR_LENGTH)}…` } : {}),
+  };
 }
 
 /** The run's record number `sequence`, counting from 0. The same run and number always give the same id. */
@@ -69,6 +81,6 @@ export function createRunEvent<T extends keyof RunEventData>(
     householdid: householdId,
     automationid: automationId,
     sequence: padded,
-    data: "output" in data ? { ...data, output: loggable(data.output) } : data,
+    data: trimmed(data),
   });
 }
