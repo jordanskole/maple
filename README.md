@@ -35,7 +35,7 @@ Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Paren
 
 `npm run dev` starts both in one terminal, with the agent runner and a rebuild of the shared packages whenever they change.
 
-**Coming back to it, or after pulling:** run `npm ci`, `npm run db:up`, `npm run db:migrate`, `npm run db:seed` and `npm run build` again. All are safe to repeat; the seed only puts the placeholder members' names back.
+**Coming back to it, or after pulling:** run `npm ci`, `npm run db:up`, `npm run db:migrate`, `npm run db:seed` and `npm run build` again. All are safe to repeat; the seed only puts the placeholder members' names back, and stops if someone else now has one of them.
 
 ### What goes in which `.env`
 
