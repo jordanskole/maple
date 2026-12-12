@@ -1,4 +1,5 @@
 import { ApiErrorBodySchema, type ApiErrorCode } from "@maple/schema";
+import { z } from "zod";
 import type { ProviderKind } from "./cognito-provider.js";
 import { SessionChangedError } from "./provider.js";
 
@@ -17,7 +18,10 @@ export class ApiRequestError extends Error {
   }
 }
 
-/** The API did not answer: a network failure, or a response that is not from our API. */
+/**
+ * The API did not answer: a network failure, or a response that is not what our API sends. `cause` is set only for a
+ * failure before the response was read, so it never holds anything from one.
+ */
 export class ApiUnreachableError extends Error {
   constructor(options?: ErrorOptions) {
     super("Maple can't reach its server.", options);
@@ -78,8 +82,10 @@ export function createApiClient(options: {
       if (response.ok) {
         try {
           return schema.parse(JSON.parse(text));
-        } catch (cause) {
-          throw new ApiUnreachableError({ cause });
+        } catch (error) {
+          // Not the error itself, here or as the cause: it can quote the response, which can hold a password.
+          console.error("Unexpected response from the API", method, path, describeMismatch(error));
+          throw new ApiUnreachableError();
         }
       }
 
@@ -93,6 +99,12 @@ export function createApiClient(options: {
       throw new ApiRequestError({ status: response.status, ...refusal });
     },
   };
+}
+
+/** Where a response differs from its schema: each issue's path and code, never its message or a value. */
+function describeMismatch(error: unknown): string {
+  if (error instanceof z.ZodError) return error.issues.map((issue) => `${issue.path.map(String).join(".")}: ${issue.code}`).join(", ");
+  return error instanceof SyntaxError ? "not JSON" : "unreadable";
 }
 
 function parseErrorBody(text: string) {
