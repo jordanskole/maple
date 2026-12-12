@@ -3,9 +3,10 @@ import {
   CreateScheduleCommand,
   DeleteScheduleCommand,
   ResourceNotFoundException,
+  SchedulerClient,
   UpdateScheduleCommand,
   type CreateScheduleCommandInput,
-  type SchedulerClient,
+  type SchedulerClientConfig,
 } from "@aws-sdk/client-scheduler";
 import { DAYS, type ScheduleSettings } from "@maple/library";
 import type { AutomationDeps } from "./automations.js";
@@ -15,6 +16,11 @@ export function scheduleExpression({ time, days }: ScheduleSettings): string {
   const [hour, minute] = time.split(":").map(Number);
   const weekdays = days.length === DAYS.length ? "*" : days.map((day) => day.toUpperCase()).join(",");
   return `cron(${minute} ${hour} ? * ${weekdays} *)`;
+}
+
+/** Gives up on a call after two tries of 2 seconds each: the automation's row is locked meanwhile. */
+export function schedulerClient(config: SchedulerClientConfig = {}): SchedulerClient {
+  return new SchedulerClient({ maxAttempts: 2, requestHandler: { requestTimeout: 2000, throwOnRequestTimeout: true }, ...config });
 }
 
 /** One schedule per automation, named by its id, that calls the starter. */

@@ -145,6 +145,15 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
       expect((await rowOf(id)).enabled).toBe(false);
     });
 
+    it("off: works on a schedule whose settings are no longer valid", async () => {
+      const { id } = (await save()).body.automation;
+      await prisma.automationVersion.updateMany({ where: { definitionId: id }, data: { config: { ...CONFIG, trigger: { eventType: "Core.Schedule.Fired", time: "8 o'clock" } } } });
+      const res = await send("PATCH", `/v1/automations/${id}`, { enabled: false });
+      expect(res.status).toBe(200);
+      expect((await rowOf(id)).enabled).toBe(false);
+      expect(deleteSchedule).toHaveBeenCalledExactlyOnceWith(id);
+    });
+
     it("on and off at the same moment: ends on with a schedule, or off without one", async () => {
       const { id } = (await save()).body.automation;
       await send("PATCH", `/v1/automations/${id}`, { enabled: false });

@@ -1,12 +1,11 @@
 // The AWS entry: the same app as locally, behind an API Gateway HTTP API whose JWT authorizer has verified the token.
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
-import { SchedulerClient } from "@aws-sdk/client-scheduler";
 import { handle, type APIGatewayProxyResult, type LambdaContext, type LambdaEvent } from "@hono/aws-lambda";
 import { CLAIMS, cognitoAccountStore, generatePassword, loadPrisma, prismaLinkStore } from "@maple/identity/aws";
 import { z } from "zod";
 import type { AutomationDeps } from "../automations/automations.js";
 import { AUTOMATION_ROUTES } from "../automations/routes.js";
-import { awsSchedules } from "../automations/schedules.js";
+import { awsSchedules, schedulerClient } from "../automations/schedules.js";
 import { createApi } from "../shared/api.js";
 import { toErrorResponse } from "../shared/errors.js";
 import { TEAM_ROUTES } from "./app.js";
@@ -36,7 +35,7 @@ function requireEnv(name: string): string {
 async function startApp() {
   const userPoolId = requireEnv("USER_POOL_ID");
   const starterArn = requireEnv("STARTER_ARN");
-  const schedules = awsSchedules(new SchedulerClient({}), {
+  const schedules = awsSchedules(schedulerClient(), {
     group: requireEnv("SCHEDULE_GROUP"),
     targetArn: starterArn,
     roleArn: requireEnv("SCHEDULER_ROLE_ARN"),
