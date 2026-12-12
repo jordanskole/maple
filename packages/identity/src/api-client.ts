@@ -29,9 +29,12 @@ export class ApiUnreachableError extends Error {
   }
 }
 
+/** Longer than API Gateway's limit of 30 seconds, so its own answer arrives first. */
+const TIMEOUT_MS = 35_000;
+
 export type ApiClient = {
   /**
-   * Throws `ApiRequestError` when the API refuses, `ApiUnreachableError` when it can't be reached, and
+   * Throws `ApiRequestError` when the API refuses, `ApiUnreachableError` when it can't be reached or takes too long, and
    * `SessionChangedError`, with nothing sent, when the stored sign-in is no longer this session's.
    */
   request<T>(method: string, path: string, options: { schema: { parse(data: unknown): T }; body?: unknown }): Promise<T>;
@@ -60,23 +63,41 @@ export function createApiClient(options: {
 
   return {
     async request(method, path, { schema, body }) {
-      let response: Response;
-      let text: string;
-      try {
+      const controller = new AbortController();
+      const exchange = async () => {
         const headers = await options.authHeaders();
-        response = await send(`${options.baseUrl}${path}`, {
+        controller.signal.throwIfAborted(); // the caller has been told it failed, so it must not be sent now
+        const response = await send(`${options.baseUrl}${path}`, {
           method,
+          signal: controller.signal,
           ...(body === undefined
             ? { headers }
             : { headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) }),
         });
-        text = await response.text();
+        return { response, text: await response.text() };
+      };
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const reason = new Error(`No answer in ${TIMEOUT_MS / 1000} seconds`);
+          controller.abort(reason);
+          reject(reason);
+        }, TIMEOUT_MS);
+      });
+      let response: Response;
+      let text: string;
+      try {
+        // A race, because aborting doesn't stop a wait for the auth headers.
+        ({ response, text } = await Promise.race([exchange(), timeout]));
       } catch (cause) {
         if (cause instanceof SessionChangedError) {
           end(options.onSessionChanged);
           throw cause;
         }
         throw new ApiUnreachableError({ cause });
+      } finally {
+        clearTimeout(timer);
       }
 
       if (response.ok) {

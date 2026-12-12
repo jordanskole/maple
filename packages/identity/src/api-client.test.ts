@@ -1,5 +1,5 @@
 import { inspect } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ApiRequestError, ApiUnreachableError, createApiClient, resolveApiUrl } from "./api-client.js";
 import { SessionChangedError } from "./provider.js";
@@ -26,7 +26,11 @@ describe("createApiClient", () => {
   it("sends the auth headers and parses the response with the schema", async () => {
     const { client, fetch } = setup(() => json(200, { name: "Kid 1", extra: true }));
     expect(await client.request("GET", "/v1/me", { schema })).toEqual({ name: "Kid 1" });
-    expect(fetch).toHaveBeenCalledWith("https://api.example/v1/me", { method: "GET", headers: { authorization: "Bearer t" } });
+    expect(fetch).toHaveBeenCalledWith("https://api.example/v1/me", {
+      method: "GET",
+      headers: { authorization: "Bearer t" },
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("sends a body as JSON", async () => {
@@ -36,6 +40,7 @@ describe("createApiClient", () => {
       method: "PATCH",
       headers: { authorization: "Bearer t", "content-type": "application/json" },
       body: '{"displayName":"Kid 1"}',
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -129,6 +134,53 @@ describe("createApiClient", () => {
     );
     await expect(client.request("GET", "/v1/me", { schema })).rejects.toBeInstanceOf(ApiUnreachableError);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("createApiClient when nothing answers", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const never = () => new Promise<never>(() => {});
+  /** A response whose headers arrive and whose body never ends. */
+  const stalledBody = () => new Response(new ReadableStream({ start() {} }), { status: 200 });
+
+  it.each([
+    ["the response", never],
+    ["the end of the body", stalledBody],
+  ])("gives up after 35 seconds of waiting for %s, aborts it, and leaves no timer", async (_what, respond) => {
+    const { client, fetch, onUnauthenticated } = setup(respond);
+    const outcome = vi.fn();
+    void client.request("POST", "/v1/members", { schema, body: {} }).catch(outcome);
+    await vi.advanceTimersByTimeAsync(34_999);
+    expect(outcome).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toHaveBeenCalledWith(expect.any(ApiUnreachableError));
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives up on a token that never comes, and sends nothing if it comes later", async () => {
+    let answer!: (headers: Record<string, string>) => void;
+    const { client, fetch } = setup(
+      () => json(200, { name: "Kid 1" }),
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const outcome = vi.fn();
+    void client.request("DELETE", "/v1/members/1", { schema }).catch(outcome);
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(outcome).toHaveBeenCalledWith(expect.any(ApiUnreachableError));
+    answer({ authorization: "Bearer t" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("leaves no timer after an answer, a refusal or a failure", async () => {
+    await setup(() => json(200, { name: "Kid 1" })).client.request("GET", "/v1/me", { schema });
+    await setup(unauthenticated).client.request("GET", "/v1/me", { schema }).catch(() => {});
+    await setup(() => Promise.reject(new TypeError("Failed to fetch"))).client.request("GET", "/v1/me", { schema }).catch(() => {});
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
