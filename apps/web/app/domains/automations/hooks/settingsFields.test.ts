@@ -1,0 +1,44 @@
+import { registries, ScheduleSettingsSchema } from "@maple/library";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { settingsFields, startingValues } from "./settingsFields";
+
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+describe("settingsFields", () => {
+  it("reads the schedule's settings", () => {
+    expect(settingsFields(ScheduleSettingsSchema)).toEqual([
+      { name: "time", title: "Time", required: true, input: "time" },
+      { name: "days", title: "Days", required: false, default: DAYS, input: "multiSelect", options: DAYS },
+      { name: "timeZone", title: "Time zone", required: true, input: "timeZone" },
+    ]);
+  });
+
+  it("reads an action's params", () => {
+    expect(settingsFields(registries.actions.get("getForecast")!.params)).toMatchObject([
+      { name: "place", title: "Place", description: expect.stringContaining("postcode"), required: true, input: "text" },
+      { name: "units", title: "Units", required: false, default: "fahrenheit", input: "select", options: ["fahrenheit", "celsius"] },
+    ]);
+    expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", input: "number" }]);
+  });
+
+  it("can show every trigger and action Maple ships", () => {
+    const schemas = [...[...registries.events.values()].flatMap((e) => e.settings ?? []), ...[...registries.actions.values()].map((a) => a.params)];
+    expect(schemas.length).toBeGreaterThan(2);
+    for (const schema of schemas) expect(() => settingsFields(schema)).not.toThrow();
+  });
+
+  it("refuses a field it has no input for, rather than leaving it out", () => {
+    expect(() => settingsFields(z.object({ nested: z.object({ a: z.string() }) }))).toThrow(/nested/);
+  });
+});
+
+describe("startingValues", () => {
+  it("fills in defaults and the browser's time zone", () => {
+    expect(startingValues(ScheduleSettingsSchema)).toEqual({
+      time: "",
+      days: DAYS,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+  });
+});

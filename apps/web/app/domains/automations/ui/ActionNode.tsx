@@ -1,17 +1,12 @@
-import { Box, Text } from "@chakra-ui/react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import StepCard, { type StepCardData } from "./StepCard";
 
-export type ActionNodeData = { actionType: string };
-
-export default function ActionNode({ data }: NodeProps & { data: ActionNodeData }) {
+export default function ActionNode({ data }: NodeProps & { data: StepCardData }) {
   return (
-    <Box borderWidth="1px" rounded="md" bg="bg.panel" px="4" py="3" w="60">
+    <>
       <Handle type="target" position={Position.Top} />
-      <Text fontSize="xs" color="fg.muted">
-        Then
-      </Text>
-      <Text fontWeight="medium">{data.actionType}</Text>
+      <StepCard label="Then" data={data} />
       <Handle type="source" position={Position.Bottom} />
-    </Box>
+    </>
   );
 }

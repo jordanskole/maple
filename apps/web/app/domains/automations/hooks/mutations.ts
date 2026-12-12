@@ -8,9 +8,9 @@ import { automationKey, AUTOMATIONS_KEY } from "./queries";
 
 /**
  * A change to automations. `send` ignores a second click while the first is on its way (`isPending` alone is a render
- * late). A failure is shown as a toast, and everything is refetched either way.
+ * late), and until `onSuccess` has finished. A failure is shown as a toast, and everything is refetched either way.
  */
-function useChange<V, R>(title: string, change: (variables: V) => Promise<R>, onSuccess?: (result: R) => void) {
+function useChange<V, R>(title: string, change: (variables: V) => Promise<R>, onSuccess?: (result: R) => unknown) {
   const queryClient = useQueryClient();
   const busy = useRef(false);
   const mutation = useMutation({
@@ -51,14 +51,17 @@ export function useRunNow(id: string, onStarted: () => void) {
   return useChange("Couldn't run the automation", () => api.runNow(id), onStarted);
 }
 
-export function useSaveAutomation(onSaved: (automation: AutomationDetail) => void) {
+export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Promise<void>) {
   const api = useAutomationsApi();
   return useChange(
     "Couldn't save the automation",
     (request: SaveAutomationRequest) => api.save(request),
     ({ automation, switchOnError }) => {
       if (switchOnError) toaster.create({ type: "warning", title: automation.name, description: switchOnError });
-      onSaved(automation);
+      // Waits for the page to open: until then a second click would save a second automation.
+      return onSaved(automation).catch(() => {
+        toaster.create({ type: "warning", title: automation.name, description: "Saved, but its page didn't open. You'll find it under Automations." });
+      });
     },
   );
 }

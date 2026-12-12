@@ -8,15 +8,19 @@
 | --- | --- |
 | `identity/`: scopes, the permission catalog, the starter-role template, the rules for managing people | UI gating (`RequirePermission`, `useSession().can`), the API's checks (`apps/functions`), and the seed for new households |
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
-| `automations/`: event and action registries, `AutomationConfigSchema`, the XState factory | The builder canvas's pickers and Save check; the runner (`apps/durable-functions`) |
+| `automations/`: the library format, `AutomationConfigSchema`, the XState factory | `@maple/library`; the builder canvas's pickers, forms and Save check; the API's check; the runner (`apps/durable-functions`) |
+| `events/`: the CloudEvents envelope and the run log's records | Every event we store: the runner, the starter, `@maple/datasets` |
 | `chat/`: the message shape | The chat screen |
-| `api/`: the team API's request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
+| `api/`: the team and automations APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
 
 ## Rules that are hard to change later
 
 - **Permissions** are `verb:resource@scope`. Scopes, lowest to highest: `self` < `owner` < `kids` < `household`. `owner` is an agent's reach into its direct owners' things. Add every permission to the catalog with a description; check only with `hasPermission`.
 - **Event types** are `Product.Subject.Verb` in PascalCase (`Mail.Dates.Extracted`). **Action types** are lowerCamelCase.
-- **An automation** is `{ trigger: { eventType }, actions: [{ order, action: { type, ...params } }] }`. Planned await, condition and retry steps extend it rather than replace it.
+- **Every event is a CloudEvent 1.0**, whether it triggers an automation or records a run. Make one with `createEvent`.
+- **Triggers and actions come in libraries** (`{ name, events, actions }`). Add one by adding it to `libraries` in `packages/library/src/index.ts`; the builder, the API and the runner pick it up.
+- **What happened is a dataset, not a table**: Parquet files read with DuckDB (`@maple/datasets`). Columns and fields are only ever added.
+- **An automation** is `{ trigger: { eventType, ...settings }, actions: [{ order, action: { type, ...params } }] }`. Planned await, condition and retry steps extend it rather than replace it.
 - **Access is checked by permission, never by role.** Permissions are defined in the code's catalog. Roles, and who holds them, are rows in Postgres; a person can hold several. `parent` and `kid` are only the starter roles (`STARTER_ROLES`) a new household is seeded with.
 - **Member ids** are database-generated UUID v7s. Never key anything on an identity provider's user id; providers map to members through `IdentityLink`.
 
@@ -26,8 +30,10 @@
 apps/web            @maple/web       TanStack Start (SPA), Chakra UI v3, domain-driven folders
 apps/durable-functions @maple/durable-functions  the automation runner (Lambda durable functions behind RunContext/RunControl)
 apps/agents         @maple/agents    the generic agent runner (Strands)
-apps/functions      @maple/functions the household app's HTTP API (Hono on one Lambda; the `MapleApi` stack)
+apps/functions      @maple/functions the household app's HTTP API (Hono on two Lambdas; the `MapleApi` stack)
 packages/schema     @maple/schema    the source of truth (above)
+packages/library    @maple/library   the triggers and actions automations are built from
+packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)

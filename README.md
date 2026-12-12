@@ -2,7 +2,7 @@
 
 A household assistant platform: a family chat with agents in it, and automations that run when things happen in the house. It is meant to run on an always-on home device plus AWS, and to be clonable by another household. See `docs/strategy/vision.md` for the vision.
 
-This is the project skeleton. The web app runs locally with a chat (agents answer when mentioned), a Team screen for managing the household's people, and an automations screen (no triggers or actions are defined yet).
+This is the project skeleton. The web app runs locally with a chat (agents answer when mentioned), a Team screen for managing the household's people, and an automations screen: build one (for now a schedule, a weather forecast and a wait), switch it on, run it, and read what each run did.
 
 ## Requirements
 
@@ -32,6 +32,8 @@ npm run dev -w @maple/web         # the app, http://localhost:3000
 ```
 
 Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations and Team; kids don't.
+
+Schedules don't fire locally: open an automation and press **Run now**. Its run records are Parquet files in `.data/` (gitignored), which DuckDB can query: `select * from read_parquet('.data/datasets/automation-run-events/**/*.parquet')`.
 
 `npm run dev` starts both in one terminal, with the agent runner and a rebuild of the shared packages whenever they change.
 
@@ -86,9 +88,11 @@ npm run test
 | --- | --- | --- |
 | `apps/web` | `@maple/web` | TanStack Start in SPA mode, Chakra UI v3, domain-driven folders |
 | `apps/durable-functions` | `@maple/durable-functions` | The automation runner on AWS Lambda durable functions, behind our own run interfaces |
-| `apps/functions` | `@maple/functions` | The household app's HTTP API: Hono on one Lambda behind API Gateway, and a local Node server |
+| `apps/functions` | `@maple/functions` | The household app's HTTP API: Hono on Lambda behind API Gateway, and a local Node server |
 | `apps/agents` | `@maple/agents` | The agent runner: runs stored agents with Strands, locally for now |
 | `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat and API shapes |
+| `packages/library` | `@maple/library` | The triggers and actions automations are built from, in libraries |
+| `packages/datasets` | `@maple/datasets` | What happened, as Parquet files read with DuckDB: the automation run log |
 | `packages/team` | `@maple/team` | React hooks for managing the household's people through the API |
 | `packages/identity` | `@maple/identity` | The identity-provider interface, Cognito and a local dev stand-in, the API client and the account logic |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |

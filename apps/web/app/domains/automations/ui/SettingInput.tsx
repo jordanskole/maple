@@ -1,0 +1,76 @@
+import { Checkbox, CheckboxGroup, Field, Fieldset, Input, NativeSelect, Stack } from "@chakra-ui/react";
+import type { SettingsField } from "../hooks/settingsFields";
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const ZONES = [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
+
+/** Every time zone the browser knows, and `current` even if it isn't one of them. */
+const timeZones = (current: string) => (current === "" || ZONES.includes(current) ? ZONES : [current, ...ZONES]);
+
+/** One setting: its label, the input for its kind, and what is wrong with it. */
+export default function SettingInput({
+  field: { title, description, input, options = [] },
+  value,
+  error,
+  onChange,
+  onBlur,
+}: {
+  field: SettingsField;
+  value: unknown;
+  error?: string;
+  onChange: (value: unknown) => void;
+  onBlur: () => void;
+}) {
+  if (input === "multiSelect") {
+    const chosen = Array.isArray(value) ? (value as string[]) : [];
+    return (
+      <Fieldset.Root invalid={!!error}>
+        <CheckboxGroup value={chosen} onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}>
+          <Fieldset.Legend>{title}</Fieldset.Legend>
+          <Stack direction="row" wrap="wrap" gap="3" pt="2">
+            {options.map((option) => (
+              <Checkbox.Root key={option} value={option}>
+                <Checkbox.HiddenInput />
+                <Checkbox.Control />
+                <Checkbox.Label>{capitalize(option)}</Checkbox.Label>
+              </Checkbox.Root>
+            ))}
+          </Stack>
+        </CheckboxGroup>
+        {description && <Fieldset.HelperText>{description}</Fieldset.HelperText>}
+        <Fieldset.ErrorText>{error}</Fieldset.ErrorText>
+      </Fieldset.Root>
+    );
+  }
+
+  const text = value === undefined ? "" : String(value);
+  const choices = input === "timeZone" ? timeZones(text) : options;
+  return (
+    <Field.Root invalid={!!error}>
+      <Field.Label>{title}</Field.Label>
+      {input === "select" || input === "timeZone" ? (
+        <NativeSelect.Root>
+          <NativeSelect.Field value={text} onChange={(event) => onChange(event.target.value || undefined)} onBlur={onBlur}>
+            {text === "" && <option value="">Choose</option>}
+            {choices.map((option) => (
+              <option key={option} value={option}>
+                {input === "select" ? capitalize(option) : option}
+              </option>
+            ))}
+          </NativeSelect.Field>
+          <NativeSelect.Indicator />
+        </NativeSelect.Root>
+      ) : (
+        <Input
+          type={input}
+          value={text}
+          onChange={({ target }) => onChange(input !== "number" ? target.value : target.value === "" ? undefined : Number(target.value))}
+          onBlur={onBlur}
+        />
+      )}
+      {description && <Field.HelperText>{description}</Field.HelperText>}
+      <Field.ErrorText>{error}</Field.ErrorText>
+    </Field.Root>
+  );
+}
