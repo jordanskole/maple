@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Stack } from "aws-cdk-lib";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -20,6 +21,33 @@ export const nodeFunctionDefaults = {
     externalModules: [],
   },
 } satisfies NodejsFunctionProps;
+
+const datasetsPackage = JSON.parse(readFileSync(path.join(repoRoot, "packages/datasets/package.json"), "utf8")) as {
+  dependencies: Record<string, string>;
+};
+const DUCKDB = "@duckdb/node-api";
+
+/**
+ * Bundling for a function that uses `@maple/datasets`. DuckDB is a native library, so esbuild leaves it out and npm
+ * installs the build for Lambda's platform beside the bundle, whatever machine this runs on. It adds about 100 MB
+ * (Lambda's limit is 250 MB): only the reactor and the run log's function use this.
+ */
+export const duckDbBundling = {
+  ...nodeFunctionDefaults.bundling,
+  externalModules: [DUCKDB, "@duckdb/node-bindings*"],
+  commandHooks: {
+    beforeBundling: () => [],
+    beforeInstall: () => [],
+    afterBundling: (_inputDir: string, outputDir: string) => [
+      // Its own package.json, so npm installs here and not in the repo's workspace.
+      `echo '{"private":true}' > "${outputDir}/package.json"`,
+      `npm install --prefix "${outputDir}" --workspaces=false --no-audit --no-fund --os=linux --cpu=arm64 --libc=glibc --save-exact ${DUCKDB}@${datasetsPackage.dependencies[DUCKDB]}`,
+    ],
+  },
+} satisfies NodejsFunctionProps["bundling"];
+
+/** Where the run log's files are in the datasets bucket. */
+export const RUN_RECORDS_PREFIX = "automation-run-events/";
 
 /** The SecureString parameter holding the Neon pooled connection string. Written by `deploy:secrets`, never by CDK. */
 export const DATABASE_URL_PARAMETER = "/maple/runner/database-url";
