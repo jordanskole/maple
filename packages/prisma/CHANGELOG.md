@@ -1,5 +1,17 @@
 # @maple/prisma
 
+## 0.3.0
+
+### Minor Changes
+
+- 2b79972: feat: roles as database rows a person can hold several of, and the team API behind Cognito
+
+### Patch Changes
+
+- Updated dependencies [2b79972]
+- Updated dependencies [442eb04]
+  - @maple/schema@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
