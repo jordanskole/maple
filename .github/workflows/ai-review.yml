@@ -44,9 +44,10 @@ jobs:
     outputs:
       report: ${{ steps.claude.outputs.structured_output }}
     steps:
-      # Check out main, not the PR or its base: the skill, CLAUDE.md and .claude/ come
-      # from the trusted branch, and a stacked PR's base is another unmerged branch.
-      # The skill clones the PR head itself, outside this checkout.
+      # Check out main, never the PR. The Claude action then replaces .claude/ and
+      # CLAUDE.md with the PR's base branch, so a layer of a stack is reviewed with the
+      # instructions of the layer below it. The skill clones the PR head itself,
+      # outside this checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -85,8 +86,6 @@ jobs:
             [[ $key =~ $risky ]] && refuse "$1"
             return 0
           }
-          # Long options that set config, run a program or write a file. Git accepts
-          # any unambiguous prefix of a long option, so a prefix of these is refused too.
           # Long options that set config, run a program, read outside the repository or
           # write a file. Git accepts any unambiguous prefix of a long option, and some of
           # these have longer forms (--exec-path), so either kind of match is refused.
@@ -223,7 +222,7 @@ jobs:
               + (if $unread == [] then [] else
                   ["## Split this PR", "",
                    "This review did not read every file. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).",
-                   "", "Not read in full:", ""] + ($unread | map("- `\(.)`")) + [""]
+                   "", "Not read in full:", ""] + ($unread | map("- `\(gsub("[`\n\r]"; ""))`")) + [""]
                 end)
               + [.report]
             | join("\n")
