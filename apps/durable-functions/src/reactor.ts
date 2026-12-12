@@ -69,7 +69,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     runMachine({
       config,
       snapshot: instance.snapshot,
-      event: { type: "trigger.received", event: { type: input.event.type, id: input.event.id, payload: input.event.payload } },
+      event: { type: "trigger.received", event: { type: input.event.type, id: input.event.id, data: input.event.data } },
     }),
   );
   await save("save-snapshot-trigger", machine);

@@ -1,4 +1,4 @@
-import type { AutomationInstanceStatus, StoredEvent } from "@maple/schema";
+import type { AutomationInstanceStatus, CloudEvent } from "@maple/schema";
 
 /**
  * What the reactor and dispatcher may use inside a run. Every side effect, clock
@@ -28,7 +28,7 @@ export type ReactorInput = {
   householdId: string;
   definition: { id: string; name: string };
   version: AutomationRef["version"];
-  event: StoredEvent;
+  event: CloudEvent;
 };
 
 /** `duplicate` when another run already owns this automation and event, and this one did nothing. */
@@ -38,7 +38,7 @@ export type ReactorResult = { instanceId: string; status: AutomationInstanceStat
 export type DispatcherInput = {
   householdId: string;
   definitions: AutomationRef[];
-  events: StoredEvent[];
+  events: CloudEvent[];
 };
 
 export type RunStatus = "running" | "done" | "failed";

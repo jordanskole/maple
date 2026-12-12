@@ -28,7 +28,7 @@ describe("runTimerClient", () => {
 
   it("starts one dispatcher per household that has new events", async () => {
     const events = createMemoryEventStore();
-    const event = makeEvent({ householdId: householdA, occurredAt: "2026-12-08T09:55:00.000Z" });
+    const event = makeEvent({ householdid: householdA, time: "2026-12-08T09:55:00.000Z" });
     await events.put(event);
     const startDispatcher = vi.fn(async () => {});
     const scheduledAt = new Date("2026-12-08T10:00:00Z");
@@ -77,8 +77,8 @@ describe("runTimerClient", () => {
 
     it("starts every other household when one fails, then fails the tick without moving the position", async () => {
       const events = createMemoryEventStore();
-      await events.put(makeEvent({ householdId: householdA, occurredAt: "2026-12-08T09:55:00.000Z" }));
-      await events.put(makeEvent({ householdId: householdB, occurredAt: "2026-12-08T09:55:00.000Z" }));
+      await events.put(makeEvent({ householdid: householdA, time: "2026-12-08T09:55:00.000Z" }));
+      await events.put(makeEvent({ householdid: householdB, time: "2026-12-08T09:55:00.000Z" }));
       const started: string[] = [];
       const cursor = memoryCursor(null);
       const tick = runTimerClient(

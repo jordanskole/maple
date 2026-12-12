@@ -39,7 +39,7 @@ describe("dispatcher handler", () => {
 describe("timer client handler", () => {
   it("uses the scheduled time of the EventBridge event", async () => {
     const events = createMemoryEventStore();
-    await events.put(makeEvent({ occurredAt: "2026-12-08T09:55:00.000Z" }));
+    await events.put(makeEvent({ time: "2026-12-08T09:55:00.000Z" }));
     const startDispatcher = vi.fn(async () => {});
     const handler = createTimerClientHandler(async () => ({
       loadDefinitions: async () => [{ householdId: TEST_HOUSEHOLD_ID, ...notes }],
