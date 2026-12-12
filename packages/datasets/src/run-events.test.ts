@@ -1,9 +1,9 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createRunEvent, RUN_FINISHED, RUN_STARTED, type CloudEvent, type RunRef } from "@maple/schema";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localFileStore } from "./local-store.js";
 import { appendRunEvent, latestRunEvents, runEventKey } from "./run-events.js";
 
@@ -74,11 +74,40 @@ describe("the run-event dataset", () => {
     await connection.run(
       `copy (select ${["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "scope", "householdid", "sequence"].map((name) => `'${String(old[name as keyof CloudEvent])}' as ${name}`).join(", ")}, '{}' as data) to '${file}' (format parquet)`,
     );
-    const { readFile } = await import("node:fs/promises");
     await store.put(runEventKey(old, START), await readFile(file));
     await appendRunEvent(store, finished(run(1), START), START);
     const events = await latest();
     expect(events.map((event) => event.automationid)).toEqual([undefined, automationId]);
+  });
+
+  it("leaves out a file it can't read, and a record whose data isn't JSON, and keeps the rest", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = localFileStore(dir);
+    const good = started(run(1), START);
+    await appendRunEvent(store, good, START);
+    await store.put(runEventKey(finished(run(1), START), START), Buffer.from("not parquet"));
+    expect(await latest()).toEqual([good]);
+
+    const file = path.join(dir, "bad.parquet");
+    const connection = await (await DuckDBInstance.create()).connect();
+    const other = started(run(2), START);
+    const attributes = Object.entries(other).filter(([name]) => name !== "data");
+    await connection.run(`copy (select ${attributes.map(([name, value]) => `'${String(value)}' as ${name}`).join(", ")}, '{oops' as data) to '${file}' (format parquet)`);
+    await store.put(runEventKey(other, START), await readFile(file));
+    expect(await latest()).toEqual([good]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("000001.parquet"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(other.id));
+    warn.mockRestore();
+  });
+
+  it("keeps the columns it has: they may be added to, never renamed or removed", async () => {
+    await appendRunEvent(localFileStore(dir), started(run(1), START), START);
+    const connection = await (await DuckDBInstance.create()).connect();
+    const result = await connection.runAndReadAll(`describe select * from read_parquet('${dir}/automation-run-events/**/*.parquet', hive_partitioning = false)`);
+    const columns = result.getRowObjectsJson().map((row) => row.column_name);
+    expect(columns).toEqual(
+      expect.arrayContaining(["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data", "scope", "householdid", "automationid", "sequence"]),
+    );
   });
 
   it("leaves no temporary files behind", async () => {

@@ -65,8 +65,12 @@ export async function appendRunEvent(store: FileStore, event: CloudEvent, runSta
 
 function toEvent(row: Record<string, unknown>): CloudEvent[] {
   const attributes = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
-  const parsed = CloudEventSchema.safeParse({ ...attributes, data: JSON.parse(String(row.data ?? "null")) });
-  if (parsed.success) return [parsed.data];
+  try {
+    const parsed = CloudEventSchema.safeParse({ ...attributes, data: JSON.parse(String(row.data ?? "null")) });
+    if (parsed.success) return [parsed.data];
+  } catch {
+    // Its data isn't JSON: skipped below, like any other record that isn't an event.
+  }
   console.warn(`[datasets] skipping ${String(row.id)}: not a valid event`);
   return [];
 }
@@ -96,9 +100,24 @@ export async function latestRunEvents(
         keys.slice(i, i + READS_AT_ONCE).map(async (key, j) => writeFile(files[i + j]!, await store.get(key))),
       );
     }
-    const result = await connection.runAndReadAll(
-      `select * exclude (filename) from read_parquet([${files.map(sqlText).join(", ")}], union_by_name = true, hive_partitioning = false, filename = true) order by filename`,
-    );
-    return result.getRowObjectsJson().flatMap(toEvent);
+    const read = async (some: string[]) => {
+      const result = await connection.runAndReadAll(
+        `select * exclude (filename) from read_parquet([${some.map(sqlText).join(", ")}], union_by_name = true, hive_partitioning = false, filename = true) order by filename`,
+      );
+      return result.getRowObjectsJson();
+    };
+    const rows = await read(files).catch(async () => {
+      // One unreadable file fails the whole query, so read them one by one and leave it out.
+      const readable: Awaited<ReturnType<typeof read>> = [];
+      for (const [i, file] of files.entries()) {
+        try {
+          readable.push(...(await read([file])));
+        } catch (error) {
+          console.warn(`[datasets] skipping ${keys[i]}: ${String(error)}`);
+        }
+      }
+      return readable;
+    });
+    return rows.flatMap(toEvent);
   });
 }
