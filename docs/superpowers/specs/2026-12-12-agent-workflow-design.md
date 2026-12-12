@@ -53,7 +53,11 @@ Decided by Jordan: both picks, rules in `.claude/rules/` rather than `CLAUDE.md`
 
 ### 2. Hook: `.claude/settings.json`
 
-A `PreToolUse` hook on Edit, Write and NotebookEdit refuses a target inside this repo's main checkout and tells the agent to create a worktree. It allows files in any linked worktree and files outside the repo (memory, scratchpad). It also allows gitignored files, such as `.env` and `CLAUDE.local.md`, which exist only in the main checkout, and `docs/strategy/`, `docs/product/` and `docs/architecture/`, which the chief-of-staff, product and architect sessions share live (two of them have no tool for creating a worktree). It does not catch edits made through shell commands; the written rule covers those.
+A `PreToolUse` hook on Edit, Write and NotebookEdit refuses a target inside this repo's main checkout and tells the agent to create a worktree. It allows files in any linked worktree and files outside the repo (memory, scratchpad). It also allows gitignored files, such as `.env` and `CLAUDE.local.md`, which exist only in the main checkout. There are no other exceptions. It does not catch edits made through shell commands; the written rule covers those.
+
+### 2b. Retire the standing agents
+
+Delete the chief-of-staff, product and architect agents (`.claude/agents/`). Jordan decided this on 2026-12-12: they did not work out, and two of them could not work in a worktree. The documents they wrote stay. `docs/strategy/decisions.md` records the decision, and `vision.md` and `roadmap.md` stop describing the team as current.
 
 ### 3. Current reviewer: `review.yml`
 

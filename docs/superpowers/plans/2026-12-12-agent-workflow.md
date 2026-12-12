@@ -47,7 +47,8 @@ Adopt the first branch with `gh stack init chore/agent-workflow-1-spec`, then `g
 **Files:**
 - Create: `.claude/rules/workflow.md`, `.claude/settings.json`, `.claude/hooks/require-worktree.sh` (executable)
 - Test: `.claude/hooks/require-worktree.test.sh` (executable)
-- Modify: `.claude/rules/start-here.md` (link to `workflow.md` under the first paragraph), `.github/workflows/ci.yml` (a step `Test the agent hooks` after `Lint`)
+- Delete: `.claude/agents/architect.md`, `.claude/agents/chief-of-staff.md`, `.claude/agents/product.md`
+- Modify: `docs/strategy/{decisions,vision,roadmap}.md` (section 2b of the spec), `.claude/rules/start-here.md` (link to `workflow.md` under the first paragraph), `.github/workflows/ci.yml` (a step `Test the agent hooks` after `Lint`)
 
 **Interfaces:**
 - Produces: `require-worktree.sh` reads the hook JSON on stdin (`cwd`, `tool_input.file_path` or `tool_input.notebook_path`). Exit 0 allows. Exit 2 refuses, with the reason on stderr.
@@ -63,14 +64,14 @@ Adopt the first branch with `gh stack init chore/agent-workflow-1-spec`, then `g
 | `notebook_path` in the main checkout | 2 |
 | file in the worktree, existing or new | 0 |
 | `main/.env` | 0 |
-| `main/docs/strategy/x.md`, `main/docs/product/x.md`, `main/docs/architecture/x.md` | 0 |
-| `main/docs/strategy/../../src/x.ts` | 2 |
+| `main/docs/strategy/x.md` | 2 |
+| `main/.claude/worktrees/w/../../../src/x.ts` | 2 |
 | file outside any repo, and file in an unrelated repo | 0 |
 
 It also asserts that stderr on a refusal contains `worktree`.
 
 - [ ] **Step 2: Run** `.claude/hooks/require-worktree.test.sh`. Expected: FAIL, the hook does not exist.
-- [ ] **Step 3: Write the hook.** Make the path absolute from `cwd`, normalise `..`, and resolve the nearest existing parent with `pwd -P`. It is the main checkout when that parent's absolute `--git-dir` equals its `--git-common-dir`, and that equals the `--git-common-dir` of `CLAUDE_PROJECT_DIR`. Allow if `git check-ignore -q` matches or the path is under one of the three docs folders. It must run on macOS bash 3.2 and Linux. Refusal text:
+- [ ] **Step 3: Write the hook.** Make the path absolute from `cwd`, normalise `..`, and resolve the nearest existing parent with `pwd -P`. It is the main checkout when that parent's absolute `--git-dir` equals its `--git-common-dir`, and that equals the `--git-common-dir` of `CLAUDE_PROJECT_DIR`. Allow if `git check-ignore -q` matches. It must run on macOS bash 3.2 and Linux. Refusal text:
 
 > This is the main checkout. Work in a worktree: use EnterWorktree (or `git worktree add .claude/worktrees/<name>`), then edit the same file there.
 
@@ -78,6 +79,7 @@ It also asserts that stderr on a refusal contains `worktree`.
 - [ ] **Step 5: Register the hook** in `.claude/settings.json`: `PreToolUse`, matcher `Edit|Write|NotebookEdit`, command `"$CLAUDE_PROJECT_DIR"/.claude/hooks/require-worktree.sh`, timeout 10.
 - [ ] **Step 6: Write `workflow.md`** with every rule in section 1 of the spec, one line of reason each, plus: when you remove a recorded `unknown`, run `npm run lint --workspace=<name> -- --prune-suppressions` and commit the result. Link it from `start-here.md` and add the CI step.
 - [ ] **Step 7: Commit** `chore: add agent workflow rules and a worktree hook`.
+- [ ] **Step 8: Retire the agents.** Delete the three files, add the decision to `decisions.md` in its own format, and correct `vision.md` and `roadmap.md`. Leave dated records (delegations, ADRs, specs) alone. Commit `chore: retire the standing agents`.
 
 ### Task 2: Reusable review workflow
 
