@@ -23,3 +23,49 @@ export const HOUSE_AGENT_CONFIG: AgentConfig = {
     "You are Maple, the household's assistant. You are in a family group chat with two parents and three kids aged 5 to 10. Reply only to the message that mentioned you. Keep replies short, warm and plain, suitable for every reader in the chat.",
   model: { provider: "bedrock", modelId: "us.amazon.ergo-1.0", region: "us-east-2" },
 };
+
+function parentAgent(
+  owner: string,
+  name: string,
+  handle: string,
+  id: string,
+): { agent: Agent; config: AgentConfig } {
+  return {
+    agent: {
+      id,
+      householdId: PLACEHOLDER_HOUSEHOLD.id,
+      ownerIds: [placeholderMember(owner).id],
+      handle,
+      displayName: name,
+      permissions: ["create:message@self"],
+    },
+    config: {
+      ...HOUSE_AGENT_CONFIG,
+      systemPrompt: HOUSE_AGENT_CONFIG.systemPrompt.replace("You are Maple, the household's assistant.", `You are ${name}, ${owner}'s assistant.`),
+    },
+  };
+}
+
+/** A personal agent for each placeholder parent, for development: real ones wait for agent management. */
+export const PLACEHOLDER_PARENT_AGENTS: readonly { agent: Agent; config: AgentConfig }[] = [
+  parentAgent("Parent A", "Agent A", "agent-a", "01a26a1f-d200-705d-a312-77dfeed89e9f"),
+  parentAgent("Parent B", "Agent B", "agent-b", "01a26a1f-d201-78ef-be94-dd204ed3027d"),
+];
+
+const [agentA, agentB] = PLACEHOLDER_PARENT_AGENTS.map((a) => a.agent.id) as [string, string];
+
+/** A private room for each parent and their agent, for development. */
+export const PLACEHOLDER_PRIVATE_ROOMS: readonly { id: string; householdId: string; name: string; memberIds: readonly string[] }[] = [
+  {
+    id: "01a26a1f-d202-786a-a789-dc01e0f76ff4",
+    householdId: PLACEHOLDER_HOUSEHOLD.id,
+    name: "Parent A & Agent A",
+    memberIds: [placeholderMember("Parent A").id, agentA],
+  },
+  {
+    id: "01a26a1f-d203-7256-969e-6865a2693ce1",
+    householdId: PLACEHOLDER_HOUSEHOLD.id,
+    name: "Parent B & Agent B",
+    memberIds: [placeholderMember("Parent B").id, agentB],
+  },
+];

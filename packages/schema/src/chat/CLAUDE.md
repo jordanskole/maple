@@ -1,6 +1,9 @@
 # Chat
 
-- One conversation. **No rooms yet**; when rooms or conversations arrive, they add a field to `Message` rather than reshaping it.
-- The author is a principal (`authorId`: a member or an agent). Agent messages also carry `agentVersionId`; it is omitted for member messages.
-- `createMessage` trims the body and returns `null` for a blank one; the UI sends nothing in that case.
-- There is no message table on purpose: chat messages count as empirical data, and where they are stored is still open (ADR 0004). The web app keeps them in memory for now.
+- **Chat is events.** A message is a `Chat.Message.Posted` event and a reaction is `Chat.Reaction.Added` or `Chat.Reaction.Removed` (`events.ts`). They are stored for good, so fields are only ever added to their `data`. `foldChatEvents` (`messages.ts`) builds the `ChatMessage`s the screen uses; there is no message table.
+- **Ids and time.** The server makes each event's id (`eventIdAt`, UUID v7) and `time` from one instant; a client never chooses either. An id alone gives the time, which read markers and "seen by" compare against.
+- **Retries.** The sender picks a `clientId` and reuses it. The fold keeps one message per room, author and `clientId`, the earliest. A reaction to a message the fold dropped or doesn't hold is ignored.
+- **Reactions.** The latest event per message, person and emoji decides; an emoji nobody holds is dropped. `ReactionDataSchema` accepts any short emoji so old events parse; the API's `ReactRequestSchema` accepts only `REACTION_EMOJI`.
+- **Rooms** (`rooms.ts`). A private room is readable only with a `RoomMember` row, and an agent needs a row even in a public room; no permission or role overrides `canReadRoom`. `agentsToAnswer` answers a current person's message by mention, or always in a room of one current person and one current agent; never an agent's message, never through a removed agent.
+- **Body** is Markdown source, trimmed, 1 to 16,000 characters (string length), stored as typed. `markdown.ts` defines the supported set once: the screen renders from it and the runner tells agents with `MARKDOWN_FOR_AGENTS`. `findMentions` ignores code.
+- **Old shapes.** `Message`, `createMessage` and `StartRunRequest` (`message.ts`, `runEvents.ts`) are the earlier one-conversation chat; they stay until the screen and runner move to events. The author is a principal (a member or an agent); agent messages also carry `agentVersionId`.

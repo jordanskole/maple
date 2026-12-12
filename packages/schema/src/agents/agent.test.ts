@@ -6,7 +6,10 @@ import {
   AgentSchema,
   HOUSE_AGENT,
   HOUSE_AGENT_CONFIG,
+  PLACEHOLDER_PARENT_AGENTS,
+  PLACEHOLDER_PRIVATE_ROOMS,
 } from "./index.js";
+import { timeOfEventId } from "../events/ids.js";
 
 describe("HOUSE_AGENT", () => {
   it("parses as an Agent owned by the two parents", () => {
@@ -69,5 +72,31 @@ describe("AgentConfigSchema", () => {
 
   it("rejects an empty system prompt", () => {
     expect(AgentConfigSchema.safeParse({ ...HOUSE_AGENT_CONFIG, systemPrompt: "" }).success).toBe(false);
+  });
+});
+
+describe("the placeholder parents' agents and private rooms", () => {
+  it("are valid, each owned by its own parent, and the rooms hold the parent and the agent", () => {
+    expect(PLACEHOLDER_PARENT_AGENTS.map((a) => [a.agent.displayName, a.agent.handle, a.agent.ownerIds])).toEqual([
+      ["Agent A", "agent-a", [PLACEHOLDER_MEMBERS[0]!.id]],
+      ["Agent B", "agent-b", [PLACEHOLDER_MEMBERS[1]!.id]],
+    ]);
+    for (const { agent, config } of PLACEHOLDER_PARENT_AGENTS) {
+      expect(AgentSchema.parse(agent)).toEqual(agent);
+      expect(AgentConfigSchema.parse(config).model).toEqual(HOUSE_AGENT_CONFIG.model);
+      expect(config.systemPrompt).toContain(agent.displayName);
+      expect(config.systemPrompt).not.toContain("Maple");
+      expect(agent.permissions).toEqual(["create:message@self"]);
+    }
+    expect(PLACEHOLDER_PRIVATE_ROOMS).toEqual([
+      expect.objectContaining({ name: "Parent A & Agent A", memberIds: [PLACEHOLDER_MEMBERS[0]!.id, PLACEHOLDER_PARENT_AGENTS[0]!.agent.id] }),
+      expect.objectContaining({ name: "Parent B & Agent B", memberIds: [PLACEHOLDER_MEMBERS[1]!.id, PLACEHOLDER_PARENT_AGENTS[1]!.agent.id] }),
+    ]);
+  });
+
+  it("have distinct UUID v7 ids", () => {
+    const ids = [...PLACEHOLDER_PARENT_AGENTS.map((a) => a.agent.id), ...PLACEHOLDER_PRIVATE_ROOMS.map((r) => r.id)];
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(() => timeOfEventId(id)).not.toThrow();
   });
 });

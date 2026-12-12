@@ -6,9 +6,9 @@ The single source of truth for the whole stack. Start here.
 | --- | --- | --- |
 | `src/identity/` | Scopes, the permission grammar and catalog, the starter-role template, the rules for managing people, member and session shapes, the placeholder household | UI gating, the API's checks, the dev sign-in, the database seed |
 | `src/automations/` | The library format (triggers and actions), the automation config schema and validation, the XState machine factory | `@maple/library`, the automation builder, the API's check, the runner |
-| `src/events/` | The one event format, CloudEvents 1.0 (`createEvent`), and the run log's records (`createRunEvent`) | The events bucket, the runner, `@maple/datasets` |
-| `src/api/` | The HTTP API's contract: request and response shapes for the team routes (`/v1/me` and the team) and the automations routes, the error codes and error body | The API's validation (`apps/functions`), the browser's API client and session store |
-| `src/chat/` | The chat message shape | The chat screen |
+| `src/events/` | The one event format, CloudEvents 1.0 (`createEvent`), the UUID v7 event ids (`eventIdAt`, `timeOfEventId`), and the run log's records (`createRunEvent`) | The events bucket, the runner, `@maple/datasets` |
+| `src/api/` | The HTTP API's contract: request and response shapes for the team routes (`/v1/me` and the team) and the automations routes, the chat routes (sync, post, react, mark read), the error codes and error body | The API's validation (`apps/functions`), the browser's API client and session store |
+| `src/chat/` | Rooms and who may read them, the chat events and the fold of them into messages, the limited Markdown, the run stream | The chat API (`apps/functions`), the chat screen, the agent runner |
 
 ## Rules
 

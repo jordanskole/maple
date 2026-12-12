@@ -13,3 +13,14 @@ describe("findMentions", () => {
     expect(findMentions(body, handles)).toEqual(expected);
   });
 });
+
+describe("findMentions and code", () => {
+  it.each(["`@maple`", "```\n@maple\n```"])("ignores a mention inside code: %j", (body) => {
+    expect(findMentions(body, ["maple"])).toEqual([]);
+  });
+
+  it("still finds a mention beside code, and in an unclosed fence", () => {
+    expect(findMentions("run `ls` @maple", ["maple"])).toEqual(["maple"]);
+    expect(findMentions("```\n@maple", ["maple"])).toEqual(["maple"]);
+  });
+});
