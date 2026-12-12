@@ -6,7 +6,7 @@ The automation runner: Prior Art's three layers (timer client → per-household 
 
 - **The seam.** The reactor and dispatcher are plain functions over `RunContext` (`src/run/types.ts`). Only `src/adapters/aws-durable/**` (and the local-runner and cloud test folders) may import `@aws/durable-execution-sdk-js*`; ESLint enforces it.
 - **Determinism.** Outside `ctx.step`, no I/O, no clock reads, no random ids. Step names must be stable across replays.
-- **Test entries stay in the runner.** `src/test-entries.ts` holds the `Maple.Test.Triggered` event and the `logNote`/`failAlways` stubs. `runnerRegistries({ testEntries })` adds them for tests and for a stack deployed with `-c testEntries=on`; `@maple/schema`'s shipped registries, which drive the builder, never contain them.
+- **Test entries stay in the runner.** `src/test-entries.ts` holds the `Maple.Test.Triggered` event and the `logNote`/`failAlways` stubs. `runnerLibraries({ testEntries })` adds them for tests and for a stack deployed with `-c testEntries=on`; the shipped libraries (`@maple/library`), which drive the builder, never contain them. The reactor runs an action with its own `run`, and fails one whose result doesn't match its `output`.
 - **XState runs only in `runMachine`** (`src/machine/run-machine.ts`), as an ephemeral actor. The snapshot is saved to `AutomationInstance` after every machine step.
 - **Execution names** are limited by Lambda to 1–64 characters of `[A-Za-z0-9_-]`. Reactor runs are `reactor-` plus a SHA-256 prefix of `{definitionId}:{eventId}`, so an edit never runs an event again; dispatcher runs are `dispatch-{householdId}-{epochSeconds}`.
 

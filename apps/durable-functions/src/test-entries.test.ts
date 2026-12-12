@@ -16,4 +16,9 @@ describe("runnerLibraries", () => {
     expect(actions.get("logNote")?.description).toMatch(/^Test only:/);
     expect(actions.get("failAlways")?.description).toMatch(/^Test only:/);
   });
+
+  it("has no action left to the reactor except wait, the only one it does itself", () => {
+    const left = [...runnerLibraries({ testEntries: true }).actions.values()].filter((action) => action.handledByRunner);
+    expect(left.map((action) => action.type)).toEqual(["wait"]);
+  });
 });

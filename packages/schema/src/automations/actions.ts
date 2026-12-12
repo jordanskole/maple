@@ -19,10 +19,10 @@ export type ActionDef<P extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   params: P;
   /** The catalog permission the automation's author needs to use this action. */
   permission: Permission;
-  /** The shape of what `run` returns; a result that does not match fails the action. */
+  /** The shape of what `run` returns; a result that does not match fails the action. Results are stored as JSON, so one that returns nothing returns null: `z.null()`. */
   output?: O;
   run?(params: z.output<P>, ctx: ActionContext): Promise<z.output<O>>;
-  /** The reactor does this one itself, so it has no `run` (`wait`). */
+  /** The reactor does this one itself, so it has no `run` (`wait`). Another needs its own branch in the reactor; a test there says so. */
   handledByRunner?: true;
 };
 
