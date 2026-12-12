@@ -1,5 +1,18 @@
 # @maple/web
 
+## 0.6.0
+
+### Minor Changes
+
+- bea41ae: An automation's run opens to a timeline: what started it, then each action with its result.
+
+### Patch Changes
+
+- @maple/identity@0.6.0
+  - @maple/library@0.6.0
+  - @maple/schema@0.6.0
+  - @maple/team@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
