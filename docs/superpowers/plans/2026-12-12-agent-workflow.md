@@ -171,8 +171,9 @@ Do this after Task 1's PR merges. These files are not in git: copy both to the s
   - fix a problem in the layer that owns the code, then `gh stack rebase` and `gh stack push`; never merge `main` into a layer;
   - narrow the force-push limit to: only through `gh stack`, only on this stack's branches, never on `main`;
   - if a rebase conflict needs judgment, abort and report.
-- [ ] **Step 4: Split requests.** For any PR, read the latest review by `github-actions[bot]` whose body starts with `<!-- ai-review:pr-reviewer -->`. If its `commit_id` is the current head and it has `## Split this PR`, split that PR into a stack along its seams with `gh stack`, keeping the original PR as one layer. Record the head as `splitHandledFor` so it is tried once. Other bot comments are still skipped.
-- [ ] **Step 5: Read both files through** once against section 6 of the spec.
+- [ ] **Step 4: Answer AI findings.** Collect reviews by `github-actions[bot]` whose body starts with `<!-- ai-review:` and whose ids are not in `answered`. For each, check every finding against the code, fix it in the layer that owns it or decide not to, and post one comment that links the review and has the outcome table from `.claude/rules/workflow.md`. When a newer review by the same reviewer exists, answer the older one only where its findings are not repeated. Other bot comments are still skipped.
+- [ ] **Step 5: Split requests.** For any PR, read the latest review by `github-actions[bot]` whose body starts with `<!-- ai-review:pr-reviewer -->`. If its `commit_id` is the current head and it has `## Split this PR`, split that PR into a stack along its seams with `gh stack`, keeping the original PR as one layer. Record the head as `splitHandledFor` so it is tried once.
+- [ ] **Step 6: Read both files through** once against section 6 of the spec.
 
 ## After merging
 

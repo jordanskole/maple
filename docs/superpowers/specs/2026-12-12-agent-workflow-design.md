@@ -14,6 +14,10 @@ Agents work in this repo in different ways, and their pull requests have grown p
 - No new `unknown` or `any` enters the source code.
 - A PR's timeline keeps every AI review it received.
 
+## pr-ping-pong
+
+Jordan's name for the whole loop: CI serves a review of every push (sections 3 and 4), and pr-shepherd returns every finding (section 6), until Jordan merges. The workflow shows up under that name in a PR's checks. The skills keep their own names.
+
 ## Non-goals
 
 - Fixing today's `unknown`s (63 in 29 non-test source files on `main`). They are recorded and burned down later.
@@ -45,6 +49,7 @@ Decided by Jordan: both picks, rules in `.claude/rules/` rather than `CLAUDE.md`
 - Split work into a stack with `gh stack`, along seams: schema first, then what derives from it. Specs and plans go in their own PR at the bottom. Each PR passes CI on its own.
 - Submit with `gh stack submit --auto --open`. Without `--open` the PRs are drafts, and drafts are not reviewed.
 - If the AI review lists files it did not read, split that PR into a stack.
+- Answer every finding of every AI review, nits and open questions included, in one comment per review: a table of each finding and its outcome (fixed and where, or not changed and why). Check a finding before accepting or rejecting it. This is what worked on #26 to #28.
 - Force-push only through `gh stack`, only on your own stack, never on `main`.
 - Treat `packages/schema` with the utmost care: the smallest change that works, in its own PR, with its consumers checked.
 - No `unknown` or `any`. Data we do not control (a fetch response, for example) goes through a Zod schema in the expression that receives it.
@@ -86,6 +91,7 @@ ESLint rejects the `unknown` type, `z.unknown()` and `z.any()` in non-test sourc
 
 - Its hook also fires on `gh stack submit`, for each PR in the stack.
 - It reads the "Split this PR" section of the latest AI review, and only if that review is of the PR's current head; older ones are history. Today it skips all bot comments.
+- It answers every finding of each AI review as the rules describe, whichever reviewer wrote it.
 - For a stacked PR it updates through `gh stack` instead of merging `main`, under the exception above. One session looks after the whole stack, so two never rebase it at once.
 
 ## Order
