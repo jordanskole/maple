@@ -79,6 +79,23 @@ describe("WebStack", () => {
     expect(() => new WebStack(new App(), "Bad", { env, domain: "maple.example", certificateArn: wrong, siteDir, wasmDir })).toThrow(/us-east-1/);
   });
 
+  it("refuses a site wasm that has no compressed copy, and names it", () => {
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), "maple-site-"));
+    fs.mkdirSync(path.join(site, "assets"));
+    fs.writeFileSync(path.join(site, "assets/lonely-abc.wasm"), "raw");
+    const make = (dir: string) => () => new WebStack(new App(), "Lonely", { env, domain: "maple.example", certificateArn, siteDir: site, wasmDir: dir });
+    expect(make(wasmDir)).toThrow(/lonely-abc\.wasm.*npm run build -w @maple\/web/);
+    fs.writeFileSync(path.join(wasmDir, "assets/lonely-abc.wasm"), "br");
+    expect(make(wasmDir)).not.toThrow();
+  });
+
+  it("synthesizes a site with no wasm and no assets folder", () => {
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), "maple-site-"));
+    fs.writeFileSync(path.join(site, "_shell.html"), "<html></html>");
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "maple-wasm-"));
+    expect(() => new WebStack(new App(), "Bare", { env, domain: "maple.example", certificateArn, siteDir: site, wasmDir: empty })).not.toThrow();
+  });
+
   it("refuses to synthesize without the compressed files, instead of deploying a site without its wasm", () => {
     const missing = path.join(siteDir, "no-such-folder");
     expect(() => new WebStack(new App(), "Missing", { env, domain: "maple.example", certificateArn, siteDir, wasmDir: missing })).toThrow(

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
@@ -52,6 +53,15 @@ export class WebStack extends Stack {
     // Better to fail here than to deploy a site that cannot load its wasm.
     if (!fs.existsSync(props.wasmDir)) {
       throw new Error(`${props.wasmDir} is missing: build the web app first (npm run build -w @maple/web, which runs scripts/compress-wasm.mjs)`);
+    }
+    // `Assets` drops every raw wasm, so one without its compressed copy would silently go missing from the site.
+    const siteAssets = path.join(props.siteDir, "assets");
+    if (fs.existsSync(siteAssets)) {
+      for (const name of fs.readdirSync(siteAssets).filter((file) => file.endsWith(".wasm"))) {
+        if (!fs.existsSync(path.join(props.wasmDir, "assets", name))) {
+          throw new Error(`${name} has no compressed copy in ${props.wasmDir}/assets: build the web app with npm run build -w @maple/web`);
+        }
+      }
     }
 
     // Holds only build output, so it goes with the stack.
