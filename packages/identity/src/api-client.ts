@@ -104,10 +104,12 @@ function parseErrorBody(text: string) {
 }
 
 /**
- * The API's origin from VITE_API_URL. Unset means the page's own origin, where the dev server proxies `/v1`.
- * A production build with real sign-in must name its API.
+ * The API's origin from VITE_API_URL. Unset means the page's own origin, where the dev server proxies `/v1`, which
+ * only the dev picker can use: real sign-in must name its API, in any build, or the local API answers 401 to every call.
  */
-export function resolveApiUrl(url: string | undefined, options: { kind: ProviderKind; production: boolean }): string {
-  if (!url && options.production && options.kind === "cognito") throw new Error("VITE_API_URL is not set");
+export function resolveApiUrl(url: string | undefined, options: { kind: ProviderKind }): string {
+  if (!url && options.kind === "cognito") {
+    throw new Error("VITE_API_URL is not set. Real sign-in needs it: set it in apps/web/.env to the ApiUrl output of the MapleApi stack.");
+  }
   return (url ?? "").replace(/\/$/, "");
 }

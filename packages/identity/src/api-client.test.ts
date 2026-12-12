@@ -108,16 +108,18 @@ describe("createApiClient when the stored sign-in is no longer the session's", (
 });
 
 describe("resolveApiUrl", () => {
-  it("uses the page's own origin when unset", () => {
-    expect(resolveApiUrl(undefined, { kind: "dev", production: false })).toBe("");
-    expect(resolveApiUrl("", { kind: "cognito", production: false })).toBe("");
+  it("uses the page's own origin when unset with the dev picker", () => {
+    expect(resolveApiUrl(undefined, { kind: "dev" })).toBe("");
+    expect(resolveApiUrl("", { kind: "dev" })).toBe("");
   });
 
   it("drops a trailing slash", () => {
-    expect(resolveApiUrl("https://api.example/", { kind: "cognito", production: true })).toBe("https://api.example");
+    expect(resolveApiUrl("https://api.example/", { kind: "cognito" })).toBe("https://api.example");
   });
 
-  it("refuses a production build with real sign-in and no API", () => {
-    expect(() => resolveApiUrl("", { kind: "cognito", production: true })).toThrow("VITE_API_URL is not set");
+  it("refuses real sign-in with no API, in any build, and says where to find the URL", () => {
+    for (const url of ["", undefined]) {
+      expect(() => resolveApiUrl(url, { kind: "cognito" })).toThrow(/VITE_API_URL.*ApiUrl.*MapleApi/);
+    }
   });
 });

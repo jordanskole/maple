@@ -141,6 +141,8 @@ export async function enableAccount(a: Accounts, memberId: string): Promise<void
 
 /** The household and member operations `addMember` needs, beside the account stores. */
 export interface MemberDeps {
+  /** Whether this household has a removed member with this display name. */
+  isRemoved(householdId: string, displayName: string): Promise<boolean>;
   /** Whether the household has a role with this name. */
   roleExists(householdId: string, roleName: string): Promise<boolean>;
   /** An existing household, or a new one created together with its starter roles in one transaction. */
@@ -187,6 +189,10 @@ export async function addMember(
   if (existingLink) return { memberId: existingLink.memberId, repaired: false };
 
   const householdId = await m.findOrCreateHousehold(input);
+  // A removed person's sign-in is always refused, so an account for them would be useless.
+  if (await m.isRemoved(householdId, input.name)) {
+    throw new Error(`${input.name} was removed from this household. Restore them instead of adding them again.`);
+  }
   if (!(await m.roleExists(householdId, input.roleName))) {
     throw new Error(`There is no role named ${input.roleName} in this household`);
   }

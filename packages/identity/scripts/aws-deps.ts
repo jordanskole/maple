@@ -50,6 +50,8 @@ export async function awsAccountDeps(): Promise<{ accounts: Accounts; members: M
       generatePassword,
     },
     members: {
+      isRemoved: async (householdId, displayName) =>
+        (await prisma.member.count({ where: { householdId, displayName, removedAt: { not: null } } })) > 0,
       roleExists: async (householdId, name) => (await prisma.role.count({ where: { householdId, name } })) > 0,
       findOrCreateHousehold: async ({ householdId, newHousehold }) => {
         if (householdId) {

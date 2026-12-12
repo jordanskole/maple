@@ -45,7 +45,9 @@ function fakes() {
   const members: { id: string; householdId: string; displayName: string; roleName: string }[] = [];
   let next = 0;
   const id = () => `00000000-0000-7000-8000-${String(++next).padStart(12, "0")}`;
+  const removed = new Set<string>();
   const memberDeps: MemberDeps = {
+    isRemoved: async (householdId, displayName) => removed.has(`${householdId}/${displayName}`),
     roleExists: async (householdId, name) => (roleNames.get(householdId) ?? []).includes(name),
     findOrCreateHousehold: async ({ householdId, newHousehold }) => {
       if (householdId) {
@@ -65,7 +67,7 @@ function fakes() {
       return member.id;
     },
   };
-  return { accounts, memberDeps, calls, passwords, failures, members, households, users: () => real.list() };
+  return { accounts, memberDeps, calls, passwords, failures, members, households, removed, users: () => real.list() };
 }
 
 const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
@@ -83,6 +85,15 @@ describe("addMember", () => {
     expect(await accounts.links.findLink(user!.sub)).toEqual({ memberId: result.memberId });
     expect(result).toMatchObject({ password: "Generated-Pass-1", repaired: false });
     expect(passwords).toEqual(["Generated-Pass-1"]);
+  });
+
+  it("refuses a removed person's name before creating anything", async () => {
+    const { accounts, memberDeps, users, members, removed, calls } = fakes();
+    removed.add(`${PLACEHOLDER_HOUSEHOLD.id}/Parent A`);
+    await expect(addMember(accounts, memberDeps, parentInput)).rejects.toThrow(/removed.*restore/i);
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+    expect(calls).not.toContain("createUser");
   });
 
   it("repairs a missing link for an existing username without creating anything else, then does nothing", async () => {

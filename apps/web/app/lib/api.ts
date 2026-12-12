@@ -12,7 +12,7 @@ export function getApiClient(): ApiClient {
 /** The identity provider and the API, for SessionProvider, which opens a new client for each session. */
 export function connect() {
   const provider = getIdentityProvider();
-  const baseUrl = resolveApiUrl(import.meta.env.VITE_API_URL, { kind: getProviderKind(), production: import.meta.env.PROD });
+  const baseUrl = resolveApiUrl(import.meta.env.VITE_API_URL, { kind: getProviderKind() });
   return {
     provider,
     openApi({ memberId, ...events }: { memberId: string; onUnauthenticated: () => void; onSessionChanged: () => void }): ApiClient {

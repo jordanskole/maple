@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { STARTER_ROLES } from "@maple/schema";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -66,9 +65,19 @@ describe.skipIf(!process.env.DATABASE_URL)("composable_roles migration (scratch 
       [HOUSEHOLD],
     );
     const byName = Object.fromEntries(result.rows.map((row) => [row.name, [...row.permissions].sort()]));
+    // Literal lists, frozen with the migration: they are what it inserted, not what STARTER_ROLES says today.
     expect(byName).toEqual({
-      parent: [...STARTER_ROLES.parent].sort(),
-      kid: [...STARTER_ROLES.kid].sort(),
+      parent: [
+        "assign:role@household",
+        "create:automation@household",
+        "create:member@household",
+        "create:message@self",
+        "read:automation@household",
+        "read:member@household",
+        "remove:member@household",
+        "update:member@household",
+      ],
+      kid: ["create:message@self"],
     });
   });
 
