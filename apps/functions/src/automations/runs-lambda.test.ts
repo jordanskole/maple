@@ -1,0 +1,40 @@
+import type { LambdaContext, LambdaEvent } from "@hono/aws-lambda";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const event = {
+  version: "2.0",
+  rawPath: "/v1/automations/0190a000-0000-7000-8000-000000000002/runs",
+  rawQueryString: "",
+  headers: {},
+  requestContext: { domainName: "api.example", http: { method: "GET", path: "/v1/automations/0190a000-0000-7000-8000-000000000002/runs" } },
+  body: null,
+  isBase64Encoded: false,
+} as unknown as LambdaEvent;
+
+beforeEach(() => {
+  vi.resetModules(); // a new container: nothing built yet
+  vi.stubEnv("DATASETS_BUCKET", "bucket");
+  // Never connected to: these requests are refused before any query.
+  vi.stubEnv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none");
+  vi.stubEnv("DATABASE_URL_PARAMETER", undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+const statusOf = async () => {
+  const { handler } = await import("./runs-lambda.js");
+  return (await handler(event, {} as LambdaContext)).statusCode;
+};
+
+it("starts, serves the run log's route, and asks who is calling", async () => {
+  expect(await statusOf()).toBe(401);
+});
+
+it("answers a logged 500 without its bucket's name", async () => {
+  vi.stubEnv("DATASETS_BUCKET", undefined);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await statusOf()).toBe(500);
+  expect(String(log.mock.calls[0]!.at(-1))).toContain("DATASETS_BUCKET is not set");
+});

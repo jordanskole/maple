@@ -3,7 +3,7 @@ import type { LambdaContext, LambdaEvent } from "@hono/aws-lambda";
 import { ApiErrorBodySchema } from "@maple/schema";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { memberIdFromClaims } from "./lambda.js";
+import { memberIdFromClaims } from "../shared/lambda.js";
 
 const MEMBER_ID = "01890a5d-ac96-774b-bcce-b302099a8057";
 
