@@ -19,6 +19,7 @@ new_repo "$main"
 new_repo "$tmp/other"
 git -C "$main" worktree add -q "$tree"
 ln -s "$main/src" "$tmp/link"
+ln -s "$main/src/x.ts" "$tree/link.ts"
 export CLAUDE_PROJECT_DIR="$main"
 
 failed=0
@@ -46,6 +47,7 @@ check "docs in the main checkout" 2 "$main" "$main/docs/strategy/x.md"
 check "dot-dot path out of the worktree" 2 "$tree" "$tree/../../../src/x.ts"
 check "dot-dot through a missing directory" 2 "$tree" "$tree/none/../../../../src/x.ts"
 check "symlink into the main checkout" 2 "$main" "$tmp/link/x.ts"
+check "symlinked file in the worktree that points at the main checkout" 2 "$tree" "$tree/link.ts"
 check "existing file in the worktree" 0 "$tree" "$tree/src/x.ts"
 check "new file in the worktree" 0 "$main" "$tree/a/b/new.ts"
 check "relative path in the worktree" 0 "$tree" "src/x.ts"
@@ -53,5 +55,9 @@ check "gitignored file in the main checkout" 0 "$main" "$main/.env"
 check "file outside any repo" 0 "$main" "$tmp/note.md"
 check "file in another repo" 0 "$main" "$tmp/other/src/x.ts"
 CLAUDE_PROJECT_DIR="$tree" check "project dir is the worktree" 2 "$tree" "$main/src/x.ts"
+
+# Allowed on purpose: the hook is a reminder, so input it cannot judge passes.
+check "no path in the input" 0 "$main" ""
+if echo "not json" | "$hook" >/dev/null 2>&1; then echo "ok   unreadable input"; else echo "FAIL unreadable input"; failed=1; fi
 
 exit "$failed"

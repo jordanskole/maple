@@ -22,6 +22,8 @@ for part in "${raw[@]}"; do
   esac
 done
 path=$(printf '/%s' "${parts[@]}")
+# An edit through a symlink changes the file it points at.
+[ ! -L "$path" ] || path=$(readlink -f "$path")
 
 # The nearest folder that exists decides which checkout the file belongs to.
 dir=$(dirname "$path")
