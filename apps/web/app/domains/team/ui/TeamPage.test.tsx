@@ -131,6 +131,26 @@ const click = async (name: string | RegExp) => fireEvent.click(await button(name
 const type = async (label: RegExp, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 const submit = () => fireEvent.submit(document.querySelector("form")!);
 
+/** Dialogs start listening for Escape and outside clicks a few frames after they open, and act on a click a frame later. */
+async function aFewFrames() {
+  for (let frame = 0; frame < 5; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function clickOutside() {
+  await aFewFrames();
+  fireEvent.pointerDown(document.body);
+  fireEvent.pointerUp(document.body);
+  fireEvent.click(document.body);
+  await aFewFrames();
+}
+
+async function pressEscape() {
+  await aFewFrames();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await aFewFrames();
+}
+
 async function choose(name: string, item: string) {
   const trigger = await button(`Actions for ${name}`);
   trigger.focus();
@@ -258,17 +278,41 @@ describe("focus", () => {
 });
 
 describe("a new password", () => {
-  async function reset() {
+  function preparePassword() {
     const page = setup();
     page.server.reply = ({ path }) =>
       path.endsWith("/password") ? ok({ member: person(KID, "Kid 1"), username: "kid-1", password: PASSWORD }) : undefined;
-    await choose("Kid 1", "Reset password");
-    await click("Reset password");
-    await screen.findByText(PASSWORD);
+    const openPassword = async () => {
+      await choose("Kid 1", "Reset password");
+      await click("Reset password");
+      await screen.findByText(PASSWORD);
+    };
+    return { ...page, openPassword };
+  }
+
+  async function reset() {
+    const page = preparePassword();
+    await page.openPassword();
     return page;
   }
 
-  it("is gone from the page and the caches once the dialog is closed, and only Done closes it", async () => {
+  it("stays on screen after an outside click or Escape, which close an ordinary dialog", async () => {
+    const { openPassword } = preparePassword();
+    for (const tryToClose of [clickOutside, pressEscape]) {
+      await choose("Kid 1", "Rename");
+      await screen.findByRole("dialog");
+      await tryToClose();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+
+    await openPassword();
+    for (const tryToClose of [clickOutside, pressEscape]) {
+      await tryToClose();
+      expect(screen.getByText(PASSWORD)).toBeTruthy();
+    }
+  });
+
+  it("is gone from the page and the caches once Done closes the dialog, and the focus goes to the heading", async () => {
     const { queryClient } = await reset();
     const everything = () =>
       document.documentElement.outerHTML +
@@ -278,12 +322,9 @@ describe("a new password", () => {
       JSON.stringify(queryClient.getQueryCache().getAll().map((query) => [query.queryKey, query.state]));
     expect(everything()).toContain(PASSWORD);
 
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    fireEvent.pointerDown(document.body);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByText(PASSWORD)).toBeTruthy();
-
+    await waitFor(() => expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true));
     await click("Done");
+    await hasFocus(heading);
     await waitFor(() => expect(everything()).not.toContain(PASSWORD));
     expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
   });
