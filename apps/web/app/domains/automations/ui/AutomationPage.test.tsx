@@ -117,7 +117,7 @@ describe("an automation's page", () => {
   });
 
   it("shows the action a run is on, and looks again every 3 seconds until it ends", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-12T14:00:05.000Z") });
     const waiting = action({ position: 1, type: "wait", status: "running", finishedAt: null, output: null });
     const { server, sent } = setup({ runs: [run({ status: "running", finishedAt: null, actions: [action(), waiting] })] });
     expect(await screen.findByText("since 8:00 AM")).toBeTruthy();
@@ -150,6 +150,23 @@ describe("an automation's page", () => {
     const after = sent("GET", "/runs").length;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(sent("GET", "/runs").length).toBe(after);
+  });
+
+  it("looks only every 30 seconds at a run that has gone on for 10 minutes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-12T14:10:01.000Z") });
+    const { sent } = setup({ runs: [run({ status: "running", finishedAt: null, actions: [] })] });
+    expect(await screen.findByText("running")).toBeTruthy();
+    const before = sent("GET", "/runs").length;
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(sent("GET", "/runs").length).toBe(before);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sent("GET", "/runs").length).toBe(before + 1);
+  });
+
+  it("can be run now while it is off, to try it first", async () => {
+    const { sent } = setup({ automation: { ...weather, enabled: false } });
+    await click("Run now");
+    await waitFor(() => expect(sent("POST", "/runs")).toHaveLength(1));
   });
 
   it("switches off, once, and shows the server's answer", async () => {
@@ -212,6 +229,8 @@ describe("the list", () => {
     const link = await screen.findByRole("link", { name: "Morning weather" });
     expect(screen.getByText("failed")).toBeTruthy();
     expect(screen.getByText("Never run")).toBeTruthy();
+    // The list doesn't know each automation's zone, so it says which one this is.
+    expect(screen.getByText("Sat, Dec 12, 11:00 PM GMT+9")).toBeTruthy();
     expect(screen.getByText("Off")).toBeTruthy();
     fireEvent.click(link);
     expect(await screen.findByRole("heading", { name: "Morning weather" })).toBeTruthy();

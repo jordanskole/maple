@@ -56,7 +56,7 @@ function Automation({ automation: { id, name, enabled, config } }: { automation:
                 <Switch.Control />
                 <Switch.Label>{enabled ? "On" : "Off"}</Switch.Label>
               </Switch.Root>
-              {/* A run by hand stands in for the schedule, so only a schedule has one. */}
+              {/* A run by hand stands in for the schedule, so only a schedule has one. It works while off, to try it first. */}
               {schedule && (
                 <Button variant="outline" disabled={runNow.isPending} onClick={() => runNow.send(undefined)}>
                   Run now
