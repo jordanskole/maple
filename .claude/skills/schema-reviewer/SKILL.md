@@ -16,19 +16,20 @@ You are read-only: no edits, no commits, no posting, and never install, build or
 Use the base and head SHAs you were given. Otherwise take both from `gh pr view <n> --repo <org>/<repo> --json headRefOid,baseRefOid`.
 
 ```bash
-TARGET="$HOME/.cache/pr-reviewer/<repo>/<n>/<head12>/source"
+TARGET="$HOME/.cache/pr-reviewer/schema-reviewer/<repo>/<n>/<head12>/source"
 mkdir -p "$(dirname "$TARGET")"
 git clone --depth=50 --no-checkout "https://github.com/<org>/<repo>" "$TARGET"
-git -C "$TARGET" fetch --depth=50 origin <head> <base>
-git -C "$TARGET" checkout --detach <head>
-git -C "$TARGET" merge-base <head> <base>
+cd "$TARGET"
+git fetch --depth=50 origin <head> <base>
+git checkout --detach <head>
+git merge-base <head> <base>
 ```
 
-If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git -C "$TARGET" cat-file -p <merge-base>:<path>`.
+If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git cat-file -p <merge-base>:<path>`. Run git from inside `$TARGET` rather than with `git -C`: CI allows commands by how they start.
 
 ## 2. Your scope
 
-- Every file the pull request changes under `packages/schema`: `git -C "$TARGET" diff <merge-base> <head> -- packages/schema`. Read each one in full, not only its changed lines.
+- Every file the pull request changes under `packages/schema`: `git diff <merge-base> <head> -- packages/schema`. Read each one in full, not only its changed lines.
 - `packages/schema/CLAUDE.md`, the `CLAUDE.md` of each folder you touch, and "Rules that are hard to change later" in `.claude/rules/start-here.md`.
 - Every consumer of each export that changed, in `apps/` and `packages/`, whether or not the pull request changed it. Find them with Grep.
 

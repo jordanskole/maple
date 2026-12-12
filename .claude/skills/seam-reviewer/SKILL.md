@@ -16,19 +16,20 @@ You are read-only: no edits, no commits, no posting, and never install, build or
 Use the base and head SHAs you were given. Otherwise take both from `gh pr view <n> --repo <org>/<repo> --json headRefOid,baseRefOid`.
 
 ```bash
-TARGET="$HOME/.cache/pr-reviewer/<repo>/<n>/<head12>/source"
+TARGET="$HOME/.cache/pr-reviewer/seam-reviewer/<repo>/<n>/<head12>/source"
 mkdir -p "$(dirname "$TARGET")"
 git clone --depth=50 --no-checkout "https://github.com/<org>/<repo>" "$TARGET"
-git -C "$TARGET" fetch --depth=50 origin <head> <base>
-git -C "$TARGET" checkout --detach <head>
-git -C "$TARGET" merge-base <head> <base>
+cd "$TARGET"
+git fetch --depth=50 origin <head> <base>
+git checkout --detach <head>
+git merge-base <head> <base>
 ```
 
-If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git -C "$TARGET" cat-file -p <merge-base>:<path>`.
+If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git cat-file -p <merge-base>:<path>`. Run git from inside `$TARGET` rather than with `git -C`: CI allows commands by how they start.
 
 ## 2. Your scope
 
-Every `.ts` and `.tsx` file the pull request changes, except tests and their helpers (`*.test.ts`, `*.test.tsx`, `test/`, and files only tests import) and generated files (`*.gen.ts`, `src/generated/`). Read each in full. For each seam that changed, read the code on both sides: who provides it and who uses it.
+Every `.ts` and `.tsx` file the pull request changes, except tests and their helpers (`*.test.ts`, `*.test.tsx`, `test/`, and files only tests import) and generated files (`*.gen.ts`, `src/generated/`). Read each in full. Read the diff of any `eslint-suppressions.json` too. For each seam that changed, read the code on both sides: who provides it and who uses it.
 
 A use that was there before this pull request is not a finding, unless the pull request moves it into a new or renamed shape, or sends it across a seam it did not cross before, such as an API response.
 
@@ -36,7 +37,7 @@ This pull request may be one layer of a stack. Judge it on its own. If you can s
 
 ## 3. What to look for
 
-1. **`unknown`, `any`, `z.unknown()`, `z.any()`.** There should be none. Name the type or schema that belongs there, and where it already exists if it does. Often the answer is a union from a registry in `@maple/schema`, or a generic parameter.
+1. **`unknown`, `any`, `z.unknown()`, `z.any()`.** There should be none. Name the type or schema that belongs there, and where it already exists if it does. Often the answer is a union from a registry in `@maple/schema`, or a generic parameter. Lint blocks new ones, so also report any way around it: a count in an `eslint-suppressions.json` that went up, a new `eslint-disable` for `no-restricted-syntax` or `no-explicit-any`, or one recorded use swapped for another in the same file.
 2. **Outside data not parsed at once.** Fetch responses, request bodies, queue and event payloads, JSON columns, files, environment variables and model output are unreliable until a Zod schema parses them, in the expression that receives them: `Reply.parse(await response.json())`. Holding the raw value in a variable first, or parsing it some calls later, is a finding.
 3. **Casts.** `as X`, `as unknown as X`, `!` and type predicates that check less than they claim. Each says something the compiler could not confirm. `as const` and `satisfies` are fine.
 4. **Types written by hand** that a schema already describes, or should. Use `z.infer`.

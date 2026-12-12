@@ -6,7 +6,8 @@
 #
 #   review         every PR, with the pr-reviewer skill;
 #   schema-review  PRs whose own diff touches packages/schema, on Fable;
-#   seam-review    PRs whose own diff touches TypeScript source.
+#   seam-review    PRs whose own diff touches TypeScript source or the recorded lint
+#                  exceptions.
 #
 # Pull requests from forks and drafts are skipped: forks get no secrets, and
 # their text is untrusted input to an agent.
@@ -72,7 +73,7 @@ jobs:
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
           has() { if grep -q . <<<"$1"; then echo true; else echo false; fi; }
           schema=$(grep '^packages/schema/' <<<"$files" || true)
-          seams=$(grep -E '\.tsx?$' <<<"$files" | grep -vE '\.(test|gen)\.tsx?$|/src/generated/' || true)
+          seams=$(grep -E '\.tsx?$|/eslint-suppressions\.json$' <<<"$files" | grep -vE '\.(test|gen)\.tsx?$|/src/generated/|/test/' || true)
           {
             echo "schema=$(has "$schema")"
             echo "seams=$(has "$seams")"
