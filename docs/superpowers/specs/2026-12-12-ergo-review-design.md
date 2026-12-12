@@ -1,6 +1,6 @@
 # A second-opinion reviewer on Bedrock
 
-Status: draft, waiting for Jordan's approval.
+Status: approved by Jordan, 2026-12-12.
 
 ## Why
 
