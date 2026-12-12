@@ -51,6 +51,9 @@ describe("handler", () => {
   beforeEach(() => {
     vi.resetModules(); // a new container: nothing built yet
     vi.stubEnv("USER_POOL_ID", "us-east-2_example");
+    vi.stubEnv("SCHEDULE_GROUP", "group");
+    vi.stubEnv("STARTER_ARN", "arn:starter");
+    vi.stubEnv("SCHEDULER_ROLE_ARN", "arn:role");
     // Never connected to: these requests are refused before any query.
     vi.stubEnv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none");
     vi.stubEnv("DATABASE_URL_PARAMETER", undefined);
@@ -77,6 +80,7 @@ describe("handler", () => {
 
   it.each([
     ["USER_POOL_ID", {}],
+    ["STARTER_ARN", {}],
     ["DATABASE_URL_PARAMETER", { DATABASE_URL: undefined }],
   ])("answers a logged 500 when %s is missing, and starts on the next request once it is there", async (missing, env) => {
     vi.stubEnv(missing, undefined);
@@ -92,13 +96,14 @@ describe("handler", () => {
     expect(String(log.mock.calls[0]!.at(-1))).toContain(`${missing} is not set`);
 
     vi.stubEnv("USER_POOL_ID", "us-east-2_example");
+    vi.stubEnv("STARTER_ARN", "arn:starter");
     vi.stubEnv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none");
     expect((await send()).status).toBe(401);
   });
 });
 
 describe("the Lambda bundle", () => {
-  it("has no dev sign-in", async () => {
+  it("has no dev sign-in, and no DuckDB", async () => {
     const result = await build({
       entryPoints: [path.join(import.meta.dirname, "lambda.ts")],
       bundle: true,
@@ -114,5 +119,7 @@ describe("the Lambda bundle", () => {
     expect(output).toContain("maple:memberId"); // it is the real app, not an empty file
     expect(output).not.toContain("x-maple-dev-member");
     expect(Object.keys(result.metafile.inputs).filter((file) => /team\/(local|loopback)\.ts$/.test(file))).toEqual([]);
+    // DuckDB is 100 MB: only the reactor and the runs Lambda carry it.
+    expect(output).not.toContain("@duckdb");
   });
 });

@@ -6,7 +6,8 @@ import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberS
 import type { Context } from "hono";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createTeamApp, TEAM_ROUTES } from "./app.js";
+import { createApi } from "../shared/api.js";
+import { TEAM_ROUTES } from "./app.js";
 import { assignRoles, removeMember, resetMemberPassword, restoreMember } from "./members.js";
 
 const memberIdOf = (c: Context) => c.req.header("x-test-member") ?? null;
@@ -49,7 +50,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       generatePassword: () => `Secret-for-tests-${(passwords += 1)}`,
     };
     const deps = { prisma: client, accounts };
-    const app = createTeamApp({ ...deps, memberIdOf });
+    const app = createApi(TEAM_ROUTES, { ...deps, memberIdOf });
 
     const person = async (displayName: string, roleIds: string[], username?: string) => {
       const { id } = await createMember(prisma, { householdId, displayName, roleIds });

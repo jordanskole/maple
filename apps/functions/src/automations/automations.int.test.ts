@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+import { createMember, createPrismaClient } from "@maple/prisma";
+import { ApiErrorBodySchema, AutomationDetailSchema, AutomationSummarySchema, SaveAutomationResponseSchema } from "@maple/schema";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { createApi } from "../shared/api.js";
+import { AUTOMATION_ROUTES } from "./routes.js";
+import { testHouseholds } from "./test-household.js";
+
+const CONFIG = {
+  trigger: { eventType: "Core.Schedule.Fired", time: "08:00", timeZone: "America/Chicago" },
+  actions: [{ order: 0, action: { type: "getForecast", place: "Chicago, IL" } }],
+};
+const EVERY_DAY = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)", () => {
+  const prisma = createPrismaClient();
+  const households = testHouseholds(prisma);
+  const putSchedule = vi.fn();
+  const deleteSchedule = vi.fn();
+  const startRun = vi.fn();
+  const app = createApi(AUTOMATION_ROUTES, {
+    prisma,
+    putSchedule,
+    deleteSchedule,
+    startRun,
+    memberIdOf: (c) => c.req.header("x-test-member") ?? null,
+  });
+  let home: Awaited<ReturnType<typeof households.create>>;
+  let logged: ReturnType<typeof vi.spyOn>;
+
+  const send = (method: string, path: string, body?: unknown, memberId = home.parentId) =>
+    app.request(path, {
+      method,
+      headers: { "x-test-member": memberId, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const save = async (config: unknown = CONFIG) => {
+    const res = await send("POST", "/v1/automations", { name: "Morning weather", config });
+    return { res, body: SaveAutomationResponseSchema.parse(await res.json()) };
+  };
+  const errorOf = async (res: Response) => ApiErrorBodySchema.parse(await res.json()).error;
+  const rowOf = (id: string) => prisma.automationDefinition.findUniqueOrThrow({ where: { id } });
+  /** An automation the API would not save: its trigger is one the shipped libraries don't have. */
+  const testAutomation = async (enabled: boolean) =>
+    (
+      await prisma.automationDefinition.create({
+        data: {
+          householdId: home.id,
+          name: "Test: notes",
+          enabled,
+          createdById: home.parentId,
+          versions: { create: { version: 1, config: { trigger: { eventType: "Maple.Test.Triggered" }, actions: CONFIG.actions } } },
+        },
+      })
+    ).id;
+
+  beforeAll(async () => void (home = await households.create()));
+  afterAll(async () => {
+    await households.cleanUp();
+    await prisma.$disconnect();
+  });
+  beforeEach(() => {
+    for (const fake of [putSchedule, deleteSchedule, startRun]) fake.mockReset().mockResolvedValue(undefined);
+    logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  describe("saving", () => {
+    it("saves version 1 with every default filled in, and switches it on", async () => {
+      const { res, body } = await save();
+      expect(res.status).toBe(201);
+      expect(body).toMatchObject({ automation: { name: "Morning weather", enabled: true, version: 1 }, switchOnError: null });
+      expect(body.automation.config).toEqual({
+        trigger: { ...CONFIG.trigger, days: EVERY_DAY },
+        actions: [{ order: 0, action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } }],
+      });
+      expect(putSchedule.mock.calls).toEqual([[body.automation.id, { time: "08:00", days: EVERY_DAY, timeZone: "America/Chicago" }]]);
+      const row = await rowOf(body.automation.id);
+      expect(row).toMatchObject({ householdId: home.id, enabled: true, createdById: home.parentId, createdByMemberId: home.parentId });
+      expect(row.enabledAt).not.toBeNull();
+    });
+
+    it("keeps the automation, off, when the schedule is refused", async () => {
+      putSchedule.mockRejectedValue(new Error("secret AWS detail"));
+      const { res, body } = await save();
+      expect(res.status).toBe(201);
+      expect(body.automation.enabled).toBe(false);
+      expect(body.switchOnError).toBe("Saved, but it couldn't be switched on. Try again in a moment.");
+      expect(logged).toHaveBeenCalled();
+      expect(await rowOf(body.automation.id)).toMatchObject({ enabled: false, enabledAt: null });
+    });
+
+    it("refuses a config that isn't valid, and saves nothing", async () => {
+      const before = await prisma.automationDefinition.count({ where: { householdId: home.id } });
+      const config = { ...CONFIG, actions: [{ order: 0, action: { type: "getForecast", place: "" } }] };
+      const res = await send("POST", "/v1/automations", { name: "x", config });
+      expect(res.status).toBe(400);
+      expect(await errorOf(res)).toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: [{ path: "config", message: expect.stringContaining("Enter a place") }],
+      });
+      expect(await prisma.automationDefinition.count({ where: { householdId: home.id } })).toBe(before);
+    });
+  });
+
+  describe("switching", () => {
+    it("on: sets the schedule, then the row", async () => {
+      putSchedule.mockRejectedValueOnce(new Error("refused"));
+      const { id } = (await save()).body.automation;
+      putSchedule.mockImplementation(async () => expect((await rowOf(id)).enabled).toBe(false));
+      const res = await send("PATCH", `/v1/automations/${id}`, { enabled: true });
+      expect(res.status).toBe(200);
+      expect(AutomationDetailSchema.parse(await res.json()).enabled).toBe(true);
+      expect((await rowOf(id)).enabledAt).not.toBeNull();
+    });
+
+    it("on: stays off when the schedule is refused", async () => {
+      putSchedule.mockRejectedValue(new Error("refused"));
+      const { id } = (await save()).body.automation;
+      const res = await send("PATCH", `/v1/automations/${id}`, { enabled: true });
+      expect(res.status).toBe(500);
+      expect((await errorOf(res)).message).toBe("It couldn't be switched on. Try again in a moment.");
+      expect((await rowOf(id)).enabled).toBe(false);
+    });
+
+    it("on again: keeps the time it was first switched on", async () => {
+      const { id } = (await save()).body.automation;
+      const { enabledAt } = await rowOf(id);
+      await send("PATCH", `/v1/automations/${id}`, { enabled: true });
+      expect((await rowOf(id)).enabledAt).toEqual(enabledAt);
+    });
+
+    it("off: sets the row, then deletes the schedule, and a failed delete is only logged", async () => {
+      const { id } = (await save()).body.automation;
+      deleteSchedule.mockImplementation(async () => {
+        expect((await rowOf(id)).enabled).toBe(false);
+        throw new Error("refused");
+      });
+      const res = await send("PATCH", `/v1/automations/${id}`, { enabled: false });
+      expect(res.status).toBe(200);
+      expect(deleteSchedule).toHaveBeenCalledExactlyOnceWith(id);
+      expect(logged).toHaveBeenCalled();
+      expect((await rowOf(id)).enabled).toBe(false);
+    });
+
+    it("touches no schedule when the trigger isn't one", async () => {
+      const id = await testAutomation(false);
+      for (const enabled of [true, false]) {
+        const res = await send("PATCH", `/v1/automations/${id}`, { enabled });
+        expect(res.status).toBe(200);
+        expect((await rowOf(id)).enabled).toBe(enabled);
+      }
+      expect(putSchedule).not.toHaveBeenCalled();
+      expect(deleteSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("running now", () => {
+    it("starts one run, on or off", async () => {
+      const { id } = (await save()).body.automation;
+      await send("PATCH", `/v1/automations/${id}`, { enabled: false });
+      const res = await send("POST", `/v1/automations/${id}/runs`);
+      expect(res.status).toBe(202);
+      expect(await res.json()).toEqual({});
+      expect(startRun).toHaveBeenCalledExactlyOnceWith({ automationId: id, manualRunId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    });
+
+    it("says no when the automation isn't on a schedule, rather than doing nothing", async () => {
+      const res = await send("POST", `/v1/automations/${await testAutomation(true)}/runs`);
+      expect(res.status).toBe(409);
+      expect(startRun).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("reading", () => {
+    it("lists each automation with its latest run, if any", async () => {
+      const own = await households.create();
+      const create = async (name: string) =>
+        prisma.automationDefinition.create({
+          data: { householdId: own.id, name, createdById: own.parentId, versions: { create: { version: 1, config: CONFIG } } },
+          include: { versions: true },
+        });
+      const [ran, never] = [await create("ran"), await create("never")];
+      for (const [day, status] of [["10", "done"], ["11", "failed"]]) {
+        await prisma.automationInstance.create({
+          data: {
+            definitionId: ran.id,
+            versionId: ran.versions[0]!.id,
+            householdId: own.id,
+            triggerEventId: day!,
+            snapshot: {},
+            status: status!,
+            executionName: day!,
+            runId: day!,
+            createdAt: new Date(`2026-12-${day}T14:00:00Z`),
+          },
+        });
+      }
+      const res = await send("GET", "/v1/automations", undefined, own.parentId);
+      const list = z.array(AutomationSummarySchema).parse(await res.json());
+      expect(list.map(({ name, lastRun }) => ({ name, lastRun }))).toEqual([
+        { name: "never", lastRun: null },
+        { name: "ran", lastRun: { status: "failed", startedAt: "2026-12-11T14:00:00.000Z" } },
+      ]);
+      expect(list[0]!.id).toBe(never.id);
+    });
+
+    it("shows one, even with a trigger the libraries no longer have", async () => {
+      const res = await send("GET", `/v1/automations/${await testAutomation(true)}`);
+      expect(AutomationDetailSchema.parse(await res.json())).toMatchObject({ name: "Test: notes", config: { trigger: { eventType: "Maple.Test.Triggered" } } });
+    });
+  });
+
+  describe("who may", () => {
+    const requests = (id: string): Array<[string, string, unknown?]> => [
+      ["GET", `/v1/automations/${id}`],
+      ["PATCH", `/v1/automations/${id}`, { enabled: false }],
+      ["POST", `/v1/automations/${id}/runs`],
+    ];
+
+    it("a kid may do none of it", async () => {
+      const { id } = (await save()).body.automation;
+      for (const [method, path, body] of [...requests(id), ["GET", "/v1/automations"], ["POST", "/v1/automations", { name: "x", config: CONFIG }]] as const) {
+        expect((await send(method, path, body, home.kidId)).status, `${method} ${path}`).toBe(403);
+      }
+    });
+
+    it("someone who can only read can't change or run anything", async () => {
+      const { id } = (await save()).body.automation;
+      const role = await prisma.role.create({ data: { householdId: home.id, name: "reader", permissions: ["read:automation@household"] } });
+      const reader = (await createMember(prisma, { householdId: home.id, displayName: "Reader", roleIds: [role.id] })).id;
+      const statuses = [];
+      for (const [method, path, body] of requests(id)) statuses.push((await send(method, path, body, reader)).status);
+      expect(statuses).toEqual([200, 403, 403]);
+    });
+
+    it("another household's automation, or an id that isn't one, is not found", async () => {
+      const other = await households.create();
+      const { id } = (await save()).body.automation;
+      for (const target of [id, randomUUID(), "not-a-uuid"]) {
+        for (const [method, path, body] of requests(target)) {
+          const res = await send(method, path, body, other.parentId);
+          expect(res.status, `${method} ${path}`).toBe(404);
+        }
+      }
+      expect((await rowOf(id)).enabled).toBe(true);
+      expect(startRun).not.toHaveBeenCalled();
+    });
+  });
+});

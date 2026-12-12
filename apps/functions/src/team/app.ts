@@ -7,12 +7,11 @@ import {
   SetUpSignInRequestSchema,
   SetUsernameRequestSchema,
   type CredentialsResponse,
-  type Permission,
 } from "@maple/schema";
-import { Hono, type Context, type Handler } from "hono";
+import type { Context } from "hono";
+import { targetId, type ApiRoute } from "../shared/api.js";
 import { readBody } from "../shared/body.js";
-import { requirePermission, signedInOnly, withCaller, type AppEnv } from "../shared/caller.js";
-import { ApiError, toErrorResponse } from "../shared/errors.js";
+import type { AppEnv } from "../shared/caller.js";
 import {
   addMember,
   assignRoles,
@@ -27,28 +26,14 @@ import {
   type TeamDeps,
 } from "./members.js";
 
-type TeamRoute = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  path: string;
-  /** Every permission the caller needs, or "signed-in" for a route any member may call. */
-  guard: readonly Permission[] | "signed-in";
-  handler: (c: Context<AppEnv>, deps: TeamDeps) => Response | Promise<Response>;
-};
-
-/** The `:id` in the path, as sent. The logic answers 404 for one that isn't a member id. */
-const targetId = (c: Context<AppEnv>) => c.req.param("id") ?? "";
-
 /** A response that carries a password: nothing on the way may keep a copy. */
 function credentials(c: Context<AppEnv>, body: CredentialsResponse, status: 200 | 201): Response {
   c.header("Cache-Control", "no-store");
   return c.json(body, status);
 }
 
-/**
- * Every route of the team API. Each one names its guard here, and `createTeamApp` is the only code that registers
- * routes, so a route cannot be added without saying who may call it.
- */
-export const TEAM_ROUTES: TeamRoute[] = [
+/** Every route of the team API, each with its guard. `createApi` serves them. */
+export const TEAM_ROUTES: ApiRoute<TeamDeps>[] = [
   {
     method: "GET",
     path: "/v1/me",
@@ -140,29 +125,3 @@ export const TEAM_ROUTES: TeamRoute[] = [
     handler: async (c, deps) => c.json(await restoreMember(deps, c.get("caller"), targetId(c))),
   },
 ];
-
-export function createTeamApp(deps: TeamDeps & { memberIdOf: (c: Context) => string | null }): Hono<AppEnv> {
-  const app = new Hono<AppEnv>();
-
-  // Any error thrown by a middleware or handler lands here and leaves in the one error shape.
-  app.onError((error, c) => {
-    const { status, body } = toErrorResponse(error, { method: c.req.method, path: c.req.path });
-    return c.json(body, status);
-  });
-  // A path no route matches.
-  app.notFound((c) => {
-    const { status, body } = toErrorResponse(new ApiError("NOT_FOUND", "There is nothing at that address."));
-    return c.json(body, status);
-  });
-
-  // Runs first for every /v1 request: sets `caller`, or answers 401.
-  app.use("/v1/*", withCaller(deps));
-
-  for (const route of TEAM_ROUTES) {
-    const guard = route.guard === "signed-in" ? signedInOnly() : requirePermission(...route.guard);
-    // Handlers listed after the path run in order; each guard must call next() for the handler to run.
-    const handler: Handler<AppEnv> = (c) => route.handler(c, deps);
-    app.on(route.method, route.path, guard, handler);
-  }
-  return app;
-}
