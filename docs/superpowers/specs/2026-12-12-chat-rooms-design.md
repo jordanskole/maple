@@ -131,9 +131,19 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 | `Chat.Reaction.Removed` | the id of the message reacted to | `{ emoji }` |
 
 - `scope` stays `household` **(my call)**: a room can hold several people, so `roomid` is the fence, not a member scope.
-- `body` is trimmed, 1 to 16,000 characters **(my call)**.
+- `body` is trimmed, 1 to 16,000 characters **(my call)**, and is Markdown source: see "Message text".
 - `cutOff: true` marks an agent's answer that stopped early. Today that is lost on reload.
 - The current `MessageSchema` becomes the shape the screen uses, built from events: `id`, `roomId`, `authorId`, `parentId`, `agentVersionId`, `cutOff`, `body`, `sentAt`, and its reactions. `packages/schema/src/chat/` holds the event data schemas and the function that folds events into messages.
+
+**Message text is a limited set of Markdown** (Jordan), the same for people and agents, from the first stored message on. The details are **(my call)**:
+
+- **Supported:** bold, italic, strikethrough, inline code, code blocks, links, bulleted and numbered lists, quotes. A single line break stays a line break, as people expect in chat.
+- **Not supported:** raw HTML, images, headings, tables. Images are left out for safety as well as looks: loading one tells its server that the message was read, and an agent tricked by something it read could put private text in an image's address.
+- **Links** open only `http`, `https` and `mailto` addresses.
+- **The text is stored as it was typed.** The limit is applied when a message is shown: anything unsupported appears as the plain text that was typed, and is never refused or rewritten. So the set can grow later without touching stored messages.
+- The supported set is defined once, in `packages/schema/src/chat/`. The screen renders from it, and the runner tells agents what they may use.
+- An `@mention` inside code doesn't call an agent.
+- The composer is a plain text box. No formatting toolbar in this pass.
 
 **Ids and time.** The server makes each event's id (UUID v7) and takes `time` from the same instant, so the id alone gives the date. A client never chooses an id or a time.
 
@@ -248,6 +258,7 @@ One marker per person per room, `RoomMember.lastReadAt`. It is current state, so
 
 ## Left to the builder
 
+- The Markdown parser. It must build React elements, never an HTML string.
 - Component and file names, exact response shapes, the response cap, and how the stack of PRs is cut.
 - How the sidebar shows unread.
 - The DuckDB-WASM version and bundle. **Check its download size early:** it is large, CloudFront may not compress a file that big, and phones will fetch it. If it is slow, chat must show that it is loading, not look empty.
@@ -257,6 +268,7 @@ One marker per person per room, `RoomMember.lastReadAt`. It is current state, so
 - **Schema:** the access rule (public, private, agents, removed, other household), folding events (reactions added and removed, repeated `clientId`, replies before their parent), when an agent answers.
 - **Datasets and chat:** write and read back in a temporary folder; events either side of midnight; the overlap; a parent or reaction in another room refused; an agent or person without a row refused.
 - **API:** every route's guard; a private room is a 404 to others, parents included; names present for someone without `read:member@household`; the main API's bundle still has no DuckDB.
+- **Message text:** each supported form renders; HTML, images, headings, tables and `javascript:` links come out as plain text; a half-streamed answer renders without errors.
 - **Web:** merging the same event from cache and sync shows it once; the cache survives a reload, and is gone after sign-out or a switch of member; a lost room disappears.
 - **Infra:** the chat function reaches only `chat-events/`.
 - **By hand, locally:** two browsers as Parent A and Parent B, through everything in "Done looks like this", then switch member on one browser and confirm nothing private remains.
