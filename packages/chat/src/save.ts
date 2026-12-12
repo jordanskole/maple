@@ -18,7 +18,10 @@ export async function postMessage(deps: ChatDeps, actor: Actor, roomId: string, 
   if (message.parentId !== null && (await findMessage(deps.store, room.ref, message.parentId)) === null) {
     throw new ChatRefusal("not-found");
   }
-  return saveEvent(deps, createMessagePosted(refNow(room, actor), message));
+  const { body, parentId, clientId } = message;
+  // Only an agent's answer has a version, or can be cut off.
+  const data = actor.kind === "agent" ? message : { body, parentId, clientId };
+  return saveEvent(deps, createMessagePosted(refNow(room, actor), data));
 }
 
 /** Add a reaction to a message in the room, or take it away. */

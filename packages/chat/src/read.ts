@@ -1,4 +1,11 @@
-import { chatEventsAfter, chatEventsBefore, findChatEvent, type FileStore, type RoomRef } from "@maple/datasets";
+import {
+  UnreadableFilesError,
+  chatEventsAfter,
+  chatEventsBefore,
+  findChatEvent,
+  type FileStore,
+  type RoomRef,
+} from "@maple/datasets";
 import {
   MESSAGE_POSTED,
   MessagePostedDataSchema,
@@ -22,6 +29,18 @@ export async function findMessage(store: FileStore, ref: RoomRef, messageId: str
   return event?.type === MESSAGE_POSTED ? event : null;
 }
 
+/** A thread's first message, or null if its file is damaged: one bad file must not stop every room's sync. */
+async function findThreadStart(store: FileStore, ref: RoomRef, messageId: string): Promise<CloudEvent | null> {
+  try {
+    return await findMessage(store, ref, messageId);
+  } catch (error) {
+    // A store that fails is not a damaged file: the caller has to hear of it.
+    if (!(error instanceof UnreadableFilesError)) throw error;
+    console.warn(`[chat] leaving out ${messageId}: its file can't be read`);
+    return null;
+  }
+}
+
 /** The first message of each thread that has a reply in `events`, if it isn't there itself. */
 async function threadStarts(store: FileStore, ref: RoomRef, events: readonly CloudEvent[]): Promise<CloudEvent[]> {
   const here = new Set(events.map((event) => event.id));
@@ -31,7 +50,7 @@ async function threadStarts(store: FileStore, ref: RoomRef, events: readonly Clo
     const parentId = MessagePostedDataSchema.safeParse(event.data).data?.parentId;
     if (parentId && !here.has(parentId)) missing.add(parentId);
   }
-  const found = await Promise.all([...missing].map((id) => findMessage(store, ref, id)));
+  const found = await Promise.all([...missing].map((id) => findThreadStart(store, ref, id)));
   return found.filter((event) => event !== null);
 }
 

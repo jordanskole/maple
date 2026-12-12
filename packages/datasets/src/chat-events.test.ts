@@ -2,9 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createMessagePosted, createReaction, eventIdAt, type CloudEvent } from "@maple/schema";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileStore } from "./file-store.js";
 import { appendChatEvent, chatEventKey, chatEventsAfter, chatEventsBefore, findChatEvent, MAX_BYTES } from "./chat-events.js";
+import { UnreadableFilesError } from "./events-file.js";
 import { localFileStore } from "./local-store.js";
 
 const householdId = "0190a000-0000-7000-8000-000000000001";
@@ -88,6 +89,18 @@ describe("the chat dataset", () => {
 
   it("answers null, not an error, for an id that is not an event id", async () => {
     for (const id of ["nope", "../x", "0190A000-0000-7000-8000-000000000001", ""]) expect(await findChatEvent(local(), room, id)).toBeNull();
+  });
+
+  it("tells a damaged file from a store that fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const event = post(T0);
+    await local().put(chatEventKey(room, event.id), Buffer.from("junk"));
+    await expect(findChatEvent(local(), room, event.id)).rejects.toBeInstanceOf(UnreadableFilesError);
+    warn.mockRestore();
+
+    const denied = new Error("Access denied");
+    const store: FileStore = { ...local(), get: () => Promise.reject(denied) };
+    await expect(findChatEvent(store, room, event.id)).rejects.toBe(denied);
   });
 
   it("reads what came after an id, across midnight", async () => {

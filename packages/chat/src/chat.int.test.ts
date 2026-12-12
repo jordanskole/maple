@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { appendChatEvent, localFileStore } from "@maple/datasets";
+import { appendChatEvent, chatEventKey, localFileStore } from "@maple/datasets";
 import { createPrismaClient } from "@maple/prisma";
 import { SyncResponseSchema, createMessagePosted, eventIdAt, foldChatEvents, timeOfEventId, type CloudEvent } from "@maple/schema";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerContext,
   joinRoom,
@@ -236,6 +236,19 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       expect(await stored()).toEqual(files);
     });
 
+    it("keeps an agent's version and cut-off mark, and drops them from a person's message", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const agent = await home.agent("helper", a);
+      const roomId = await home.room("Family", "public", [a, agent]);
+      const marks = { agentVersionId: randomUUID(), cutOff: true as const };
+      const mine = { ...say("Hello"), ...marks };
+      const { agentVersionId: _version, cutOff: _cutOff, ...plain } = mine;
+      expect((await postMessage(deps, a, roomId, mine)).data).toEqual(plain);
+      const answer = { ...say("Hi"), ...marks };
+      expect((await postMessage(deps, agent, roomId, answer)).data).toEqual(answer);
+    });
+
     it("the read marker never goes back, and never past now", async () => {
       const home = await households.create();
       const a = await home.person("A");
@@ -345,6 +358,45 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
     });
   });
 
+  describe("a thread whose first message can't be had", () => {
+    async function lateReply() {
+      const home = await households.create();
+      const a = await home.person("A");
+      const roomId = await home.room("Family", "public", [a], ago(400 * DAY));
+      const garden = await home.room("Garden", "public", [a]);
+      const start = await past(roomId, a, ago(300 * DAY));
+      const held = await past(roomId, a, ago(DAY));
+      const reply = await postMessage(deps, a, roomId, say("Late", start.id));
+      const planted = await postMessage(deps, a, garden, say("Planted"));
+      return { a, roomId, held, reply, planted, start, startKey: chatEventKey({ householdId: home.id, roomId }, start.id) };
+    }
+
+    it("a damaged one is left out, with a warning, and every room still answers", async () => {
+      const { a, roomId, held, reply, planted, start, startKey } = await lateReply();
+      await deps.store.put(startKey, Buffer.from("junk with private words"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { rooms } = await syncRooms(deps, a, { [roomId]: held.id });
+        expect(ids(rooms[0]!.events)).toEqual([held.id, reply.id]);
+        expect(rooms[0]!.threadStarts).toEqual([]);
+        expect(ids(rooms[1]!.page!.events)).toEqual([planted.id]);
+        const warnings = warn.mock.calls.flat().join("\n");
+        expect(warnings).toContain(`[chat] leaving out ${start.id}`);
+        expect(warnings).not.toContain("private words");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("a store that fails for it still fails the sync", async () => {
+      const { a, roomId, held, startKey } = await lateReply();
+      const denied = new Error("Access denied");
+      const { store } = deps;
+      const failing = { ...store, get: (key: string) => (key === startKey ? Promise.reject(denied) : store.get(key)) };
+      await expect(syncRooms({ prisma, store: failing }, a, { [roomId]: held.id })).rejects.toBe(denied);
+    });
+  });
+
   describe("what an agent is given", () => {
     async function withAgent(createdAt?: Date) {
       const home = await households.create();
@@ -372,6 +424,15 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       const room = await answerContext(deps, agent, roomId, inRoom.id);
       expect(ids(room.history)).toEqual([start.id, other.id, inRoom.id]);
       expect(room.message.id).toBe(inRoom.id);
+    });
+
+    it("gives the whole of a thread that takes more than one read", async () => {
+      const { a, agent, roomId } = await withAgent(ago(400 * DAY));
+      const start = await past(roomId, a, ago(2 * DAY));
+      // A read holds 500 events, so the first one stops short of the thread's start.
+      const replies = await Promise.all(Array.from({ length: 505 }, (_, i) => past(roomId, a, ago(DAY - i * 1000), { parentId: start.id })));
+      const { history } = await answerContext(deps, agent, roomId, replies.at(-1)!.id);
+      expect(ids(history)).toEqual(ids([start, ...replies]));
     });
 
     it("the room's history is its last 50 messages, however many replies came since", async () => {

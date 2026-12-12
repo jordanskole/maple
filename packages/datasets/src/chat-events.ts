@@ -59,7 +59,10 @@ export async function appendChatEvent(store: FileStore, event: CloudEvent): Prom
   await writeEventFile(store, chatEventKey({ householdId: event.householdid, roomId: event.roomid }, event.id), event);
 }
 
-/** One event, from its room and id alone. Null if there is none, or the id isn't an event id. */
+/**
+ * One event, from its room and id alone. Null if there is none, or the id isn't an event id.
+ * Throws an `UnreadableFilesError` if its file is damaged.
+ */
 export async function findChatEvent(store: FileStore, room: RoomRef, eventId: string): Promise<CloudEvent | null> {
   // Ids come from URLs.
   if (!EventIdSchema.safeParse(eventId).success) return null;

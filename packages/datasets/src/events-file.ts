@@ -60,10 +60,18 @@ function toEvent(row: Record<string, Json>): CloudEvent[] {
   return [];
 }
 
+/** The store gave the files, but not one could be read. A store that fails throws its own error instead. */
+export class UnreadableFilesError extends Error {
+  constructor(cause: Error) {
+    super(cause.message, { cause });
+    this.name = "UnreadableFilesError";
+  }
+}
+
 /**
  * The events in these files, in the order of `keys`. It opens only these files. One it
  * can't read, or that isn't an event, is left out with a warning; if none can be read it
- * throws, since an empty answer would say there was nothing.
+ * throws an `UnreadableFilesError`, since an empty answer would say there was nothing.
  */
 export async function readEventFiles(store: FileStore, keys: readonly string[]): Promise<CloudEvent[]> {
   if (keys.length === 0) return [];
@@ -93,7 +101,7 @@ export async function readEventFiles(store: FileStore, keys: readonly string[]):
         }
       }
       // Not one could be read, so it is the reader that is broken: an empty log would say there were no runs.
-      if (readable.length === 0) throw cause;
+      if (readable.length === 0) throw new UnreadableFilesError(cause instanceof Error ? cause : new Error(String(cause)));
       return readable;
     });
     return rows.flatMap(toEvent);
