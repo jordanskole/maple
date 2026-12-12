@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@maple/prisma";
+import type { StartableAutomation } from "../starter.js";
 import type { HouseholdAutomation } from "../timer-client.js";
 
 /**
@@ -24,4 +25,21 @@ export async function loadEnabledDefinitions(prisma: PrismaClient): Promise<Hous
       },
     ];
   });
+}
+
+/** One automation with its highest version, on or off; null if there is none. */
+export async function loadAutomation(prisma: PrismaClient, id: string): Promise<StartableAutomation | null> {
+  const definition = await prisma.automationDefinition.findUnique({
+    where: { id },
+    include: { versions: { orderBy: { version: "desc" }, take: 1 } },
+  });
+  const latest = definition?.versions[0];
+  if (!definition || !latest) return null;
+  return {
+    householdId: definition.householdId,
+    id: definition.id,
+    name: definition.name,
+    enabled: definition.enabled,
+    version: { id: latest.id, version: latest.version, config: latest.config },
+  };
 }

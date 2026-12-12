@@ -5,6 +5,7 @@ import { InMemoryRunControl } from "./adapters/in-memory/run-control.js";
 import { runDispatcher, matchEvents } from "./dispatcher.js";
 import { createMemoryInstanceStore } from "./instances/memory-store.js";
 import type { AutomationRef, DispatcherInput } from "./run/types.js";
+import { createMemoryRecorder } from "./records/memory-recorder.js";
 import { TEST_REGISTRIES } from "./test-entries.js";
 
 const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
@@ -21,7 +22,7 @@ const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
 function setup() {
   const runner = new InMemoryRunner();
   const instances = createMemoryInstanceStore();
-  const control = new InMemoryRunControl({ runner, instances, registries: TEST_REGISTRIES });
+  const control = new InMemoryRunControl({ runner, instances, registries: TEST_REGISTRIES, recorder: createMemoryRecorder() });
   return { runner, instances, control };
 }
 

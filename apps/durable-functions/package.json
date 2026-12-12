@@ -3,6 +3,9 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./local": "./src/local.ts"
+  },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -20,6 +23,7 @@
     "@aws-sdk/client-s3": "^3.1186.0",
     "@aws-sdk/client-ssm": "^3.1186.0",
     "@aws/durable-execution-sdk-js": "^3.2.0",
+    "@maple/datasets": "*",
     "@maple/library": "*",
     "@maple/prisma": "*",
     "@maple/schema": "*",

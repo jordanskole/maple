@@ -1,3 +1,4 @@
+import type { CloudEvent } from "@maple/schema";
 import type { ReactorInput } from "../../src/run/types.js";
 
 export type ScenarioRun = {
@@ -5,6 +6,8 @@ export type ScenarioRun = {
   status: "SUCCEEDED" | "FAILED";
   error?: string;
   instanceId?: string;
+  /** The run's records, where the harness can read them. */
+  records?: CloudEvent[];
 };
 
 /** One way of running the reactor: in memory, on the SDK's local runner, or deployed. */

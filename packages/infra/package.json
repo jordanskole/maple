@@ -13,9 +13,11 @@
     "deploy": "turbo run build --filter=@maple/infra^... --output-logs=errors-only && cdk deploy"
   },
   "devDependencies": {
+    "@maple/datasets": "*",
     "@maple/durable-functions": "*",
     "@maple/functions": "*",
     "@maple/identity": "*",
+    "@maple/schema": "*",
     "aws-cdk": "^2.1149.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15"

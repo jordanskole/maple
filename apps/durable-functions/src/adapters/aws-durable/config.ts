@@ -1,7 +1,5 @@
-import type { Registries } from "@maple/schema";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { createPrismaClient } from "@maple/prisma";
-import { runnerLibraries } from "../../test-entries.js";
 import { createPrismaInstanceStore } from "../../instances/prisma-store.js";
 import type { InstanceStore } from "../../instances/store.js";
 
@@ -10,6 +8,7 @@ export const ENV = {
   databaseUrl: "DATABASE_URL",
   databaseUrlParameter: "DATABASE_URL_PARAMETER",
   eventsBucket: "EVENTS_BUCKET",
+  datasetsBucket: "DATASETS_BUCKET",
   reactorFunction: "REACTOR_FUNCTION",
   dispatcherFunction: "DISPATCHER_FUNCTION",
   timerIntervalMinutes: "TIMER_INTERVAL_MINUTES",
@@ -53,9 +52,3 @@ export const loadDatabaseUrl = cacheUntilRejected(async () => {
 export const loadInstanceStore = cacheUntilRejected(async (): Promise<InstanceStore> =>
   createPrismaInstanceStore(createPrismaClient(await loadDatabaseUrl())),
 );
-
-/** The reactor's store and registries; test entries only when the stack sets RUNNER_TEST_ENTRIES=on. */
-export async function loadReactorDeps(): Promise<{ instances: InstanceStore; registries: Registries }> {
-  const registries = runnerLibraries({ testEntries: process.env[ENV.testEntries] === "on" });
-  return { instances: await loadInstanceStore(), registries };
-}

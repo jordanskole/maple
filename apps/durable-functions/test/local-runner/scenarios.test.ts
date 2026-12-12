@@ -2,6 +2,7 @@ import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createReactorHandler } from "../../src/adapters/aws-durable/handlers/reactor.js";
 import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
+import { createMemoryRecorder } from "../../src/records/memory-recorder.js";
 import { reactorExecutionName } from "../../src/run/execution-name.js";
 import type { ReactorInput } from "../../src/run/types.js";
 import { countingActions } from "../counting-actions.js";
@@ -13,10 +14,11 @@ beforeAll(() => LocalDurableTestRunner.setupTestEnvironment({ skipTime: true }))
 afterAll(() => LocalDurableTestRunner.teardownTestEnvironment());
 
 const instances = createMemoryInstanceStore();
+const recorder = createMemoryRecorder();
 
 function runnerFor(registries = countingActions().registries) {
   return new LocalDurableTestRunner<ReactorInput>({
-    handlerFunction: createReactorHandler(async () => ({ instances, registries })),
+    handlerFunction: createReactorHandler(async () => ({ instances, registries, recorder })),
   });
 }
 
@@ -30,11 +32,13 @@ const harness: ScenarioHarness = {
     const execution = await runnerFor().run({ payload: input });
     const name = reactorExecutionName(input.definition.id, input.event.id);
     const status = execution.getStatus() === "SUCCEEDED" ? "SUCCEEDED" : "FAILED";
+    const instanceId = await instanceIdFor(name);
     return {
       executionName: name,
       status,
       error: status === "FAILED" ? execution.getError().errorMessage : undefined,
-      instanceId: await instanceIdFor(name),
+      instanceId,
+      records: recorder.events.filter((event) => event.subject === instanceId),
     };
   },
   async getSnapshot(instanceId) {
