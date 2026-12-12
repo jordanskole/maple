@@ -153,14 +153,14 @@ jobs:
             - base branch: ${{ github.event.pull_request.base.ref }}
             - base SHA: ${{ github.event.pull_request.base.sha }}
             - head SHA: ${{ github.event.pull_request.head.sha }}
-            Use these wherever the skill asks for them (Step 2 of pr-reviewer). `gh api`
+            Use these wherever the skill asks for them. `gh api`
             is not available here, and that is not a coverage gap. To check freshness,
-            compare the head SHA with `gh pr view --json headRefOid`: a match counts as
-            current. This pull request may be one layer of a stack: review only its own
+            compare both SHAs with `gh pr view --json headRefOid,baseRefOid`: a match
+            counts as current. This pull request may be one layer of a stack: review only its own
             diff against the base above.
 
             This runs unattended in CI, with no one to answer questions. Run the
-            review through the report (Step 10 of pr-reviewer), and stop there: do not
+            review through its printed report, and stop there: do not
             ask anything and do not post anything; a later job publishes your report.
             Nothing persists between CI runs, so skip the state file and its lock
             (writing files is not allowed here) and treat every run as a first review.
@@ -228,7 +228,10 @@ jobs:
               + [.report]
             | join("\n")
             | if length > 60000
-              then .[0:60000] + "\n\nReport cut short: it was longer than GitHub allows."
+              then (.[0:60000] | sub("\n[^\n]*$"; ""))
+                # Close a code block the cut left open, or the note would land inside it.
+                | . + (if ([scan("(?:^|\n)```")] | length) % 2 == 1 then "\n```" else "" end)
+                  + "\n\nReport cut short: it was longer than GitHub allows."
               else . end
           ' <<<"$OUTPUT" > "$body_file"
           gh api "repos/$REPO/pulls/$PR/reviews" --method POST \

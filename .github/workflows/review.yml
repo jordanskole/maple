@@ -1,8 +1,9 @@
-# AI reviews of each pull request to main, and of each layer of a stack. Every push
+# CI's half of pr-ping-pong (.claude/rules/workflow.md): AI reviews of each pull
+# request to main, and of each layer of a stack. Every push
 # gets new reviews; earlier ones stay. How a review runs is in ai-review.yml.
 # Pull requests from forks and drafts are skipped: forks get no secrets, and
 # their text is untrusted input to an agent.
-name: Review
+name: pr-ping-pong
 
 on:
   pull_request:
