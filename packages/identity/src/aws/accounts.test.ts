@@ -359,8 +359,13 @@ describe("setUpAccount adopting an account with a past", () => {
   ];
 
   it.each(cases)("found by $found, disabled: $disabled: only the new password signs in", async ({ account, disabled }) => {
-    const { accounts, pool, session, isLinked } = await withOldAccount({ ...account, disabled });
+    const { accounts, pool, calls, session, isLinked } = await withOldAccount({ ...account, disabled });
     await expect(setUpAccount(accounts, input)).resolves.toEqual({ password: NEW });
+    // The other way round, the old password could open a new session in between.
+    expect(calls.filter((c) => c === "setPermanentPassword" || c === "signOutEverywhere")).toEqual([
+      "setPermanentPassword",
+      "signOutEverywhere",
+    ]);
     expect(await isLinked()).toBe(true);
     expect(await pool.signIn("parent-a", NEW)).not.toBeNull();
     expect(await pool.signIn("parent-a", OLD)).toBeNull();
