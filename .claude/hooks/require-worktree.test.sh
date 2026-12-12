@@ -46,6 +46,7 @@ check "notebook in the main checkout" 2 "$main" "$main/n.ipynb" notebook_path
 check "docs in the main checkout" 2 "$main" "$main/docs/strategy/x.md"
 check "dot-dot path out of the worktree" 2 "$tree" "$tree/../../../src/x.ts"
 check "dot-dot through a missing directory" 2 "$tree" "$tree/none/../../../../src/x.ts"
+check "dot-dot between folder names" 2 "$tree" "$main/a/../b/../src/x.ts"
 check "symlink into the main checkout" 2 "$main" "$tmp/link/x.ts"
 check "symlinked file in the worktree that points at the main checkout" 2 "$tree" "$tree/link.ts"
 check "existing file in the worktree" 0 "$tree" "$tree/src/x.ts"
