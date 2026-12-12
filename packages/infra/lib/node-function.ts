@@ -30,7 +30,7 @@ const DUCKDB = "@duckdb/node-api";
 /**
  * Bundling for a function that uses `@maple/datasets`. DuckDB is a native library, so esbuild leaves it out and npm
  * installs the build for Lambda's platform beside the bundle, whatever machine this runs on. It adds about 100 MB
- * (Lambda's limit is 250 MB): only the reactor and the run log's function use this.
+ * (Lambda's limit is 250 MB): only the reactor, the run log's function and the chat's use this.
  */
 export const duckDbBundling = {
   ...nodeFunctionDefaults.bundling,
@@ -48,6 +48,9 @@ export const duckDbBundling = {
 
 /** Where the run log's files are in the datasets bucket. `@maple/datasets` decides; a test checks that this matches. */
 export const RUN_RECORDS_PREFIX = "automation-run-events/";
+
+/** Where the chat's files are in the datasets bucket. `@maple/datasets` decides; a test checks that this matches. */
+export const CHAT_EVENTS_PREFIX = "chat-events/";
 
 /** The SecureString parameter holding the Neon pooled connection string. Written by `deploy:secrets`, never by CDK. */
 export const DATABASE_URL_PARAMETER = "/maple/runner/database-url";

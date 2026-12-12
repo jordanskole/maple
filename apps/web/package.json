@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000",
-    "build": "vite build",
+    "build": "vite build && node scripts/compress-wasm.mjs",
     "start": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

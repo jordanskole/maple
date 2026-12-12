@@ -14,8 +14,15 @@ fs.mkdirSync(path.join(siteDir, "assets"));
 fs.writeFileSync(path.join(siteDir, "_shell.html"), "<html></html>");
 fs.writeFileSync(path.join(siteDir, "assets/app-abc.js"), "1");
 
+// The Brotli copies of the wasm files, as `apps/web`'s build leaves them.
+const wasmDir = fs.mkdtempSync(path.join(os.tmpdir(), "maple-wasm-"));
+fs.mkdirSync(path.join(wasmDir, "assets"));
+fs.writeFileSync(path.join(wasmDir, "assets/duck-abc.wasm"), "br");
+// The Assets deployment must leave this out, whatever the site folder holds.
+fs.writeFileSync(path.join(siteDir, "assets/duck-abc.wasm"), "raw");
+
 const app = new App();
-const template = Template.fromStack(new WebStack(app, "TestWeb", { env, domain: "maple.example", certificateArn, siteDir }));
+const template = Template.fromStack(new WebStack(app, "TestWeb", { env, domain: "maple.example", certificateArn, siteDir, wasmDir }));
 const assembly = app.synth();
 
 describe("WebStack", () => {
@@ -49,10 +56,17 @@ describe("WebStack", () => {
     const files = (upload: (typeof uploads)[number]) =>
       fs.readdirSync(path.join(assembly.directory, `asset.${upload.SourceObjectKeys[0].replace(".zip", "")}`), { recursive: true });
     const cache = (upload: (typeof uploads)[number]) => upload.SystemMetadata["cache-control"];
-    expect(uploads).toHaveLength(2);
-    const assets = uploads.find((u) => cache(u).includes("immutable"))!;
-    const pages = uploads.find((u) => u !== assets)!;
+    expect(uploads).toHaveLength(3);
+    const immutable = uploads.filter((u) => cache(u).includes("immutable"));
+    expect(immutable).toHaveLength(2);
+    const wasm = immutable.find((u) => u.SystemMetadata["content-encoding"])!;
+    const assets = immutable.find((u) => u !== wasm)!;
+    const pages = uploads.find((u) => !immutable.includes(u))!;
     expect(files(assets).sort()).toEqual(["assets", path.join("assets", "app-abc.js")]);
+    expect(files(wasm).sort()).toEqual(["assets", path.join("assets", "duck-abc.wasm")]);
+    expect(wasm.SystemMetadata).toMatchObject({ "content-encoding": "br", "content-type": "application/wasm" });
+    expect(wasm.Prune).toBe(false);
+    expect(assets.SystemMetadata["content-encoding"]).toBeUndefined();
     expect(files(pages)).toEqual(["_shell.html"]);
     expect(cache(pages)).toBe("max-age=0, must-revalidate");
     expect(assets.Prune).toBe(false);
@@ -62,7 +76,14 @@ describe("WebStack", () => {
 
   it("refuses a certificate outside us-east-1", () => {
     const wrong = certificateArn.replace("us-east-1", "us-east-2");
-    expect(() => new WebStack(new App(), "Bad", { env, domain: "maple.example", certificateArn: wrong, siteDir })).toThrow(/us-east-1/);
+    expect(() => new WebStack(new App(), "Bad", { env, domain: "maple.example", certificateArn: wrong, siteDir, wasmDir })).toThrow(/us-east-1/);
+  });
+
+  it("refuses to synthesize without the compressed files, instead of deploying a site without its wasm", () => {
+    const missing = path.join(siteDir, "no-such-folder");
+    expect(() => new WebStack(new App(), "Missing", { env, domain: "maple.example", certificateArn, siteDir, wasmDir: missing })).toThrow(
+      /compress-wasm/,
+    );
   });
 });
 
