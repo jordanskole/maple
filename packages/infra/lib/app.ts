@@ -12,7 +12,7 @@ export function addStacks(app: App): void {
   // Account comes from the active AWS profile; the Region is the project's selected Region.
   const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: "us-east-2" };
 
-  new RunnerStack(app, "MapleRunner", {
+  const runner = new RunnerStack(app, "MapleRunner", {
     env,
     timerEnabled: app.node.tryGetContext("timer") === "on",
     build: app.node.tryGetContext("build"),
@@ -33,7 +33,7 @@ export function addStacks(app: App): void {
   const apiCertificateArn = String(app.node.tryGetContext("apiCertificateArn") ?? "").trim();
   if (Boolean(apiDomain) !== Boolean(apiCertificateArn)) throw new Error("apiDomain and apiCertificateArn go together: set both or neither");
   const domain = apiDomain ? { name: apiDomain, certificateArn: apiCertificateArn } : undefined;
-  new ApiStack(app, "MapleApi", { env, webUrls, userPool, webClient, domain });
+  new ApiStack(app, "MapleApi", { env, webUrls, userPool, webClient, domain, runner });
 
   // Only with `-c web=on`: it needs the built site, and that build needs the outputs of the two stacks above.
   if (app.node.tryGetContext("web") === "on") {

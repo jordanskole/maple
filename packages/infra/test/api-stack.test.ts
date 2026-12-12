@@ -1,17 +1,20 @@
-import { App } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack.js";
 import { IdentityStack } from "../lib/identity-stack.js";
+import { RunnerStack } from "../lib/runner-stack.js";
+import { statementsFor, unbundledApp } from "./helpers.js";
 
 const env = { account: "000000000000", region: "us-east-2" };
 const webUrls = ["http://localhost:3000/", "https://maple.example/"];
-const app = new App();
+const app = unbundledApp();
 const identity = new IdentityStack(app, "TestIdentity", { env, webUrls });
+const runner = new RunnerStack(app, "TestRunner", { env, timerEnabled: false });
 const template = Template.fromStack(
-  new ApiStack(app, "TestApi", { env, webUrls, userPool: identity.userPool, webClient: identity.webClient }),
+  new ApiStack(app, "TestApi", { env, webUrls, userPool: identity.userPool, webClient: identity.webClient, runner }),
 );
 const identityTemplate = Template.fromStack(identity);
+const runnerTemplate = Template.fromStack(runner);
 
 /** The properties of the only resource of this type. */
 function only(type: string) {
@@ -20,19 +23,35 @@ function only(type: string) {
   return found[0]!.Properties;
 }
 
-/** What an `Fn::ImportValue` of the identity stack points at there. */
+/** The function whose construct is named `name`. */
+function fn(name: string) {
+  const found = Object.entries(template.findResources("AWS::Lambda::Function")).filter(([id]) => id.startsWith(name));
+  expect(found).toHaveLength(1);
+  return found[0]![1].Properties;
+}
+
+/** What an `Fn::ImportValue` points at in the stack it comes from. */
 function imported(value: { "Fn::ImportValue": string }): unknown {
-  const output = Object.values(identityTemplate.findOutputs("*")).find((o) => o.Export?.Name === value["Fn::ImportValue"]);
+  const output = [identityTemplate, runnerTemplate].flatMap((t) => Object.values(t.findOutputs("*"))).find((o) => o.Export?.Name === value["Fn::ImportValue"]);
   return output?.Value;
 }
 const idOf = (type: string) => Object.keys(identityTemplate.findResources(type))[0]!;
+const runnerId = (type: string, name: string) => Object.keys(runnerTemplate.findResources(type)).find((id) => id.startsWith(name))!;
+
+const readsTheDatabaseUrl = [
+  {
+    actions: ["ssm:GetParameter"],
+    resource: { "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ssm:us-east-2:000000000000:parameter/maple/runner/database-url"]] },
+  },
+  { actions: ["kms:Decrypt"], resource: "*", condition: { StringEquals: { "kms:ViaService": "ssm.us-east-2.amazonaws.com" } } },
+];
 
 describe("ApiStack", () => {
   it("puts the JWT authorizer on every route", () => {
     const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).map((route) => route.Properties);
     // Exactly these: an OPTIONS, ANY or $default route would put preflight requests behind the authorizer.
     expect(routes.map((route) => route.RouteKey).sort()).toEqual(
-      ["DELETE", "GET", "PATCH", "POST", "PUT"].map((method) => `${method} /v1/{proxy+}`),
+      [...["DELETE", "GET", "PATCH", "POST", "PUT"].map((method) => `${method} /v1/{proxy+}`), "GET /v1/automations/{id}/runs"].sort(),
     );
     const authorizerId = Object.keys(template.findResources("AWS::ApiGatewayV2::Authorizer"))[0];
     for (const route of routes) {
@@ -56,38 +75,78 @@ describe("ApiStack", () => {
     expect(imported(Audience[0])).toEqual({ Ref: idOf("AWS::Cognito::UserPoolClient") });
   });
 
-  it("allows Cognito access on this pool only", () => {
-    const { Statement } = only("AWS::IAM::Policy").PolicyDocument;
-    const actionsOf = (statement: { Action: string | string[] }) => [statement.Action].flat();
-    const cognito = Statement.filter((s: { Action: string | string[] }) => actionsOf(s).some((a) => !/^(ssm|kms):/.test(a)));
-    expect(cognito).toHaveLength(1);
-    expect(cognito[0].Effect).toBe("Allow");
-    expect(actionsOf(cognito[0]).sort()).toEqual([
-      "cognito-idp:AdminCreateUser",
-      "cognito-idp:AdminDisableUser",
-      "cognito-idp:AdminEnableUser",
-      "cognito-idp:AdminSetUserPassword",
-      "cognito-idp:AdminUpdateUserAttributes",
-      "cognito-idp:AdminUserGlobalSignOut",
-      "cognito-idp:ListUsers",
-    ]);
-    expect(imported(cognito[0].Resource)).toEqual({ "Fn::GetAtt": [idOf("AWS::Cognito::UserPool"), "Arn"] });
+  it("sends the run log to its own function", () => {
+    const integrations = template.findResources("AWS::ApiGatewayV2::Integration");
+    const targetOf = (key: string) => {
+      const route = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).find((r) => r.Properties.RouteKey === key)!;
+      const id = route.Properties.Target["Fn::Join"][1][1].Ref;
+      return integrations[id]!.Properties.IntegrationUri["Fn::GetAtt"][0];
+    };
+    expect(targetOf("GET /v1/automations/{id}/runs")).toMatch(/^Runs/);
+    expect(targetOf("GET /v1/{proxy+}")).toMatch(/^Team/);
   });
 
-  it("may otherwise only read the database URL", () => {
-    const { Statement } = only("AWS::IAM::Policy").PolicyDocument;
-    expect(Statement).toHaveLength(3);
-    expect(Statement).toContainEqual({
-      Action: "ssm:GetParameter",
-      Effect: "Allow",
-      Resource: { "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ssm:us-east-2:000000000000:parameter/maple/runner/database-url"]] },
+  describe("what the API's function may do", () => {
+    const statements = statementsFor(template, "Team");
+    const allows = (service: string) => statements.filter(({ actions }) => actions.some((action) => action.startsWith(`${service}:`)));
+
+    it("is Cognito, the database URL, schedules, their role and the starter, and nothing else", () => {
+      expect(statements).toHaveLength(6);
+      for (const statement of readsTheDatabaseUrl) expect(statements).toContainEqual(statement);
     });
-    expect(Statement).toContainEqual({
-      Action: "kms:Decrypt",
-      Effect: "Allow",
-      Resource: "*",
-      Condition: { StringEquals: { "kms:ViaService": "ssm.us-east-2.amazonaws.com" } },
+
+    it("limits Cognito to this pool", () => {
+      const [cognito] = allows("cognito-idp");
+      expect(cognito!.actions.sort()).toEqual([
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminDisableUser",
+        "cognito-idp:AdminEnableUser",
+        "cognito-idp:AdminSetUserPassword",
+        "cognito-idp:AdminUpdateUserAttributes",
+        "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:ListUsers",
+      ]);
+      expect(imported(cognito!.resource as never)).toEqual({ "Fn::GetAtt": [idOf("AWS::Cognito::UserPool"), "Arn"] });
     });
+
+    it("limits schedules to the runner's group", () => {
+      const [schedules] = allows("scheduler");
+      expect(schedules!.actions.sort()).toEqual(["scheduler:CreateSchedule", "scheduler:DeleteSchedule", "scheduler:UpdateSchedule"]);
+      const [group] = Object.values(runnerTemplate.findResources("AWS::Scheduler::ScheduleGroup"));
+      const name = group!.Properties.Name as string;
+      expect(name).toBeTruthy();
+      expect(schedules!.resource).toEqual({
+        "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:scheduler:us-east-2:000000000000:schedule/${name}/*`]],
+      });
+      expect(fn("Team").Environment.Variables.SCHEDULE_GROUP).toBe(name);
+    });
+
+    it("passes only the scheduler's role, and only to Scheduler", () => {
+      const [pass] = allows("iam");
+      expect(pass).toMatchObject({ actions: ["iam:PassRole"], condition: { StringEquals: { "iam:PassedToService": "scheduler.amazonaws.com" } } });
+      expect(imported(pass!.resource as never)).toEqual({ "Fn::GetAtt": [runnerId("AWS::IAM::Role", "SchedulerRole"), "Arn"] });
+    });
+
+    it("invokes only the starter", () => {
+      const [invoke] = allows("lambda");
+      expect(invoke!.actions).toEqual(["lambda:InvokeFunction"]);
+      expect(imported(invoke!.resource as never)).toEqual({ "Fn::GetAtt": [runnerId("AWS::Lambda::Function", "Starter"), "Arn"] });
+    });
+  });
+
+  it("lets the run log's function only read the database URL and the run records", () => {
+    const statements = statementsFor(template, "Runs");
+    expect(statements).toHaveLength(4);
+    for (const statement of readsTheDatabaseUrl) expect(statements).toContainEqual(statement);
+    const datasets = { "Fn::GetAtt": [runnerId("AWS::S3::Bucket", "Datasets"), "Arn"] };
+    const list = statements.find(({ actions }) => actions.includes("s3:ListBucket"))!;
+    expect(list).toMatchObject({ actions: ["s3:ListBucket"], condition: { StringLike: { "s3:prefix": "automation-run-events/*" } } });
+    expect(imported(list.resource as never)).toEqual(datasets);
+    const get = statements.find(({ actions }) => actions.includes("s3:GetObject"))!;
+    expect(get.actions).toEqual(["s3:GetObject"]);
+    const [, [bucket, suffix]] = (get.resource as { "Fn::Join": [string, [never, string]] })["Fn::Join"];
+    expect(imported(bucket)).toEqual(datasets);
+    expect(suffix).toBe("/automation-run-events/*");
   });
 
   it("allows CORS only from the web origins", () => {
@@ -107,16 +166,23 @@ describe("ApiStack", () => {
     });
   });
 
-  it("runs one function on Node 24 arm64, with only the pool id and the parameter's name in its environment", () => {
-    const fn = only("AWS::Lambda::Function");
-    expect(fn).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 512, Timeout: 15 });
-    const { USER_POOL_ID, ...rest } = fn.Environment.Variables;
+  it("runs on Node 24 arm64, with only ids and names in the environment", () => {
+    const { USER_POOL_ID, SCHEDULE_GROUP, STARTER_ARN, SCHEDULER_ROLE_ARN, ...rest } = fn("Team").Environment.Variables;
+    expect(fn("Team")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 512, Timeout: 15 });
     expect(imported(USER_POOL_ID)).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
+    expect(SCHEDULE_GROUP).toEqual(expect.any(String));
+    expect([STARTER_ARN, SCHEDULER_ROLE_ARN].map(imported)).not.toContain(undefined);
     expect(rest).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
+
+    const { DATASETS_BUCKET, ...others } = fn("Runs").Environment.Variables;
+    expect(fn("Runs")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
+    expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
+    expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 
   it("keeps logs for one week", () => {
-    expect(only("AWS::Logs::LogGroup").RetentionInDays).toBe(7);
+    const groups = Object.values(template.findResources("AWS::Logs::LogGroup"));
+    expect(groups.map((group) => group.Properties.RetentionInDays)).toEqual([7, 7]);
   });
 
   it("outputs ApiUrl", () => {
@@ -129,10 +195,11 @@ describe("ApiStack", () => {
   describe("with its own domain", () => {
     const certificateArn = "arn:aws:acm:us-east-2:000000000000:certificate/11111111-2222-3333-4444-555555555555";
     const withDomain = (arn: string) => {
-      const app = new App();
+      const app = unbundledApp();
       const { userPool, webClient } = new IdentityStack(app, "Identity", { env, webUrls });
+      const runner = new RunnerStack(app, "Runner", { env, timerEnabled: false });
       const domain = { name: "api.maple.example", certificateArn: arn };
-      return Template.fromStack(new ApiStack(app, "Api", { env, webUrls, userPool, webClient, domain }));
+      return Template.fromStack(new ApiStack(app, "Api", { env, webUrls, userPool, webClient, domain, runner }));
     };
 
     it("maps the domain to the throttled stage, and outputs it as ApiUrl", () => {
