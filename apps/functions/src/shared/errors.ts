@@ -1,7 +1,6 @@
 import { AccountError } from "@maple/identity/aws";
 import { Prisma } from "@maple/prisma";
 import type { ApiErrorBody, ApiErrorCode } from "@maple/schema";
-import { ZodError } from "zod";
 
 /** A refusal with a code from the API's error shape. The message is shown to people, so keep secrets out of it. */
 export class ApiError extends Error {
@@ -38,12 +37,6 @@ function respond(code: ApiErrorCode, message: string, details?: unknown): ErrorR
  */
 export function toErrorResponse(error: unknown, where?: { method: string; path: string }): ErrorResponse {
   if (error instanceof ApiError) return respond(error.code, error.message, error.details);
-  if (error instanceof ZodError) {
-    const details = error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
-    return respond("VALIDATION_ERROR", "The request is not valid.", details);
-  }
-  // c.req.json() throws a SyntaxError when the body is not JSON.
-  if (error instanceof SyntaxError) return respond("VALIDATION_ERROR", "The request body is not valid JSON.");
   if (error instanceof AccountError) {
     return respond(error.code === "no-account" ? "NOT_FOUND" : "CONFLICT", error.message);
   }

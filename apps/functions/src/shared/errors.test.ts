@@ -2,6 +2,7 @@ import { AccountError } from "@maple/identity/aws";
 import { Prisma } from "@maple/prisma";
 import { ApiErrorBodySchema } from "@maple/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, toErrorResponse } from "./errors.js";
 
@@ -12,26 +13,6 @@ describe("toErrorResponse", () => {
     const { status, body } = toErrorResponse(new ApiError("NOT_FOUND", "No such member."));
     expect(status).toBe(404);
     expect(ApiErrorBodySchema.parse(body).error).toMatchObject({ code: "NOT_FOUND", message: "No such member." });
-  });
-
-  it("maps ZodError to 400 VALIDATION_ERROR with path and message per issue", () => {
-    const result = z.object({ user: z.object({ name: z.string().min(2) }) }).safeParse({ user: { name: "x" } });
-    const { status, body } = toErrorResponse(result.error);
-    expect(status).toBe(400);
-    expect(body.error.code).toBe("VALIDATION_ERROR");
-    expect(body.error.details).toEqual([{ path: "user.name", message: expect.any(String) }]);
-  });
-
-  it("maps invalid JSON to 400 VALIDATION_ERROR", () => {
-    let error: unknown;
-    try {
-      JSON.parse("{nope");
-    } catch (e) {
-      error = e;
-    }
-    const { status, body } = toErrorResponse(error);
-    expect(status).toBe(400);
-    expect(body.error).toMatchObject({ code: "VALIDATION_ERROR", message: "The request body is not valid JSON." });
   });
 
   it("maps AccountError to 409 CONFLICT, and no-account to 404", () => {
@@ -63,5 +44,53 @@ describe("toErrorResponse", () => {
     expect(body.error.code).toBe("INTERNAL_ERROR");
     expect(JSON.stringify(body)).not.toContain("secret detail");
     expect(log).toHaveBeenCalled();
+  });
+
+  it("answers a SyntaxError or ZodError from inside a handler as a logged 500, not the caller's mistake", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new Hono();
+    app.onError((error, c) => {
+      const { status, body } = toErrorResponse(error, { method: c.req.method, path: c.req.path });
+      return c.json(body, status);
+    });
+    app.get("/syntax", () => {
+      JSON.parse("{internal-secret");
+      return new Response();
+    });
+    app.get("/zod", () => {
+      z.object({ a: z.string() }).parse({ a: 1, note: "internal-secret" });
+      return new Response();
+    });
+
+    for (const path of ["/syntax", "/zod"]) {
+      const res = await app.request(path);
+      expect(res.status, path).toBe(500);
+      const text = await res.text();
+      expect(JSON.parse(text).error.code).toBe("INTERNAL_ERROR");
+      expect(text).not.toContain("internal-secret");
+    }
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs the method and path of an unknown error, and nothing from the request", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new Hono();
+    app.onError((error, c) => {
+      const { status, body } = toErrorResponse(error, { method: c.req.method, path: c.req.path });
+      return c.json(body, status);
+    });
+    app.post("/v1/boom", () => {
+      throw new Error("kaboom");
+    });
+
+    await app.request("/v1/boom?token=query-marker", {
+      method: "POST",
+      headers: { authorization: "Bearer header-marker" },
+      body: "body-marker",
+    });
+
+    const logged = log.mock.calls.flat().map((part) => (part instanceof Error ? part.message : String(part))).join(" ");
+    expect(logged).toContain("POST /v1/boom");
+    for (const marker of ["query-marker", "header-marker", "body-marker"]) expect(logged).not.toContain(marker);
   });
 });

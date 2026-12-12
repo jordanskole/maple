@@ -7,7 +7,7 @@ The household app's HTTP API: a small Hono app, served on AWS Lambda behind an A
 - Only route and middleware files import `hono`. Logic files such as `members.ts` do not.
 - Every route is a row of `TEAM_ROUTES` in `src/team/app.ts` and names its guard: the permissions it needs, or `"signed-in"`. A test fails if the app has a route that is not in the table.
 - The caller is loaded from Postgres on every request, so permissions are never read from a token and a role change applies at once. Check access with `hasPermission` on a permission, never on a role name.
-- Errors leave in one shape (`ApiErrorBody` in `@maple/schema`). Throw an `ApiError`, or let a `ZodError`, `AccountError` or Prisma unique violation through; `toErrorResponse` maps them. Unknown errors are logged with the method and path and answered as a plain 500.
+- Errors leave in one shape (`ApiErrorBody` in `@maple/schema`). Throw an `ApiError`, or let an `AccountError` or Prisma unique violation through; `toErrorResponse` maps them. Read a request body with `readBody(c, schema)` (`src/shared/body.ts`): it is the only place bad JSON or a failed validation becomes a 400, so a `SyntaxError` or `ZodError` thrown anywhere else is a server fault. Unknown errors are logged with the method and path and answered as a plain 500.
 - `x-maple-dev-member` is accepted only by `src/team/local.ts`. Nothing else imports that file.
 - Never log, cache or put a password in a URL, and never put a provider's user id (a Cognito `sub` or username) in a response.
 - Tests: `npm test -w @maple/functions`. `*.int.test.ts` files need the local Postgres and skip without `DATABASE_URL`.

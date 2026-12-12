@@ -147,9 +147,11 @@ describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () =
   });
 
   it("every route declares a permission or signedInOnly", () => {
-    // withCaller is registered for every method ("ALL"). A route and its guard share a method and path, so dedupe.
+    // A route and its guard share a method and path, so dedupe.
     const registered = app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`);
     expect([...new Set(registered)].sort()).toEqual(TEAM_ROUTES.map((r) => `${r.method} ${r.path}`).sort());
+    // The only "ALL" entry is the withCaller middleware; an app.all(...) route would show up here.
+    expect(app.routes.filter((r) => r.method === "ALL").map((r) => r.path)).toEqual(["/v1/*"]);
     for (const route of TEAM_ROUTES) {
       expect(route.guard === "signed-in" || route.guard.length > 0, route.path).toBe(true);
     }

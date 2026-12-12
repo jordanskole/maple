@@ -6,6 +6,7 @@ describe("assertLoopback", () => {
     expect(() => assertLoopback("0.0.0.0")).toThrow(/loopback/);
     expect(() => assertLoopback("192.168.1.5")).toThrow(/loopback/);
     expect(() => assertLoopback("example.com")).toThrow(/loopback/);
+    expect(() => assertLoopback("127.example.com")).toThrow(/loopback/);
   });
 
   it("accepts loopback hosts", () => {
