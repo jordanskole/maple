@@ -4,13 +4,21 @@ import type { Prisma, PrismaClient } from "./generated/client.js";
 const SERIALIZATION_FAILURE = "P2034";
 const MAX_ATTEMPTS = 5;
 
+/**
+ * Prisma translates a conflict to P2034 when a query fails, but one Postgres reports only at COMMIT (two transactions
+ * that each wrote what the other read) reaches us as the driver adapter's own error.
+ */
+function isSerializationFailure(error: unknown): boolean {
+  const { code, name, cause } = (error ?? {}) as { code?: unknown; name?: unknown; cause?: { kind?: unknown } };
+  return code === SERIALIZATION_FAILURE || (name === "DriverAdapterError" && cause?.kind === "TransactionWriteConflict");
+}
+
 async function retrySerializationFailures<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await run();
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code !== SERIALIZATION_FAILURE || attempt >= MAX_ATTEMPTS) throw error;
+      if (!isSerializationFailure(error) || attempt >= MAX_ATTEMPTS) throw error;
     }
   }
 }
