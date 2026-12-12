@@ -1,4 +1,6 @@
+import path from "node:path";
 import type { LambdaContext, LambdaEvent } from "@hono/aws-lambda";
+import { build } from "esbuild";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const event = {
@@ -37,4 +39,25 @@ it("answers a logged 500 without its bucket's name", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await statusOf()).toBe(500);
   expect(String(log.mock.calls[0]!.at(-1))).toContain("DATASETS_BUCKET is not set");
+});
+
+it("has no dev sign-in in its bundle", async () => {
+  const result = await build({
+    entryPoints: [path.join(import.meta.dirname, "runs-lambda.ts")],
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: "node",
+    format: "esm",
+    target: "node24",
+    mainFields: ["module", "main"],
+    // A native library, left out of the real bundle too (`duckDbBundling` in `@maple/infra`).
+    external: ["@duckdb/*"],
+    logLevel: "error",
+  });
+  const output = result.outputFiles[0]!.text;
+  expect(output).toContain("maple:memberId"); // it is the real app, not an empty file
+  expect(output).toContain("@duckdb/node-api");
+  expect(output).not.toContain("x-maple-dev-member");
+  expect(Object.keys(result.metafile.inputs).filter((file) => /team\/(local|loopback)\.ts$/.test(file))).toEqual([]);
 });
