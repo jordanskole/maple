@@ -16,16 +16,27 @@ function issuesOf(input: unknown, registries = fakeRegistries): string[] {
 describe("validateAutomationConfig", () => {
   it("accepts a config whose trigger and actions are registered", () => {
     const result = validateAutomationConfig(valid, fakeRegistries);
-    expect(result).toEqual({ ok: true, config: valid });
+    expect(result).toEqual({
+      ok: true,
+      config: { ...valid, actions: [{ order: 0, action: { type: "noteIt", text: "hi", loud: false } }] },
+    });
   });
 
-  it("rejects test-fixture types against the shipped registries", () => {
-    const result = validateAutomationConfig(valid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issues).toContain('Unknown trigger event type "Test.Thing.Happened"');
-      expect(result.issues).toContain('Unknown action type "noteIt"');
-    }
+  it("fills in the defaults of an action's params", () => {
+    const config = { ...valid, actions: [{ order: 0, action: { type: "noteIt", text: "hi", loud: undefined } }] };
+    const result = validateAutomationConfig(config, fakeRegistries);
+    expect(result.ok && result.config.actions[0]!.action).toEqual({ type: "noteIt", text: "hi", loud: false });
+  });
+
+  it("accepts a trigger's settings and fills in their defaults", () => {
+    const result = validateAutomationConfig({ ...valid, trigger: { eventType: "Test.Clock.Ticked", at: "x" } }, fakeRegistries);
+    expect(result.ok && result.config.trigger).toEqual({ eventType: "Test.Clock.Ticked", at: "x", n: 3 });
+  });
+
+  it("reports a trigger setting that is missing", () => {
+    const issues = issuesOf({ ...valid, trigger: { eventType: "Test.Clock.Ticked" } });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/^trigger\.at: /);
   });
 
   it("rejects a config with no actions", () => {

@@ -1,7 +1,5 @@
 import type { Registries } from "@maple/schema";
-import type { ActionHandlers } from "../../actions/handlers.js";
 import type { InstanceStore } from "../../instances/store.js";
-import { TEST_REGISTRIES } from "../../test-entries.js";
 import { runReactor } from "../../reactor.js";
 import type { ReactorInput, RunControl, RunStatus, RunSummary } from "../../run/types.js";
 import type { InMemoryRunner, InMemoryRunStatus } from "./run-context.js";
@@ -13,15 +11,14 @@ export class InMemoryRunControl implements RunControl {
   private readonly startedAt = new Map<string, string>();
 
   constructor(
-    private readonly deps: { runner: InMemoryRunner; instances: InstanceStore; actions: ActionHandlers; registries?: Registries },
+    private readonly deps: { runner: InMemoryRunner; instances: InstanceStore; registries: Registries },
   ) {}
 
   async start(executionName: string, input: ReactorInput, opts: { interruptAfterOps?: number } = {}) {
     if (this.deps.runner.has(executionName)) return { started: false };
     this.startedAt.set(executionName, new Date().toISOString());
-    const { instances, actions } = this.deps;
-    const registries = this.deps.registries ?? TEST_REGISTRIES;
-    await this.deps.runner.run(executionName, (ctx) => runReactor(ctx, input, { instances, actions, registries, executionName }), opts);
+    const { instances, registries } = this.deps;
+    await this.deps.runner.run(executionName, (ctx) => runReactor(ctx, input, { instances, registries, executionName }), opts);
     return { started: true };
   }
 

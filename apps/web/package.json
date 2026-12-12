@@ -15,6 +15,7 @@
     "@chakra-ui/react": "^3.38.0",
     "@emotion/react": "^11.14.0",
     "@maple/identity": "*",
+    "@maple/library": "*",
     "@maple/schema": "*",
     "@maple/team": "*",
     "@tabler/icons-react": "^3.56.0",

@@ -1,4 +1,3 @@
-import { TEST_REGISTRIES } from "../../src/test-entries.js";
 import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createReactorHandler } from "../../src/adapters/aws-durable/handlers/reactor.js";
@@ -15,9 +14,9 @@ afterAll(() => LocalDurableTestRunner.teardownTestEnvironment());
 
 const instances = createMemoryInstanceStore();
 
-function runnerFor(actions = countingActions().actions) {
+function runnerFor(registries = countingActions().registries) {
   return new LocalDurableTestRunner<ReactorInput>({
-    handlerFunction: createReactorHandler(async () => ({ instances, actions, registries: TEST_REGISTRIES })),
+    handlerFunction: createReactorHandler(async () => ({ instances, registries })),
   });
 }
 
@@ -43,7 +42,7 @@ const harness: ScenarioHarness = {
   },
   async interruptAndResume(input) {
     const counting = countingActions();
-    const runner = runnerFor(counting.actions);
+    const runner = runnerFor(counting.registries);
     const execution = runner.run({ payload: input });
     await runner.getOperation("action-0-logNote").waitForData();
     await runner.pauseExecution();
@@ -61,8 +60,8 @@ describe("scenarios on the AWS SDK's local runner", () => {
   it("a redelivered run reuses its instance and repeats no actions", async () => {
     const counting = countingActions();
     const input = reactorInputFor(NOTES);
-    await runnerFor(counting.actions).run({ payload: input });
-    const second = await runnerFor(counting.actions).run({ payload: input });
+    await runnerFor(counting.registries).run({ payload: input });
+    const second = await runnerFor(counting.registries).run({ payload: input });
     expect(second.getStatus()).toBe("SUCCEEDED");
     expect(counting.calls.logNote).toBe(2);
     const name = reactorExecutionName(input.definition.id, input.event.id);

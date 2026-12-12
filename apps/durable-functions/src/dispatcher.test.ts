@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { makeEvent, NOTES, TEST_HOUSEHOLD_ID, WAIT_SHORT } from "../test/fixtures.js";
 import { InMemoryRunner } from "./adapters/in-memory/run-context.js";
 import { InMemoryRunControl } from "./adapters/in-memory/run-control.js";
-import { defaultActionHandlers } from "./actions/handlers.js";
 import { runDispatcher, matchEvents } from "./dispatcher.js";
 import { createMemoryInstanceStore } from "./instances/memory-store.js";
 import type { AutomationRef, DispatcherInput } from "./run/types.js";
+import { TEST_REGISTRIES } from "./test-entries.js";
 
 const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
   id: automation.definitionId,
@@ -21,7 +21,7 @@ const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
 function setup() {
   const runner = new InMemoryRunner();
   const instances = createMemoryInstanceStore();
-  const control = new InMemoryRunControl({ runner, instances, actions: defaultActionHandlers });
+  const control = new InMemoryRunControl({ runner, instances, registries: TEST_REGISTRIES });
   return { runner, instances, control };
 }
 

@@ -4,7 +4,7 @@ import { InMemoryRunner } from "../../src/adapters/in-memory/run-context.js";
 import { InMemoryRunControl } from "../../src/adapters/in-memory/run-control.js";
 import { createDispatcherHandler } from "../../src/adapters/aws-durable/handlers/dispatcher.js";
 import { createTimerClientHandler } from "../../src/adapters/aws-durable/handlers/timer-client.js";
-import { defaultActionHandlers } from "../../src/actions/handlers.js";
+import { TEST_REGISTRIES } from "../../src/test-entries.js";
 import { createMemoryEventStore } from "../../src/events/store.js";
 import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
 import type { DispatcherInput } from "../../src/run/types.js";
@@ -23,7 +23,7 @@ const notes = {
 describe("dispatcher handler", () => {
   it("starts a reactor run for a matching event, as a durable execution", async () => {
     const instances = createMemoryInstanceStore();
-    const control = new InMemoryRunControl({ runner: new InMemoryRunner(), instances, actions: defaultActionHandlers });
+    const control = new InMemoryRunControl({ runner: new InMemoryRunner(), instances, registries: TEST_REGISTRIES });
     const runner = new LocalDurableTestRunner<DispatcherInput>({
       handlerFunction: createDispatcherHandler(async () => ({ control })),
     });
