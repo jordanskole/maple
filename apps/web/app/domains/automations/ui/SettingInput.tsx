@@ -3,8 +3,10 @@ import type { SettingsField } from "../hooks/settingsFields";
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const ZONES = [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
+
 /** Every time zone the browser knows, and `current` even if it isn't one of them. */
-const timeZones = (current: string) => [...new Set([current, "UTC", ...Intl.supportedValuesOf("timeZone")])].filter(Boolean).sort();
+const timeZones = (current: string) => (current === "" || ZONES.includes(current) ? ZONES : [current, ...ZONES]);
 
 /** One setting: its label, the input for its kind, and what is wrong with it. */
 export default function SettingInput({

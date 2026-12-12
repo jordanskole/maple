@@ -94,6 +94,17 @@ describe("the builder", () => {
     expect((await canvas()).queryByText("Place: Enter a place")).toBeNull();
   });
 
+  it("shows no value on the card for a number that was cleared", async () => {
+    setup();
+    await clickCard("Add action");
+    await click(/^wait/);
+    await type(/^Milliseconds/, "5");
+    expect(await (await canvas()).findByText("5")).toBeTruthy();
+    await type(/^Milliseconds/, "");
+    expect(await (await canvas()).findByText("Milliseconds: Enter a value")).toBeTruthy();
+    expect((await canvas()).queryByText("undefined")).toBeNull();
+  });
+
   it("chooses days", async () => {
     setup();
     await pickSchedule();
