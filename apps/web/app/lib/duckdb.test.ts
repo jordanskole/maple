@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 /** How the library behaves in each test; `instantiate` never settles on its own when a worker breaks. */
-const library = vi.hoisted(() => ({ instantiate: (): Promise<null> => Promise.resolve(null), asked: [] as string[] }));
+const library = vi.hoisted(() => ({ instantiate: (): Promise<null> => Promise.resolve(null), query: (): Promise<void> => Promise.resolve(), asked: [] as string[] }));
 vi.mock("@duckdb/duckdb-wasm", () => ({
   VoidLogger: class {},
   AsyncDuckDB: class {
@@ -13,6 +13,7 @@ vi.mock("@duckdb/duckdb-wasm", () => ({
       prepare: async (sql: string) => ({
         query: async () => {
           library.asked.push(sql);
+          await library.query();
           return { toArray: () => [] };
         },
         close: async () => {},
@@ -35,6 +36,7 @@ beforeEach(async () => {
   workers.length = 0;
   library.asked.length = 0;
   library.instantiate = async () => null;
+  library.query = async () => {};
   vi.stubGlobal("Worker", FakeWorker);
   vi.stubGlobal("location", new URL("https://maple.example/chat"));
   vi.resetModules();
@@ -68,7 +70,34 @@ it("fails when the worker can't load, which the library never reports", async ()
   const opening = openDuckDb();
   await vi.waitFor(() => expect(library.asked).toHaveLength(1));
   workers[0]!.dispatchEvent(new Event("error"));
+  // Asked for again at once, before the failure has reached everyone: it isn't forgotten with the first.
+  library.instantiate = async () => null;
+  const again = openDuckDb();
   await expect(opening).rejects.toThrow("DuckDB's worker stopped");
+  expect(openDuckDb()).toBe(again);
+  await again;
+});
+
+it("when the worker stops later, waiting and later queries fail and the next call starts a new one", async () => {
+  const { DuckDbStoppedError } = await import("./duckdb");
+  const sql = await openDuckDb();
+  library.query = () => new Promise(() => {});
+  const waiting = [sql.run("SELECT 1"), sql.run("SELECT 2")].map((query) => expect(query).rejects.toBeInstanceOf(DuckDbStoppedError));
+  workers[0]!.dispatchEvent(new Event("error"));
+  await Promise.all(waiting);
+  const asked = library.asked.length;
+  await expect(sql.run("SELECT 3")).rejects.toBeInstanceOf(DuckDbStoppedError);
+  expect(library.asked).toHaveLength(asked);
+  expect(workers[0]!.terminate).toHaveBeenCalled();
+
+  library.query = async () => {};
+  const next = await openDuckDb();
+  expect(next).not.toBe(sql);
+  expect(workers).toHaveLength(2);
+  await next.run("SELECT 4");
+  // The old one's last word doesn't touch the new one.
+  workers[0]!.dispatchEvent(new Event("error"));
+  expect(await openDuckDb()).toBe(next);
 });
 
 it("gives up on a download that never ends", async () => {

@@ -1,3 +1,4 @@
+import { ApiRequestError, ApiUnreachableError } from "@maple/identity";
 import {
   foldChatEvents,
   unreadMessages,
@@ -7,7 +8,9 @@ import {
   type Room,
   type SyncResponse,
 } from "@maple/schema";
+import { DuckDbStoppedError } from "~/lib/duckdb";
 import { createQueue } from "~/lib/queue";
+import { within } from "~/lib/within";
 import type { ChatApi } from "../api/client";
 import type { ChatCache } from "./chatCache";
 import type { EventTable } from "./eventTable";
@@ -15,6 +18,11 @@ import type { EventTable } from "./eventTable";
 export type RoomView = Room & {
   messages: ChatMessage[];
   unread: number;
+  /**
+   * How far back the history goes without a gap. A message from before it, such as an old thread's first, may be here
+   * while others from around it aren't.
+   */
+  from: string;
   /** Whether nothing older is left to load. */
   atStart: boolean;
 };
@@ -23,7 +31,7 @@ export type RoomView = Room & {
 export type SendingMessage = { clientId: string; roomId: string; parentId: string | null; body: string; failed: boolean };
 
 export type ChatState = {
-  /** `failed`: DuckDB couldn't start, so there is no chat until `start` is called again and works. */
+  /** `failed`: DuckDB couldn't start, or has stopped. Nothing is sent or synced until `start` is called again and works. */
   status: "opening" | "ready" | "failed";
   /** The last sync failed. What is shown may be behind. */
   offline: boolean;
@@ -51,6 +59,8 @@ type HeldRoom = {
 const SYNC_MS = 5_000;
 const MAX_SYNC_MS = 60_000;
 const CACHE_WRITE_MS = 1_000;
+/** Storage that is stuck is the same as no cache. */
+const CACHE_READ_LIMIT_MS = 5_000;
 
 /** Ids sort by time. */
 const newestId = (cursor: string | null, events: readonly CloudEvent[]): string | null =>
@@ -83,7 +93,11 @@ export function createChatStore({
 
   /** Null until it has opened, and once stopped. */
   let table: EventTable | null = null;
+  /** Once the cache is in, or there is none: a late cache would replace what a sync had brought. `rooms` is empty until then. */
+  let isOpen = false;
   let rooms = new Map<string, HeldRoom>();
+  /** Whether the table may still hold events of a room that was lost. */
+  let hasLostEvents = false;
   // Everything that changes the table or `rooms` takes turns, so neither changes under a job that waits for the table.
   const inTurn = createQueue();
 
@@ -127,9 +141,9 @@ export function createChatStore({
   }
 
   function viewOf(held: HeldRoom): RoomView {
-    const { room, messages, atStart } = held;
+    const { room, messages, from, atStart } = held;
     const me = room.members.find((member) => member.principalId === memberId);
-    const view = { ...room, messages, atStart, unread: unreadMessages(messages, me).length };
+    const view = { ...room, messages, from, atStart, unread: unreadMessages(messages, me).length };
     viewed.set(view, held);
     return view;
   }
@@ -201,8 +215,13 @@ export function createChatStore({
         show();
         // At once, not in a second: its messages shouldn't stay on the device. It waits its turn, so it comes after this.
         void writeCache();
+        hasLostEvents = true;
+      }
+      if (hasLostEvents) {
+        // Until it has worked: should it fail, this sync has too, and the next one tries again.
         await table.keepRooms([...readable]);
         if (isStale()) return false;
+        hasLostEvents = false;
       }
 
       let more = false;
@@ -258,7 +277,7 @@ export function createChatStore({
 
   /** Syncs now, or again as soon as the one under way is done, since that may have been asked too early. */
   function syncNow(): Promise<void> {
-    if (!table) return Promise.resolve();
+    if (!isOpen) return Promise.resolve();
     clearTimeout(syncTimer);
     if (syncing) {
       syncAgain = true;
@@ -288,8 +307,11 @@ export function createChatStore({
         more = await receiveSync(answer);
         if (isStale()) return;
         failures = 0;
-      } catch {
+      } catch (error) {
         if (isStale()) return;
+        // A bug would otherwise only look like being offline. Never its message, which may quote chat.
+        if (!(error instanceof ApiRequestError || error instanceof ApiUnreachableError))
+          console.error("Chat couldn't sync:", error instanceof Error ? error.name : "not an Error");
         failures++;
         set({ status: "ready", offline: true });
       }
@@ -368,6 +390,35 @@ export function createChatStore({
     failures = 0;
     loadingOlder.clear();
     table = null;
+    isOpen = false;
+    hasLostEvents = false;
+  }
+
+  /** Whether the room can be asked about now: not before the cache is in, nor once stopped. */
+  const canAsk = (roomId: string) => isOpen && rooms.has(roomId);
+
+  /** What was on its way has nobody waiting for it now. Sending it again is safe: it keeps its clientId. */
+  const unsent = () => state.sending.map((message) => ({ ...message, failed: true }));
+
+  /** The table, which ends this run of the store if DuckDB stops: everything after would fail too. */
+  function watched(opened: EventTable): EventTable {
+    const isStale = sinceNow();
+    const watch = async <T>(asked: Promise<T>): Promise<T> => {
+      try {
+        return await asked;
+      } catch (error) {
+        if (error instanceof DuckDbStoppedError && !isStale()) {
+          cancel();
+          set({ status: "failed", offline: false, sending: unsent() });
+        }
+        throw error;
+      }
+    };
+    return {
+      merge: (events) => watch(opened.merge(events)),
+      ofRoom: (roomId) => watch(opened.ofRoom(roomId)),
+      keepRooms: (roomIds) => watch(opened.keepRooms(roomIds)),
+    };
   }
 
   return {
@@ -381,20 +432,20 @@ export function createChatStore({
       cancel();
       const isStale = sinceNow();
       rooms = new Map();
-      // Whatever was on its way has nobody waiting for it now. Sending it again is safe: it keeps its clientId.
-      set({ status: "opening", offline: false, rooms: [], sending: state.sending.map((message) => ({ ...message, failed: true })) });
+      set({ status: "opening", offline: false, rooms: [], sending: unsent() });
       try {
         const opened = await openTable();
         if (isStale()) return;
-        table = opened;
+        table = watched(opened);
       } catch {
         if (!isStale()) set({ status: "failed" });
         return;
       }
-      const cached = await cache.read().catch(() => null);
+      const cached = await within(CACHE_READ_LIMIT_MS, cache.read(), null);
       if (isStale()) return;
       if (cached) {
         const settle = () => {
+          isOpen = true;
           for (const { from, atStart, cursor, ...room } of cached.rooms)
             rooms.set(room.id, { room, from, atStart, cursor, ids: new Set(), messages: [] });
         };
@@ -402,6 +453,7 @@ export function createChatStore({
         await inTurn(() => receive(cached.events, settle, { status: "ready" })).catch(() => {});
         if (isStale()) return;
       }
+      isOpen = true;
       await syncNow();
     },
     /** Ignores whatever is still under way, and empties the page's table: the next person's chat may use it. */
@@ -419,7 +471,7 @@ export function createChatStore({
     },
     /** Shows the message as sending at once. Null when it failed; it is then kept in `sending` for `retry` or `discard`. */
     async post(roomId: string, body: string, parentId: string | null): Promise<ChatMessage | null> {
-      if (!rooms.has(roomId)) return null;
+      if (!canAsk(roomId)) return null;
       const message: SendingMessage = { clientId: crypto.randomUUID(), roomId, parentId, body, failed: false };
       set({ sending: [...state.sending, message] });
       return send(message);
@@ -427,7 +479,7 @@ export function createChatStore({
     /** Sends a failed message again with the same `clientId`, so it shows once even if the first try was stored. */
     async retry(clientId: string): Promise<ChatMessage | null> {
       const message = state.sending.find((each) => each.clientId === clientId);
-      if (!message?.failed) return null;
+      if (!message?.failed || !canAsk(message.roomId)) return null;
       mark(clientId, false);
       return send(message);
     },
@@ -436,11 +488,13 @@ export function createChatStore({
     },
     /** Shown once the server has confirmed it. Rejects when that fails. */
     async react(roomId: string, messageId: string, emoji: ReactRequest["emoji"], on: boolean): Promise<void> {
+      if (!canAsk(roomId)) return;
       const event = await unlessStopped(api.react(roomId, messageId, { emoji, on }));
       if (event) await receiveInRoom(roomId, [event]);
     },
     /** Loads the page before what is loaded, or with `to`, back to that time. Rejects when that fails. */
     async loadOlder(roomId: string, to?: Date): Promise<void> {
+      if (!canAsk(roomId)) return;
       const underWay = loadingOlder.get(roomId);
       if (underWay && !to) return underWay;
       const loading = (underWay ?? Promise.resolve()).catch(() => {}).then(() => loadBack(roomId, to));
@@ -453,6 +507,7 @@ export function createChatStore({
     },
     /** Moves my marker to the server's answer. Rejects when that fails. */
     async markRead(roomId: string, eventId: string): Promise<void> {
+      if (!canAsk(roomId)) return;
       const answer = await unlessStopped(api.markRead(roomId, eventId));
       const held = rooms.get(roomId);
       if (!answer || !held) return;
@@ -462,6 +517,7 @@ export function createChatStore({
     },
     /** Joins a public room, then syncs for its new member list. Rejects when joining fails. */
     async join(roomId: string): Promise<void> {
+      if (!canAsk(roomId)) return;
       await unlessStopped(api.join(roomId));
       await syncNow();
     },

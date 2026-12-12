@@ -34,27 +34,55 @@ export async function sqlOver(connection: Connection): Promise<Sql> {
   return sql;
 }
 
+/** DuckDB's worker is gone, and its tables with it. `openDuckDb` starts a new, empty one. */
+export class DuckDbStoppedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DuckDbStoppedError";
+  }
+}
+
 /** Long enough for 6 MB on a poor connection. */
 const START_LIMIT_MS = 3 * 60_000;
 
-/** Starts DuckDB in a worker, from files on our own site: the library's own list of bundles names a CDN. */
-async function start(): Promise<Sql> {
+/**
+ * Starts DuckDB in a worker, from files on our own site: the library's own list of bundles names a CDN. `onStopped` is
+ * called if the worker stops, then or later.
+ */
+async function start(onStopped: () => void): Promise<Sql> {
   // Imported here to stay out of the main bundle.
   const { AsyncDuckDB, VoidLogger } = await import("@duckdb/duckdb-wasm");
   const worker = new Worker(new URL(workerUrl, location.href).href);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // The library never settles when its worker fails to load, so that and a stalled download are watched for here.
-  const broken = new Promise<never>((_, reject) => {
-    worker.addEventListener("error", () => reject(new Error("DuckDB's worker stopped")));
-    timer = setTimeout(() => reject(new Error("DuckDB took too long to start")), START_LIMIT_MS);
-  });
-  const ready = async () => {
-    const db = new AsyncDuckDB(new VoidLogger(), worker);
-    await db.instantiate(new URL(wasmUrl, location.href).href);
-    return sqlOver(await db.connect());
-  };
+
+  // The library never settles what it was asked once its worker stops, or can't load, so that is done here.
+  let stopped: DuckDbStoppedError | null = null;
+  const waiting = new Set<(error: DuckDbStoppedError) => void>();
+  function stop(message: string) {
+    if (stopped) return;
+    stopped = new DuckDbStoppedError(message);
+    worker.terminate();
+    for (const reject of waiting) reject(stopped);
+    onStopped();
+  }
+  function unlessStopped<T>(ask: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      if (stopped) return reject(stopped);
+      waiting.add(reject);
+      void ask()
+        .then(resolve, reject)
+        .finally(() => waiting.delete(reject));
+    });
+  }
+
+  worker.addEventListener("error", () => stop("DuckDB's worker stopped"));
+  const timer = setTimeout(() => stop("DuckDB took too long to start"), START_LIMIT_MS);
   try {
-    return await Promise.race([ready(), broken]);
+    const sql = await unlessStopped(async () => {
+      const db = new AsyncDuckDB(new VoidLogger(), worker);
+      await db.instantiate(new URL(wasmUrl, location.href).href);
+      return sqlOver(await db.connect());
+    });
+    return { run: (text, params) => unlessStopped(() => sql.run(text, params)) };
   } catch (error) {
     worker.terminate();
     throw error;
@@ -65,11 +93,19 @@ async function start(): Promise<Sql> {
 
 let opened: Promise<Sql> | null = null;
 
-/** The page's one DuckDB, in memory, started at the first call. A failed start is not kept: the next call tries again. */
+/**
+ * The page's one DuckDB, in memory, started at the first call. One that failed to start, or has stopped since, is not
+ * kept: the next call starts another.
+ */
 export function openDuckDb(): Promise<Sql> {
-  opened ??= start().catch((error: unknown) => {
-    opened = null;
+  if (opened) return opened;
+  const forget = () => {
+    if (opened === mine) opened = null;
+  };
+  const mine = start(forget).catch((error: unknown) => {
+    forget();
     throw error;
   });
-  return opened;
+  opened = mine;
+  return mine;
 }

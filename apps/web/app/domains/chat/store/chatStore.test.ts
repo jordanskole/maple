@@ -1,3 +1,4 @@
+import { ApiRequestError, ApiUnreachableError } from "@maple/identity";
 import {
   createMessagePosted,
   createReaction,
@@ -11,6 +12,7 @@ import {
 } from "@maple/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeFolder, filesIn, navigatorWith, type FakeFolder } from "~/lib/fakeStorage";
+import { DuckDbStoppedError } from "~/lib/duckdb";
 import { keepOnly, writePrivate } from "~/lib/privateCache";
 import type { ChatApi } from "../api/client";
 import { createChatCache } from "./chatCache";
@@ -64,7 +66,7 @@ function fakeServer(rooms: Room[], events: CloudEvent[]) {
     return { events: page, threadStarts: startsOf(roomId, page), from, atStart: !cut };
   };
   const reachable = () => {
-    if (!server.up) throw new Error("Maple can't reach its server.");
+    if (!server.up) throw new ApiUnreachableError();
   };
   const add = (event: CloudEvent) => {
     server.events.push(event);
@@ -134,13 +136,13 @@ afterEach(() => {
 });
 
 /** A page load: a new store over the same server and the same device. */
-function open(api: ChatApi) {
+function open(api: ChatApi, cache = createChatCache(ME)) {
   const { table, rows } = fakeTable();
   const openTable = vi.fn(async (): Promise<EventTable> => {
     rows.clear();
     return table;
   });
-  const store = createChatStore({ memberId: ME, api, openTable, cache: createChatCache(ME) });
+  const store = createChatStore({ memberId: ME, api, openTable, cache });
   const seen: string[] = [];
   store.subscribe(() => seen.push(store.getState().status));
   const find = (roomId = FAMILY): RoomView => store.getState().rooms.find((r) => r.id === roomId)!;
@@ -248,6 +250,117 @@ describe("opening", () => {
   });
 });
 
+describe("before the cache is in", () => {
+  /** A device that cached both rooms, opened again once the private one is lost, with the cache read held back. */
+  async function reopened() {
+    const backend = setup([post(1, "hello"), post(2, "a secret", { roomId: PRIVATE })], [room(FAMILY), room(PRIVATE)]);
+    await backend.store.start();
+    await settle();
+    backend.store.stop();
+    backend.server.rooms = [room(FAMILY)];
+    backend.add(post(3, "while away"));
+    backend.api.sync.mockClear();
+
+    const cache = createChatCache(ME);
+    let release!: () => void;
+    const read = cache.read;
+    cache.read = async () => {
+      const cached = await read();
+      await new Promise<void>((resolve) => (release = resolve));
+      return cached;
+    };
+    const write = vi.spyOn(cache, "write");
+    const page = open(backend.api, cache);
+    const started = page.store.start();
+    await vi.advanceTimersByTimeAsync(1);
+    return { ...backend, ...page, write, started, release: () => release() };
+  }
+
+  it("watching doesn't sync, so a late cache brings back neither a lost room nor an older history", async () => {
+    const { store, api, rows, bodies, started, release } = await reopened();
+    store.setWatching(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.sync).not.toHaveBeenCalled();
+    release();
+    await started;
+    await settle();
+    expect(api.sync.mock.calls[0]![0]).toHaveProperty(FAMILY);
+    expect(store.getState().rooms.map((r) => r.id)).toEqual([FAMILY]);
+    expect(bodies()).toEqual(["hello", "while away"]);
+    expect([...rows.values()].map((e) => e.roomid)).toEqual([FAMILY, FAMILY]);
+    expect(cacheFile()).not.toContain("a secret");
+  });
+
+  it("nothing is sent, joined, read or written", async () => {
+    const { store, server, api, write, started, release } = await reopened();
+    const message = server.events[0]!;
+    expect(await store.post(FAMILY, "mine", null)).toBeNull();
+    await store.join(FAMILY);
+    await store.markRead(FAMILY, message.id);
+    await store.react(FAMILY, message.id, "👍", true);
+    await store.loadOlder(FAMILY);
+    await settle();
+    for (const call of [api.sync, api.post, api.join, api.markRead, api.react, api.older, write]) expect(call).not.toHaveBeenCalled();
+    release();
+    await started;
+  });
+
+  it("a cache read that never ends is the same as no cache", async () => {
+    const { store, api, bodies, started } = await reopened();
+    await vi.advanceTimersByTimeAsync(5000);
+    await started;
+    expect(api.sync).toHaveBeenCalledWith({});
+    expect(store.getState().status).toBe("ready");
+    expect(bodies()).toEqual(["hello", "while away"]);
+  });
+});
+
+describe("when DuckDB stops", () => {
+  it("says failed instead of hanging, and start() fills the new table again", async () => {
+    const { store, table, rows, api, add, bodies, openTable } = setup([post(1, "hello")]);
+    await store.start();
+    store.setWatching(true);
+    await settle();
+    const held = hold(api.post);
+    const sent = store.post(FAMILY, "mine", null);
+    await vi.advanceTimersByTimeAsync(1);
+    add(post(5, "new"));
+    table.merge.mockRejectedValueOnce(new DuckDbStoppedError("DuckDB's worker stopped"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.getState()).toMatchObject({ status: "failed", sending: [{ body: "mine", failed: true }] });
+    held.fail();
+    expect(await sent).toBeNull();
+    const calls = api.sync.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.sync).toHaveBeenCalledTimes(calls);
+
+    // The new DuckDB is empty.
+    rows.clear();
+    await store.start();
+    expect(openTable).toHaveBeenCalledTimes(2);
+    expect(store.getState().status).toBe("ready");
+    expect(bodies()).toEqual(["hello", "new", "mine"]);
+    expect(rows.size).toBe(3);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.sync.mock.calls.length).toBeGreaterThan(calls + 1);
+  });
+
+  it("says failed when it stops while the cache is filled or written", async () => {
+    const { store, table, api } = setup([post(1, "hello")]);
+    await store.start();
+    table.ofRoom.mockRejectedValueOnce(new DuckDbStoppedError("stopped"));
+    await settle();
+    expect(store.getState().status).toBe("failed");
+    await store.start();
+    await settle();
+
+    const later = open(api);
+    later.table.merge.mockRejectedValueOnce(new DuckDbStoppedError("stopped"));
+    await later.store.start();
+    expect(later.store.getState().status).toBe("failed");
+  });
+});
+
 describe("the events it holds", () => {
   it("shows an event once, from the cache, a sync and a post's answer", async () => {
     const { store, bodies, api } = setup([post(1, "hello")]);
@@ -297,6 +410,24 @@ describe("the events it holds", () => {
     expect(cacheFile()).toContain("hello");
     expect(cacheFile()).not.toContain("a secret");
     expect(cacheFile()).not.toContain(PRIVATE);
+  });
+
+  it("keeps trying to delete a lost room's events until it works", async () => {
+    const { server, store, table, rows } = setup([post(1, "a secret", { roomId: PRIVATE })], [room(FAMILY), room(PRIVATE)]);
+    await store.start();
+    await settle();
+    server.rooms = [room(FAMILY)];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    table.keepRooms.mockRejectedValueOnce(new Error("no")).mockRejectedValueOnce(new Error("no"));
+    store.setWatching(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(rows.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(rows.size).toBe(0);
+    const calls = table.keepRooms.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(table.keepRooms).toHaveBeenCalledTimes(calls);
+    logged.mockRestore();
   });
 
   it("an answer for a room lost meanwhile doesn't bring its messages back", async () => {
@@ -431,6 +562,15 @@ describe("sending", () => {
     expect(store.getState().sending).toHaveLength(1);
   });
 
+  it("sends nothing to a room it doesn't hold", async () => {
+    const { store, api } = setup();
+    await store.start();
+    const before = store.getState();
+    expect(await store.post(PRIVATE, "mine", null)).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(store.getState()).toBe(before);
+  });
+
   it("discards a message that wasn't sent, and won't send one twice at once", async () => {
     const { store, server, api } = setup();
     await store.start();
@@ -537,6 +677,42 @@ describe("syncing", () => {
     expect(api.sync.mock.calls.length).toBeGreaterThan(3);
   });
 
+  it("syncs after a join that is answered at any moment of a sync's ending", async () => {
+    // One microtask apart, to land between the last look for another request and the sync being over.
+    for (let ticks = 0; ticks < 60; ticks++) {
+      const { store, api } = setup();
+      await store.start();
+      const sync = hold(api.sync);
+      const answer = hold(api.join);
+      store.setWatching(true);
+      store.setWatching(false);
+      const joined = store.join(FAMILY);
+      await vi.advanceTimersByTimeAsync(1);
+      sync.release();
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      answer.release();
+      await joined;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(api.sync, `${ticks} ticks`).toHaveBeenCalledTimes(3);
+      store.stop();
+    }
+  });
+
+  it("logs the name of an error that isn't the API client's, and nothing else of it", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { store, api } = setup();
+    api.sync.mockRejectedValueOnce(new ApiUnreachableError());
+    await store.start();
+    api.sync.mockRejectedValueOnce(new ApiRequestError({ status: 500, code: "INTERNAL_ERROR", message: "Something went wrong." }));
+    store.setWatching(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logged).not.toHaveBeenCalled();
+    api.sync.mockRejectedValueOnce(new TypeError("a secret"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(logged.mock.calls).toEqual([["Chat couldn't sync:", "TypeError"]]);
+    logged.mockRestore();
+  });
+
   it("waits longer after each failure, and says it is offline", async () => {
     const { store, server, api, bodies, add } = setup([post(1, "hello")]);
     await store.start();
@@ -568,6 +744,7 @@ describe("syncing", () => {
     await store.start();
     await settle();
     add(post(100, "not lost"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     table.merge.mockRejectedValueOnce(new Error("no"));
     store.setWatching(true);
     await vi.advanceTimersByTimeAsync(0);
@@ -578,6 +755,8 @@ describe("syncing", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(api.sync).toHaveBeenLastCalledWith({ [FAMILY]: first.id });
     expect(bodies()).toEqual(["hello", "not lost"]);
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
   });
 
   it("asks again at once when a sync says there is more", async () => {
@@ -610,7 +789,7 @@ describe("history", () => {
     const { store, server, api, bodies, find } = setup([1, 2, 3, 4, 5].map((n) => post(n, String(n))));
     server.limit = 2;
     await store.start();
-    expect(find().atStart).toBe(false);
+    expect(find()).toMatchObject({ atStart: false, from: new Date(at(4).getTime() + 1).toISOString() });
     // Asked twice together, as a scroll does.
     await Promise.all([store.loadOlder(FAMILY), store.loadOlder(FAMILY)]);
     expect(api.older).toHaveBeenCalledTimes(1);
@@ -778,7 +957,7 @@ describe("stop()", () => {
     store.stop();
     held.fail();
     expect(await sent).toBeNull();
-    api.sync.mockRejectedValueOnce(new Error("offline"));
+    api.sync.mockRejectedValueOnce(new ApiUnreachableError());
     await store.start();
     expect(store.getState().sending).toMatchObject([{ body: "mine", failed: true }]);
     store.setWatching(true);

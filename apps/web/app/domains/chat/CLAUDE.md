@@ -9,5 +9,7 @@ The family conversation.
   - Every event goes through `receive`, whatever brought it. Positions (`from`, `cursor`) move only once the events are in the table.
   - **A room's `cursor` comes only from a page or a sync**, never from the table: your own post can be newer than messages you haven't fetched, and a sync from there would skip them for good.
   - `from` and `atStart` claim history without gaps. A thread's first message from before `from` doesn't count, and trimming the cache to 2,000 events a room moves `from` up.
+  - Nothing syncs, posts or writes until the cache is in: a late cache would otherwise replace what a sync brought.
+  - If DuckDB stops, the store is `failed` until `start()`, which fills a new table.
   - The cache (`chat.json`) is one member's, deleted at sign-out or a switch. A file that doesn't parse is no cache.
 - Display names come from `useSession().members`; an unknown author shows as "Someone".

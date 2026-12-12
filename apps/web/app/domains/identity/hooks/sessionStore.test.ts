@@ -101,7 +101,7 @@ describe("createSessionStore", () => {
     log.length = 0;
 
     await store.signOut();
-    expect(log).toEqual(["clear", "signed-out"]);
+    expect(log).toEqual(["loading", "clear", "signed-out"]);
   });
 
   it("signs out on a 401 from /v1/me", async () => {
@@ -294,6 +294,7 @@ describe("the files kept for a member", () => {
     expect(left).toEqual([
       ["loading", 1],
       ["signed-in", 0],
+      ["loading", 1],
       ["signed-out", 0],
     ]);
   });
@@ -337,6 +338,38 @@ describe("the files kept for a member", () => {
     releases.forEach((release) => release());
     await Promise.all([started, left]);
     expect(log).not.toContain("signed-in");
+    expect(store.getState().status).toBe("signed-out");
+  });
+});
+
+describe("a deletion that doesn't end", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("holds up sign-in, a switch and sign-out for 5 seconds at most, with nobody's screens up", async () => {
+    const { store, onMember } = setup(PARENT, { onMember: () => new Promise(() => {}) });
+    const steps: [() => Promise<void>, string | null, object][] = [
+      [store.start, PARENT, { status: "signed-in", session: { memberId: PARENT } }],
+      [() => store.signIn(KID), KID, { status: "signed-in", session: { memberId: KID } }],
+      [store.signOut, null, { status: "signed-out" }],
+    ];
+    for (const [step, named, end] of steps) {
+      const done = step();
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(store.getState().status).toBe("loading");
+      expect(onMember).toHaveBeenLastCalledWith(named);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(store.getState()).toMatchObject(end);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a deletion that fails holds up nobody", async () => {
+    const { store } = setup(PARENT, { onMember: () => Promise.reject(new Error("no")) });
+    await store.start();
+    expect(store.getState().status).toBe("signed-in");
+    await store.signOut();
     expect(store.getState().status).toBe("signed-out");
   });
 });
