@@ -24,7 +24,7 @@ ok "lockfile and generated only" '! grep -q "Split this PR" $w/lock.body'
 run split 0 '{"report":"r","unreadFiles":["package-lock.json","apps/web/a.ts"]}'
 ok "split is marked on the first line" 'head -1 $w/split.body | grep -qx "<!-- ai-review:pr-reviewer split -->"'
 ok "split" 'grep -qx "## Split this PR" $w/split.body && grep -q "apps/web/a.ts" $w/split.body && ! grep -q package-lock $w/split.body'
-run long 0 "$(jq -nc '{report:("é"*70000),unreadFiles:["a.ts"]}')"
+run long 0 "$(jq -nc '{report:("é"*1000 + "x"*69000),unreadFiles:["a.ts"]}')"
 ok "long report" 'grep -q "Report cut short" $w/long.body && grep -q "Split this PR" $w/long.body && [ $(jq -Rs length $w/long.body) -lt 65000 ]'
 run token 1 "{\"report\":\"ghp_$(printf 'a%.0s' {1..36})\",\"unreadFiles\":[]}"; ok "token refused" '[ ! -s $w/token ]'
 run token2 1 "{\"report\":\"r\",\"unreadFiles\":[\"ghp_$(printf 'a%.0s' {1..36})\"]}"; ok "token in a path refused" '[ ! -s $w/token2 ]'

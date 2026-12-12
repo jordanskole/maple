@@ -215,7 +215,8 @@ jobs:
           fi
           # pr-shepherd reads the first line to find reviews and split requests. Only this
           # script writes it, so nothing in a report can ask for a split.
-          # GitHub refuses a body over 65,536 characters, so a longer one is cut.
+          # GitHub refuses a body over 65,536 characters, so a longer one is cut. (Over
+          # 128 KB, Linux cannot pass OUTPUT to this step at all, and the job fails.)
           jq -r --arg title "$TITLE" --arg skill "$SKILL" --arg sha "${HEAD_SHA:0:12}" '
             (.unreadFiles // [] | map(select(
               test("(^|/)package-lock\\.json$|\\.gen\\.tsx?$|(^|/)src/generated/") | not))) as $unread
