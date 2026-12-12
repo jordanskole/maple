@@ -21,6 +21,10 @@ describe("createEvent", () => {
 });
 
 describe("CloudEventSchema", () => {
+  it("knows only the scopes there are, so a misspelt one is refused", () => {
+    expect(CloudEventSchema.safeParse({ ...createEvent(input), scope: "houshold" }).success).toBe(false);
+  });
+
   it("uses attribute names CloudEvents allows", () => {
     for (const name of Object.keys(CloudEventSchema.shape)) expect(name).toMatch(/^[a-z0-9]{1,20}$/);
   });

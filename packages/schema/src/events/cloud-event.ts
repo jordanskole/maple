@@ -17,8 +17,8 @@ export const CloudEventSchema = z.object({
   subject: z.string().min(1).optional(),
   time: z.iso.datetime(),
   datacontenttype: z.literal("application/json"),
-  /** Whose record it is; `household` for now (ADR 0004). */
-  scope: z.string().min(1),
+  /** Whose record it is (ADR 0004). Only the household's for now; `member:<id>` comes with the first record that needs it. */
+  scope: z.literal("household"),
   householdid: z.uuid(),
   automationid: z.uuid().optional(),
   /** Order within `source`: a string that sorts, so numbers are zero-padded. */
@@ -28,9 +28,9 @@ export const CloudEventSchema = z.object({
 
 export type CloudEvent = z.infer<typeof CloudEventSchema>;
 
-export type CreateEventInput = Omit<CloudEvent, "specversion" | "datacontenttype" | "scope"> & { scope?: string };
+export type CreateEventInput = Omit<CloudEvent, "specversion" | "datacontenttype" | "scope">;
 
 /** Build an event, filling in the parts that are always the same. Throws if it is not valid. */
 export function createEvent(input: CreateEventInput): CloudEvent {
-  return CloudEventSchema.parse({ scope: "household", ...input, specversion: "1.0", datacontenttype: "application/json" });
+  return CloudEventSchema.parse({ ...input, scope: "household", specversion: "1.0", datacontenttype: "application/json" });
 }

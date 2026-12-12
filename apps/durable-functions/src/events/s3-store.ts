@@ -26,11 +26,12 @@ function daysBetween(since: Date, until: Date): Date[] {
 /** Events as one JSON object each in S3. */
 export function createS3EventStore(s3: S3Client, bucket: string): EventStore {
   return {
-    async put(event) {
+    async put(input) {
+      const event = CloudEventSchema.parse(input);
       await s3.send(
         new PutObjectCommand({
           Bucket: bucket,
-          Key: eventKey(CloudEventSchema.parse(event)),
+          Key: eventKey(event),
           Body: JSON.stringify(event),
           ContentType: "application/json",
         }),

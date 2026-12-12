@@ -21,6 +21,13 @@ describe("S3 event store", () => {
     expect(eventKey(event)).toBe(input.Key);
   });
 
+  it("stores only what reading gives back: attributes we don't have are left out", async () => {
+    const event = makeEvent();
+    s3.on(PutObjectCommand).resolves({});
+    await createS3EventStore(new S3Client({}), "bucket").put({ ...event, extra: "x" } as typeof event);
+    expect(JSON.parse(String(s3.commandCalls(PutObjectCommand)[0]!.args[0].input.Body))).toEqual(event);
+  });
+
   it("keeps an id with a slash in one key segment", () => {
     expect(eventKey(makeEvent({ id: "a/b", time: "2026-12-08T09:55:00.000Z" }))).toMatch(/\/2026\/12\/08\/a%2Fb\.json$/);
   });
