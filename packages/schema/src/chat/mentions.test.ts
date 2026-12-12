@@ -47,3 +47,19 @@ describe("findMentions and code", () => {
     expect(findMentions(body, ["maple"])).toEqual(["maple"]);
   });
 });
+
+describe("findMentions with Windows line endings", () => {
+  it.each([
+    ["a closed fence", "```\r\n@maple\r\n```"],
+    ["a span across one line break", "`a\r\n@maple`"],
+  ])("ignores a mention inside code: %s", (_name, body) => {
+    expect(findMentions(body, ["maple"])).toEqual([]);
+  });
+
+  it.each([
+    ["after a closed fence", "```\r\nx\r\n```\r\n@maple"],
+    ["after a span cut by a blank line", "`a\r\n\r\n@maple`"],
+  ])("finds a mention that is not in code: %s", (_name, body) => {
+    expect(findMentions(body, ["maple"])).toEqual(["maple"]);
+  });
+});

@@ -10,7 +10,7 @@ function escapeRegExp(s: string): string {
 function withoutFences(body: string): string {
   const out: string[] = [];
   let open: { char: string; length: number } | null = null;
-  for (const line of body.split("\n")) {
+  for (const line of body.split(/\r\n|\n|\r/)) {
     if (open) {
       const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
       if (close && close[1]![0] === open.char && close[1]!.length >= open.length) open = null;
