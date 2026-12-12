@@ -1,3 +1,4 @@
+import { ChatRefusal } from "@maple/chat/refusal";
 import { AccountError } from "@maple/identity/aws";
 import { Prisma } from "@maple/prisma";
 import type { ApiErrorBody, ApiErrorCode } from "@maple/schema";
@@ -48,6 +49,11 @@ export function toErrorResponse(error: unknown, where?: { method: string; path: 
   }
   if (error instanceof AccountError) {
     return respond(error.code === "no-account" ? "NOT_FOUND" : "CONFLICT", error.message);
+  }
+  if (error instanceof ChatRefusal) {
+    return error.reason === "not-found"
+      ? respond("NOT_FOUND", "There is no such room or message.")
+      : respond("FORBIDDEN", "Join this room to post in it.");
   }
   // A unique constraint, such as two members racing for one name. Prisma's message names columns, so it is not echoed.
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
