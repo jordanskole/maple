@@ -1,5 +1,12 @@
 # @maple/agents
 
+## 0.6.1
+
+### Patch Changes
+
+- @maple/prisma@0.6.1
+  - @maple/schema@0.6.1
+
 ## 0.6.0
 
 ### Patch Changes
