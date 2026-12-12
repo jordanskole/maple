@@ -25,6 +25,9 @@ packages/prisma/src/generated
 # Machine-specific Claude Code notes
 CLAUDE.local.md
 
+# Agents' worktrees (.claude/rules/workflow.md)
+.claude/worktrees/
+
 # CDK
 cdk.out*
 
