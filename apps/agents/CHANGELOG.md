@@ -1,5 +1,13 @@
 # @maple/agents
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [d1bef01]
+  - @maple/schema@0.5.0
+  - @maple/prisma@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

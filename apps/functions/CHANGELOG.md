@@ -1,5 +1,21 @@
 # @maple/functions
 
+## 0.5.0
+
+### Minor Changes
+
+- d1bef01: Automations can be built, switched on, run and read in the app. Triggers and actions come in libraries: the first are `core` (a schedule, and a wait) and `weather` (today's forecast for a place). Each run writes a log as it goes, kept as Parquet files and read with DuckDB. Every event is now a CloudEvent.
+
+### Patch Changes
+
+- Updated dependencies [d1bef01]
+  - @maple/schema@0.5.0
+  - @maple/library@0.5.0
+  - @maple/datasets@0.5.0
+  - @maple/durable-functions@0.5.0
+  - @maple/identity@0.5.0
+  - @maple/prisma@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
