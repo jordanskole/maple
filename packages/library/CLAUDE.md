@@ -9,4 +9,5 @@ The triggers and actions automations are built from, grouped into libraries. Des
 - **The builder's form comes from the schemas.** Give every field a `title` with `.meta()`, and `input: "time"` or `"timeZone"` where it applies. Use `.overwrite()`, never `.transform()`, which the form cannot read.
 - Runs in the browser and on Lambda, so import only `@maple/schema` and `zod`, and use `fetch`.
 - A type is written into every saved automation, so never rename one. A duplicate throws on load.
+- **`weather` uses Open-Meteo's free service**: no key, non-commercial use only, up to 10,000 calls a day. A commercial deployment needs their paid plan. The place a person types is sent to them.
 - No network in tests.

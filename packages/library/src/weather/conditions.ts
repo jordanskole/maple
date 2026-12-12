@@ -34,3 +34,11 @@ const CONDITIONS: Record<number, string> = {
 export function describeConditions(code: number): string {
   return CONDITIONS[code] ?? "unknown conditions";
 }
+
+const SNOW = new Set([71, 73, 75, 77, 85, 86]);
+
+/** What a chance of precipitation is a chance of. Codes from 51 up are all rain of some kind, apart from snow. */
+export function describePrecipitation(code: number): "rain" | "snow" | "precipitation" {
+  if (SNOW.has(code)) return "snow";
+  return code >= 51 && code in CONDITIONS ? "rain" : "precipitation";
+}

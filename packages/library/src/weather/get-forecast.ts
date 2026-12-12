@@ -1,6 +1,6 @@
 import { defineAction } from "@maple/schema";
 import { z } from "zod";
-import { describeConditions } from "./conditions.js";
+import { describeConditions, describePrecipitation } from "./conditions.js";
 import { findPlace, forecastFor, type Place } from "./open-meteo.js";
 
 const UnitsSchema = z.enum(["fahrenheit", "celsius"]);
@@ -15,7 +15,7 @@ export const getForecast = defineAction({
   type: "getForecast",
   description: "Today's forecast for a place. Weather data by Open-Meteo.com (CC BY 4.0).",
   params: z.object({
-    place: z.string().trim().min(1, "Enter a place").max(100).meta({ title: "Place", description: "A town, “town, state” or postcode" }),
+    place: z.string().trim().min(1, "Enter a place").max(100).meta({ title: "Place", description: "A town, “town, state” or postcode. It is sent to Open-Meteo.com." }),
     units: UnitsSchema.default("fahrenheit").meta({ title: "Units" }),
   }),
   permission: "create:automation@household",
@@ -31,14 +31,14 @@ export const getForecast = defineAction({
   async run({ place: name, units }) {
     const found = await findPlace(name);
     if (!found) throw new Error(`Couldn't find a place called "${name}".`);
-    const { code, high, low, precipitationChance } = await forecastFor(found, units);
-
     const place = placeName(found);
+    const forecast = await forecastFor(found, units);
+    if (!forecast) throw new Error(`There is no forecast for ${place} today.`);
+
+    const { code, high, low, precipitationChance } = forecast;
     const conditions = describeConditions(code);
     const parts = [`high ${high}°`, `low ${low}°`, conditions];
-    if (precipitationChance !== null) {
-      parts.push(`${precipitationChance}% chance of ${conditions.includes("snow") ? "snow" : "rain"}`);
-    }
+    if (precipitationChance !== null) parts.push(`${precipitationChance}% chance of ${describePrecipitation(code)}`);
     return { place, high, low, units, conditions, precipitationChance, summary: `${place}: ${parts.join(", ")}` };
   },
 });

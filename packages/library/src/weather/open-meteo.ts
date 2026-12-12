@@ -23,9 +23,9 @@ export type Place = NonNullable<z.infer<typeof PlacesSchema>["results"]>[number]
 const day = <T extends z.ZodType>(value: T) => z.tuple([value], z.unknown());
 const ForecastSchema = z.object({
   daily: z.object({
-    weather_code: day(z.number()),
-    temperature_2m_max: day(z.number()),
-    temperature_2m_min: day(z.number()),
+    weather_code: day(z.number().nullable()),
+    temperature_2m_max: day(z.number().nullable()),
+    temperature_2m_min: day(z.number().nullable()),
     precipitation_probability_max: day(z.number().nullable()),
   }),
 });
@@ -46,7 +46,7 @@ export async function findPlace(name: string): Promise<Place | null> {
   return results?.[0] ?? null;
 }
 
-/** Today's forecast, where "today" is the date at that place. */
+/** Today's forecast, where "today" is the date at that place; null when the service has none. */
 export async function forecastFor(place: Place, units: "fahrenheit" | "celsius") {
   const { daily } = await get(
     FORECAST_URL,
@@ -60,10 +60,12 @@ export async function forecastFor(place: Place, units: "fahrenheit" | "celsius")
     },
     ForecastSchema,
   );
+  const [code, high, low] = [daily.weather_code[0], daily.temperature_2m_max[0], daily.temperature_2m_min[0]];
+  if (code === null || high === null || low === null) return null;
   return {
-    code: daily.weather_code[0],
-    high: Math.round(daily.temperature_2m_max[0]),
-    low: Math.round(daily.temperature_2m_min[0]),
+    code,
+    high: Math.round(high),
+    low: Math.round(low),
     precipitationChance: daily.precipitation_probability_max[0],
   };
 }

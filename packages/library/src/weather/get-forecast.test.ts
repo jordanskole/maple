@@ -64,12 +64,22 @@ describe("getForecast", () => {
     await expect(run()).rejects.toThrow(UNAVAILABLE);
   });
 
-  it("stops waiting after 10 seconds", async () => {
+  it("gives each request 10 seconds", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
-    answer(CHICAGO_PLACE);
+    const signals: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return Response.json(signals.length === 1 ? CHICAGO_PLACE : CHICAGO_FORECAST);
+    });
     await run();
     expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+    expect(signals).toEqual(timeout.mock.results.map((result) => result.value));
     timeout.mockRestore();
+  });
+
+  it.each(["weather_code", "temperature_2m_max", "temperature_2m_min"] as const)("says there is no forecast when %s is empty", async (name) => {
+    answer(CHICAGO_PLACE, daily({ [name]: [null] }));
+    await expect(run()).rejects.toThrow("There is no forecast for Chicago, Illinois today.");
   });
 
   it.each([
@@ -86,9 +96,16 @@ describe("getForecast", () => {
     expect(await run()).toMatchObject({ precipitationChance: null, summary: "Chicago, Illinois: high 56°, low 36°, drizzle" });
   });
 
-  it("calls it a chance of snow when snow is forecast", async () => {
-    answer(CHICAGO_PLACE, daily({ weather_code: [75] }));
-    expect((await run()).summary).toBe("Chicago, Illinois: high 56°, low 36°, heavy snow, 32% chance of snow");
+  it.each([
+    [75, "heavy snow, 32% chance of snow"],
+    [86, "heavy snow showers, 32% chance of snow"],
+    [61, "light rain, 32% chance of rain"],
+    [95, "thunderstorms, 32% chance of rain"],
+    [2, "partly cloudy, 32% chance of precipitation"],
+    [1234, "unknown conditions, 32% chance of precipitation"],
+  ])("says what may fall only when weather code %i tells it", async (code, end) => {
+    answer(CHICAGO_PLACE, daily({ weather_code: [code] }));
+    expect((await run()).summary).toBe(`Chicago, Illinois: high 56°, low 36°, ${end}`);
   });
 
   it("still answers for a weather code it does not know", async () => {
@@ -102,6 +119,10 @@ describe("getForecast's settings", () => {
     expect(getForecast.params.parse({ place: " Chicago " })).toEqual({ place: "Chicago", units: "fahrenheit" });
     expect(getForecast.params.safeParse({ place: "  " }).success).toBe(false);
     expect(getForecast.params.safeParse({ place: "x".repeat(101) }).success).toBe(false);
+  });
+
+  it("say where the place is sent", () => {
+    expect(getForecast.params.shape.place.meta()?.description).toBe("A town, “town, state” or postcode. It is sent to Open-Meteo.com.");
   });
 
   it("credit Open-Meteo, as its licence asks", () => {
