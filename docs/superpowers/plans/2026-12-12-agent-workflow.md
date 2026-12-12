@@ -18,7 +18,7 @@
 - Report text reaches a shell only through environment variables. The token-shaped-text check stays.
 - Pin third-party actions to the SHAs already in the repo.
 - Never push to `main`. Force-push only through `gh stack`.
-- Work in `/Users/jordan/code/jarvis-maple-edition/.claude/worktrees/agent-workflow-dx`. It has no `node_modules` or `.env`: run `npm ci` and copy `.env.example` to `.env` before Task 5.
+- Work in the `agent-workflow-dx` worktree. A new worktree has no `node_modules` or `.env`: run `npm ci` and copy `.env.example` to `.env` before Task 5.
 
 ## Stack
 
