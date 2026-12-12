@@ -2,7 +2,7 @@
 name: seam-reviewer
 description: Reviews the seams in a pull request, meaning its interfaces, exported types, function signatures and Zod schemas. Finds unknown, any, casts, unparsed outside data, hand-written types that a schema should infer, and leaky interfaces. Use for "/seam-reviewer org/repo#num" or "review the types in this PR". Read-only; prints a report and posts nothing.
 argument-hint: <org>/<repo>#<number>
-allowed-tools: Read Grep Glob Bash(git clone *) Bash(git fetch *) Bash(git checkout --detach *) Bash(git rev-parse *) Bash(git merge-base *) Bash(git diff *) Bash(git log *) Bash(gh pr view *) Bash(mkdir:*)
+allowed-tools: Read Grep Glob Bash(git clone *) Bash(git fetch *) Bash(git checkout --detach *) Bash(git rev-parse *) Bash(git merge-base *) Bash(git diff *) Bash(git log *) Bash(git cat-file *) Bash(gh pr view *) Bash(mkdir:*)
 ---
 
 # Seam reviewer
@@ -13,7 +13,7 @@ You are read-only: no edits, no commits, no posting, and never install, build or
 
 ## 1. Get the code
 
-Use the base and head SHAs you were given. Otherwise take the head from `gh pr view <n> --repo <org>/<repo> --json headRefOid,baseRefName` and the base from the tip of that base branch.
+Use the base and head SHAs you were given. Otherwise take both from `gh pr view <n> --repo <org>/<repo> --json headRefOid,baseRefOid`.
 
 ```bash
 TARGET="$HOME/.cache/pr-reviewer/<repo>/<n>/<head12>/source"
@@ -24,13 +24,15 @@ git -C "$TARGET" checkout --detach <head>
 git -C "$TARGET" merge-base <head> <base>
 ```
 
-If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone.
+If `merge-base` prints nothing, fetch with `--deepen=200` and try again. If the folder exists, skip the clone. To read a file as it was before, use `git -C "$TARGET" cat-file -p <merge-base>:<path>`.
 
 ## 2. Your scope
 
-Every `.ts` and `.tsx` file the pull request changes, except tests (`*.test.ts`, `*.test.tsx`, `test/`) and generated files (`*.gen.ts`, `src/generated/`). Read each in full. For each seam that changed, read the code on both sides: who provides it and who uses it.
+Every `.ts` and `.tsx` file the pull request changes, except tests and their helpers (`*.test.ts`, `*.test.tsx`, `test/`, and files only tests import) and generated files (`*.gen.ts`, `src/generated/`). Read each in full. For each seam that changed, read the code on both sides: who provides it and who uses it.
 
-A use that was there before this pull request is not a finding, unless the pull request moves it into a new seam or spreads it further.
+A use that was there before this pull request is not a finding, unless the pull request moves it into a new or renamed shape, or sends it across a seam it did not cross before, such as an API response.
+
+This pull request may be one layer of a stack. Judge it on its own. If you can see that a later layer closes a gap, report the gap as a limit, not a finding, and name that layer.
 
 ## 3. What to look for
 
