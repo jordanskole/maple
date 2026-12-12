@@ -202,6 +202,30 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
     expect((await messagesIn(a, roomId)).at(-1)).toMatchObject({ id: final.messageId, body: "It is at", cutOff: true });
   });
 
+  it("saves an answer under its run's id, complete or cut off", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { a, helper, roomId } = await pair();
+    const question = await postMessage(deps, a, roomId, say("Hello"));
+    for (const stopReason of ["endTurn", "maxTokens"]) {
+      streamFor.mockImplementation((_loaded, _prompt, signal) => scriptedRun(["Hi ", "there"], stopReason)(signal));
+      const runId = await start(helper.id, roomId, question.id);
+      const { messageId } = await finalOf(runId);
+      const saved = (await messagesIn(a, roomId)).find((m) => m.id === messageId);
+      expect(saved, stopReason).toMatchObject({ clientId: runId, body: "Hi there" });
+      expect(saved?.cutOff, stopReason).toBe(stopReason === "maxTokens" ? true : undefined);
+    }
+  });
+
+  it("saves two runs about the same message under two ids", async () => {
+    const { a, helper, roomId } = await pair();
+    const question = await postMessage(deps, a, roomId, say("Hello"));
+    const runIds = await Promise.all([1, 2].map(() => start(helper.id, roomId, question.id)));
+    await Promise.all(runIds.map(finalOf));
+    const answers = (await messagesIn(a, roomId)).filter((m) => m.authorId === helper.id);
+    expect(new Set(runIds).size).toBe(2);
+    expect(answers.map((m) => m.clientId).sort()).toEqual([...runIds].sort());
+  });
+
   it("saves nothing for a blocked, cancelled or failed run", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { a, helper, roomId } = await pair();

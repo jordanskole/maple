@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { ChatRefusal, answerContext, postMessage, type Actor, type ChatDeps } from "@maple/chat";
 import { PrincipalIdSchema, StartRunRequestSchema, agentsToAnswer, hasPermission, type StartRunResponse } from "@maple/schema";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
@@ -101,10 +100,11 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
         return;
       }
       prompt = buildTranscript(history, memberNames(room.members), loaded.agent.displayName, "last message");
-      save = async (final, streamed) => {
+      save = async (final, streamed, runId) => {
         const answer = answerToSave(final, streamed);
         if (!answer) return null;
-        const data = { ...answer, parentId: message.parentId, clientId: randomUUID(), agentVersionId: loaded.versionId };
+        // The run's id, so a browser that lost the stream can tell which message answers its run.
+        const data = { ...answer, parentId: message.parentId, clientId: runId, agentVersionId: loaded.versionId };
         return (await postMessage({ prisma, store }, actor, room.id, data)).id;
       };
     } else {

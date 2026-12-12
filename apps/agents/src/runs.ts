@@ -23,9 +23,10 @@ type Listener = (event: Envelope) => void;
 
 /**
  * Keeps what a run said. `streamed` is the text as the reader saw it, redactions applied.
- * Returns the saved message's id, or null when there was nothing to save.
+ * `runId` is the id the browser got when it started the run. Returns the saved message's id,
+ * or null when there was nothing to save.
  */
-export type SaveAnswer = (final: FinalRunEvent, streamed: string) => Promise<string | null>;
+export type SaveAnswer = (final: FinalRunEvent, streamed: string, runId: string) => Promise<string | null>;
 
 /** One agent run, decoupled from any single HTTP request so a browser can reconnect to it. */
 export class AgentRun {
@@ -211,7 +212,7 @@ export class RunRegistry {
     // The deadline is cleared by now: it limits the model, not the save.
     if (save) {
       try {
-        const messageId = await save(final, streamed);
+        const messageId = await save(final, streamed, run.id);
         if (messageId !== null) final = { ...final, messageId };
       } catch (error) {
         console.error(`run_id=${run.id} | saving the answer failed`, error);

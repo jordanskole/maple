@@ -304,7 +304,7 @@ describe("RunRegistry with a save", () => {
     const save = saves();
     const events = [textEvent("The secret"), redactEvent("[removed]"), textEvent(" and more")];
     await collect(new RunRegistry().start(() => stream(...events, resultEvent("", "modelContextWindowExceeded")), VERSION_ID, save));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: "incomplete", text: "" }), "[removed] and more");
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: "incomplete", text: "" }), "[removed] and more", expect.any(String));
   });
 
   it("names no message when nothing was saved, and keeps the status", async () => {
@@ -342,7 +342,7 @@ describe("RunRegistry on a real Strands agent", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { final, saved } = await finish(scriptedRun(["A long ", "answer"], "maxTokens"));
     expect(final).toMatchObject({ status: "incomplete", text: "", agentVersionId: VERSION_ID, messageId: MESSAGE_ID });
-    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "A long answer"]);
+    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "A long answer", expect.any(String)]);
     // The SDK's error carries the partial answer, which must not reach the log.
     expect(error).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledOnce();
@@ -352,7 +352,7 @@ describe("RunRegistry on a real Strands agent", () => {
   it("keeps only the redacted text of an answer that hits the token limit", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { saved } = await finish(scriptedRun(["The secret"], "maxTokens", "[removed]"));
-    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "[removed]"]);
+    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "[removed]", expect.any(String)]);
   });
 
   it("ends the earlier request shape's run as incomplete at the token limit too", async () => {
