@@ -6,13 +6,15 @@
 # bootstrap roles and read the direct database URL. No AWS keys are stored here.
 #
 # The tagged commit must be on main. Then: build and synthesize, Neon
-# migrations, then deploy what was synthesized: MapleRunner and MapleIdentity
-# with their defaults (timer off, test entries off). Never MapleGitHubDeploy.
+# migrations, then deploy what was synthesized: MapleRunner, MapleIdentity and
+# MapleApi with their defaults (timer off, test entries off). MapleApi comes
+# after MapleIdentity, whose user pool it uses. Never MapleGitHubDeploy.
 # Synthesizing first means a build error stops the run before the database
 # changes.
 #
 # Repository variables: AWS_DEPLOY_ROLE_ARN (required), WEB_URLS (optional,
-# comma-separated sign-in origins passed as -c webUrls).
+# comma-separated web app URLs passed as -c webUrls, for sign-in and the API's
+# CORS).
 name: Deploy
 
 on:
@@ -98,4 +100,4 @@ jobs:
 
       - name: Deploy the stacks
         working-directory: packages/infra
-        run: npx cdk deploy --app cdk.out MapleRunner MapleIdentity --require-approval never
+        run: npx cdk deploy --app cdk.out MapleRunner MapleIdentity MapleApi --require-approval never

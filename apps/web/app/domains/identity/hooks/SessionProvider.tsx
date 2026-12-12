@@ -1,100 +1,87 @@
-import { Center, Spinner, Text } from "@chakra-ui/react";
-import type { IdentityProvider, SignInChoice } from "@maple/identity";
-import { hasPermission, type Session } from "@maple/schema";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button, Center, Spinner, Stack, Text } from "@chakra-ui/react";
+import { hasPermission } from "@maple/schema";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import ApiUnavailable from "../ui/ApiUnavailable";
 import SignInButton from "../ui/SignInButton";
 import SignInPicker from "../ui/SignInPicker";
 import { SessionContext, type SessionContextValue } from "./sessionContext";
-
-type State =
-  | { status: "loading" }
-  | { status: "failed"; message: string }
-  | { status: "ready"; provider: IdentityProvider; session: Session | null; members: SignInChoice[] };
+import { createSessionStore, type SessionBackend } from "./sessionStore";
 
 /**
- * `createProvider` runs in the browser only (after mount), because the SPA
+ * `connect` runs in the browser only (after mount), because the SPA
  * shell is pre-rendered at build time where `window` does not exist.
  */
 export default function SessionProvider({
-  createProvider,
+  connect,
   children,
 }: {
-  createProvider: () => IdentityProvider;
+  connect: () => SessionBackend;
   children: React.ReactNode;
 }) {
-  const [state, setState] = useState<State>({ status: "loading" });
+  const queryClient = useQueryClient();
+  const store = useMemo(
+    () => createSessionStore({ connect, clearCache: () => queryClient.clear() }),
+    [connect, queryClient],
+  );
+  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
 
   useEffect(() => {
-    let cancelled = false;
-    const fail = (error: unknown) => {
-      if (!cancelled) setState({ status: "failed", message: error instanceof Error ? error.message : String(error) });
-    };
-    let provider: IdentityProvider;
-    try {
-      provider = createProvider();
-    } catch (error) {
-      fail(error);
-      return;
-    }
-    Promise.all([provider.getSession(), provider.listSignInChoices()]).then(([session, members]) => {
-      if (!cancelled) setState({ status: "ready", provider, session, members });
-    }, fail);
+    void store.start();
+    // Fires only for changes made by other tabs. Requests check for themselves; this catches an idle tab.
+    const onStorage = () => void store.recheck();
+    window.addEventListener("storage", onStorage);
     return () => {
-      cancelled = true;
+      window.removeEventListener("storage", onStorage);
+      store.stop();
     };
-  }, [createProvider]);
-
-  const signIn = useCallback(async (memberId: string) => {
-    if (state.status !== "ready") return;
-    const session = await state.provider.signIn({ memberId });
-    setState((previous) => (previous.status === "ready" ? { ...previous, session } : previous));
-  }, [state]);
-
-  const signOut = useCallback(async () => {
-    if (state.status !== "ready") return;
-    await state.provider.signOut();
-    setState((previous) => (previous.status === "ready" ? { ...previous, session: null } : previous));
-  }, [state]);
+  }, [store]);
 
   const value = useMemo<SessionContextValue | null>(() => {
-    if (state.status !== "ready" || state.session === null) return null;
-    const session = state.session;
-    const member = state.members.find((choice) => choice.memberId === session.memberId);
-    if (!member) return null;
+    if (state.status !== "signed-in") return null;
+    const { session, members } = state;
     return {
       session,
-      member,
-      members: state.members,
+      member: { memberId: session.memberId, displayName: session.displayName },
+      members,
       can: (permission) => hasPermission(session.permissions, permission),
-      signOut,
-      switchTo: signIn,
+      signOut: store.signOut,
+      switchTo: store.signIn,
     };
-  }, [state, signIn, signOut]);
+  }, [state, store]);
+
+  if (value !== null) return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 
   if (state.status === "failed") {
     return (
       <Center h="100dvh" p="6">
-        <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+        <Stack direction="column" gap="4" align="center">
+          <Text color="fg.error">Sign-in is not available: {state.message}</Text>
+          <Button onClick={() => void store.retry()}>Retry</Button>
+        </Stack>
       </Center>
     );
   }
 
-  if (state.status === "loading") {
+  if (state.status === "unavailable") {
     return (
-      <Center h="100dvh">
-        <Spinner />
-      </Center>
+      <ApiUnavailable
+        message={state.message}
+        onRetry={() => void store.retry()}
+        onSignOut={() => void store.signOut()}
+      />
     );
   }
 
-  if (value === null) {
+  if (state.status === "signed-out") {
     // A provider with choices (the dev stand-in) shows the picker; a redirect provider shows a button.
-    // A session whose member is not among the choices also lands here, never on a blank screen.
-    if (state.members.length === 0 || state.session !== null) {
-      return <SignInButton onSignIn={() => void state.provider.signIn()} />;
-    }
-    return <SignInPicker choices={state.members} onChoose={signIn} />;
+    if (state.choices.length === 0) return <SignInButton onSignIn={() => void store.signIn()} />;
+    return <SignInPicker choices={state.choices} onChoose={store.signIn} />;
   }
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <Center h="100dvh">
+      <Spinner />
+    </Center>
+  );
 }

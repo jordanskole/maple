@@ -20,6 +20,8 @@ npm run db:seed      # add the placeholder household
 npm run dev          # http://localhost:3000
 ```
 
+`npm run dev` also starts the local API (`apps/functions`), which the web app needs even with the dev picker.
+
 Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations; kids don't.
 
 ## Workspace commands
@@ -39,6 +41,7 @@ npm run test
 | --- | --- | --- |
 | `apps/web` | `@maple/web` | TanStack Start in SPA mode, Chakra UI v3, domain-driven folders |
 | `apps/durable-functions` | `@maple/durable-functions` | The automation runner on AWS Lambda durable functions, behind our own run interfaces |
+| `apps/functions` | `@maple/functions` | The household app's HTTP API: Hono on one Lambda behind API Gateway, and a local Node server |
 | `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat shapes |
 | `packages/identity` | `@maple/identity` | The identity-provider interface and a local dev stand-in |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |

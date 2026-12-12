@@ -1,7 +1,8 @@
 import { HOUSE_AGENT, HOUSE_AGENT_CONFIG, PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS, type Agent } from "@maple/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "./index.js";
-import { createMember, upsertAgent, upsertMember } from "./principals.js";
+import { createMember, ensureStarterRoles } from "./members.js";
+import { upsertAgent, upsertMember } from "./principals.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => {
   const prisma = createPrismaClient();
@@ -16,8 +17,20 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     return { ...HOUSE_AGENT, id, handle: `test-${id.slice(-8)}`, ...overrides };
   }
 
+  /** A parent in a household of their own; returns the new member's id. */
+  async function parentInNewHousehold(): Promise<string> {
+    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
+    householdIds.push(household.id);
+    await ensureStarterRoles(prisma, household.id);
+    const parentRole = await prisma.role.findUniqueOrThrow({ where: { householdId_name: { householdId: household.id, name: "parent" } } });
+    const { id } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", roleIds: [parentRole.id] });
+    principalIds.push(id);
+    return id;
+  }
+
   beforeAll(async () => {
     await prisma.household.upsert({ where: { id: PLACEHOLDER_HOUSEHOLD.id }, create: PLACEHOLDER_HOUSEHOLD, update: {} });
+    await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
     for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
   });
 
@@ -26,17 +39,22 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     await prisma.agentVersion.deleteMany({ where: { agentId: where } });
     await prisma.agentOwner.deleteMany({ where: { agentId: where } });
     await prisma.agent.deleteMany({ where: { id: where } });
+    await prisma.memberRole.deleteMany({ where: { memberId: where } });
     await prisma.member.deleteMany({ where: { id: where } });
     await prisma.principal.deleteMany({ where: { id: where } });
+    await prisma.role.deleteMany({ where: { householdId: { in: householdIds } } });
     await prisma.household.deleteMany({ where: { id: { in: householdIds } } });
     await prisma.$disconnect();
   });
 
   it("createMember makes a principal of kind member with the member's id", async () => {
+    const kid = await prisma.role.findUniqueOrThrow({
+      where: { householdId_name: { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "kid" } },
+    });
     const { id } = await createMember(prisma, {
       householdId: PLACEHOLDER_HOUSEHOLD.id,
       displayName: `Test member ${Date.now()}`,
-      role: "kid",
+      roleIds: [kid.id],
     });
     principalIds.push(id);
 
@@ -94,17 +112,14 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
   });
 
   it("refuses an id that belongs to a member", async () => {
-    const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent")!;
+    const parent = PLACEHOLDER_MEMBERS.find((member) => member.starterRole === "parent")!;
     const agent = await testAgent({ id: parent.id });
     await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/member/);
     expect(await prisma.agent.findUnique({ where: { id: parent.id } })).toBeNull();
   });
 
   it("refuses an id that belongs to a member of another household", async () => {
-    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
-    householdIds.push(household.id);
-    const { id } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
-    principalIds.push(id);
+    const id = await parentInNewHousehold();
 
     const agent = await testAgent({ id });
     await expect(upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG)).rejects.toThrow(/member/);
@@ -118,22 +133,17 @@ describe.skipIf(!process.env.DATABASE_URL)("principals (local Postgres)", () => 
     await expect(upsertMember(prisma, asMember)).rejects.toThrow(/not a member/);
     expect(await prisma.member.findUnique({ where: { id: agent.id } })).toBeNull();
 
-    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
-    householdIds.push(household.id);
-    const { id } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
-    principalIds.push(id);
+    const id = await parentInNewHousehold();
     await expect(upsertMember(prisma, { ...asMember, id })).rejects.toThrow(/household/);
   });
 
   it("refuses to move an existing agent to another household", async () => {
     const agent = await testAgent();
     await upsertAgent(prisma, agent, HOUSE_AGENT_CONFIG);
-    const household = await prisma.household.create({ data: { name: `Test household ${Date.now()}` } });
-    householdIds.push(household.id);
-    const { id: ownerId } = await createMember(prisma, { householdId: household.id, displayName: "Other parent", role: "parent" });
-    principalIds.push(ownerId);
+    const ownerId = await parentInNewHousehold();
+    const { householdId } = await prisma.principal.findUniqueOrThrow({ where: { id: ownerId } });
 
-    const moved = { ...agent, householdId: household.id, ownerIds: [ownerId] };
+    const moved = { ...agent, householdId, ownerIds: [ownerId] };
     await expect(upsertAgent(prisma, moved, HOUSE_AGENT_CONFIG)).rejects.toThrow(/household/);
     const stored = await prisma.agent.findUnique({ where: { id: agent.id }, include: { owners: true } });
     expect(stored?.householdId).toBe(PLACEHOLDER_HOUSEHOLD.id);

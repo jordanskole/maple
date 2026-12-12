@@ -16,7 +16,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Prisma InstanceStore (local Postgres
   });
 
   instanceStoreContract(async () => {
-    const parent = PLACEHOLDER_MEMBERS.find((member) => member.role === "parent");
+    const parent = PLACEHOLDER_MEMBERS.find((member) => member.starterRole === "parent");
     if (!parent) throw new Error("placeholder household has no parent");
     await upsertMember(prisma, parent);
     const definition = await prisma.automationDefinition.create({

@@ -8,6 +8,11 @@ export const PERMISSIONS = {
   CREATE_MESSAGE_SELF: "create:message@self",
   READ_AUTOMATION_HOUSEHOLD: "read:automation@household",
   CREATE_AUTOMATION_HOUSEHOLD: "create:automation@household",
+  READ_MEMBER_HOUSEHOLD: "read:member@household",
+  CREATE_MEMBER_HOUSEHOLD: "create:member@household",
+  UPDATE_MEMBER_HOUSEHOLD: "update:member@household",
+  REMOVE_MEMBER_HOUSEHOLD: "remove:member@household",
+  ASSIGN_ROLE_HOUSEHOLD: "assign:role@household",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -16,4 +21,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "create:message@self": "Post a message in chat as yourself.",
   "read:automation@household": "See the household's automations.",
   "create:automation@household": "Create automations for the household.",
+  "read:member@household": "See the household's people, their usernames and roles.",
+  "create:member@household": "Add a person, or set up sign-in for one who has none.",
+  "update:member@household": "Change a person's name or username, or reset their password.",
+  "remove:member@household": "Remove or restore a person.",
+  "assign:role@household": "Change which roles a person holds.",
 };

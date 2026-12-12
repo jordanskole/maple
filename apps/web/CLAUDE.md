@@ -6,6 +6,7 @@ TanStack Start (React 19) in **SPA mode**, with Chakra UI v3 and TanStack Query.
 
 ```bash
 npm run dev        # vite dev on http://localhost:3000 (route tree regenerates on change)
+                   # needs the local API and Postgres too: npm run db:up, npm run dev -w @maple/functions
 npm run build      # vite build
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
@@ -19,7 +20,7 @@ app/
     __root.tsx       ChakraProvider → ColorModeProvider → QueryClientProvider → SessionProvider
   routeTree.gen.ts   generated; do not edit
   router.tsx         getRouter()
-  lib/               helpers shared by several domains (color mode, the identity provider instance)
+  lib/               helpers shared by several domains (color mode, the identity provider and the API client)
   domains/           bounded contexts; read domains/CLAUDE.md
 ```
 

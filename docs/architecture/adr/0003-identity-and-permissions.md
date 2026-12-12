@@ -124,3 +124,7 @@ Note the last row. One parent does not get the other parent's mail through `@hou
 - [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing)
 - [Discord Terms of Service](https://discord.com/terms)
 - [Slack User Terms of Service](https://slack.com/terms-of-service/user)
+
+## Update (2026-12-11)
+
+Roles are now database rows a person can hold several of, and access is checked by permission only; see `docs/strategy/decisions.md` (2026-12-11) and `docs/superpowers/specs/2026-12-11-team-management-design.md`. Where this ADR describes a fixed role per person, read that instead.

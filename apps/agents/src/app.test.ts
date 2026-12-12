@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createPrismaClient, upsertAgent, upsertMember, type PrismaClient } from "@maple/prisma";
+import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember, type PrismaClient } from "@maple/prisma";
 import {
   HOUSE_AGENT,
   HOUSE_AGENT_CONFIG,
@@ -154,6 +154,7 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
 
   beforeAll(async () => {
     await prisma.household.upsert({ where: { id: PLACEHOLDER_HOUSEHOLD.id }, create: PLACEHOLDER_HOUSEHOLD, update: {} });
+    await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
     for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
     await upsertAgent(prisma, HOUSE_AGENT, HOUSE_AGENT_CONFIG);
 

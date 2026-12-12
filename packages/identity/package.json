@@ -25,6 +25,7 @@
     "set-username": "tsx scripts/set-username.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1187.0",
     "@aws-sdk/client-ssm": "^3.1187.0",
     "@maple/prisma": "*",
     "@maple/schema": "*",
@@ -33,7 +34,6 @@
   },
   "devDependencies": {
     "@aws-sdk/client-cloudformation": "^3.1187.0",
-    "@aws-sdk/client-cognito-identity-provider": "^3.1187.0",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15"
