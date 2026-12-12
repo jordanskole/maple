@@ -35,3 +35,26 @@ export const SaveAutomationResponseSchema = z.object({
   switchOnError: z.string().nullable(),
 });
 export type SaveAutomationResponse = z.infer<typeof SaveAutomationResponseSchema>;
+
+/** One run, put together from its records in the run log. */
+export const AutomationRunSchema = z.object({
+  id: z.uuid(),
+  status: AutomationInstanceStatusSchema,
+  startedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+  error: z.string().nullable(),
+  trigger: z.object({ type: z.string(), data: z.unknown() }),
+  /** Every action the automation had then, in order, including those not reached. */
+  actions: z.array(
+    z.object({
+      position: z.number().int(),
+      type: z.string(),
+      status: z.enum(["done", "failed", "running", "pending"]),
+      startedAt: z.iso.datetime().nullable(),
+      finishedAt: z.iso.datetime().nullable(),
+      output: z.unknown(),
+      error: z.string().nullable(),
+    }),
+  ),
+});
+export type AutomationRun = z.infer<typeof AutomationRunSchema>;
