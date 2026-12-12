@@ -22,7 +22,20 @@ export type SessionBackend = {
  * Who is signed in and what they may do: the identity from the provider, then the permissions from `GET /v1/me`.
  * Kept out of React so the order of events can be tested.
  */
-export function createSessionStore({ connect, clearCache }: { connect: () => SessionBackend; clearCache: () => void }) {
+export function createSessionStore({
+  connect,
+  clearCache,
+  onMember,
+}: {
+  connect: () => SessionBackend;
+  clearCache: () => void;
+  /**
+   * Who this device is used by now, for what is kept on it between visits: a member once their session has loaded, or
+   * null once the provider says nobody is signed in. Waited for, so the last person's files are gone before the next
+   * screen shows. Not called while loading or when something can't be reached.
+   */
+  onMember: (memberId: string | null) => void | Promise<void>;
+}) {
   let state: SessionState = { status: "loading" };
   let backend: SessionBackend | undefined;
   // Every start, sign-in, switch, retry and sign-out takes the next number. Anything that comes back to an older one,
@@ -60,6 +73,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
       memberId = identity?.memberId;
       closeApi();
       if (!identity) {
+        await onMember(null);
+        if (isStale()) return;
         clearCache();
         set({ status: "signed-out", choices });
         return;
@@ -74,6 +89,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
         onSessionChanged: ifCurrent(() => begin()),
       });
       const session = await api.request("GET", "/v1/me", { schema: SessionSchema });
+      if (isStale()) return;
+      await onMember(identity.memberId);
       if (isStale()) return;
       clearCache();
       set(signedIn(session, choices));

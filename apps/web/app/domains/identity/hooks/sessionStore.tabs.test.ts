@@ -79,6 +79,7 @@ describe.each([
         closeApi: () => {},
       }),
       clearCache: () => {},
+      onMember: () => {},
     });
     await store.start();
     expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: KID.id } });

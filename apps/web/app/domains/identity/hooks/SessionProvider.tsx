@@ -2,6 +2,7 @@ import { Button, Center, Spinner, Stack, Text } from "@chakra-ui/react";
 import { hasPermission } from "@maple/schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { keepOnly } from "~/lib/privateCache";
 import ApiUnavailable from "../ui/ApiUnavailable";
 import SignInButton from "../ui/SignInButton";
 import SignInPicker from "../ui/SignInPicker";
@@ -21,7 +22,7 @@ export default function SessionProvider({
 }) {
   const queryClient = useQueryClient();
   const store = useMemo(
-    () => createSessionStore({ connect, clearCache: () => queryClient.clear() }),
+    () => createSessionStore({ connect, clearCache: () => queryClient.clear(), onMember: keepOnly }),
     [connect, queryClient],
   );
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
