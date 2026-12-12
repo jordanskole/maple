@@ -59,7 +59,9 @@ export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Pro
     ({ automation, switchOnError }) => {
       if (switchOnError) toaster.create({ type: "warning", title: automation.name, description: switchOnError });
       // Waits for the page to open: until then a second click would save a second automation.
-      return onSaved(automation);
+      return onSaved(automation).catch(() => {
+        toaster.create({ type: "warning", title: automation.name, description: "Saved, but its page didn't open. You'll find it under Automations." });
+      });
     },
   );
 }
