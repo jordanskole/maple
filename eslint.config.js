@@ -49,6 +49,15 @@ export default tseslint.config(
     },
   },
   {
+    // @maple/team is React hooks for the web app, with no components of its own to refresh.
+    files: ["packages/team/**/*.{ts,tsx}"],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
+    plugins: { "react-hooks": reactHooks },
+    rules: { ...reactHooks.configs.recommended.rules },
+  },
+  {
     // TanStack route files export a `Route` object alongside their components.
     files: ["apps/web/app/routes/**/*.tsx"],
     rules: {
