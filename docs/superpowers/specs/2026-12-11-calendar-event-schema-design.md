@@ -1,41 +1,46 @@
 # Calendar event schema: design
 
 - **Date:** 2026-12-11
-- **Status:** draft, awaiting Jordan's approval
-- **Answers:** what shape appointments take in `@maple/schema`, and how they map to iCalendar for the calendar box's CalDAV writer
-- **Related:** ADR 0004 (core store; "current calendar state" is operational state), ADR 0005 (calendar box, `write_event`, Skylight follows the iCloud family calendar), hearth's `AppointmentVersion` (the prior shape being ported), `2026-12-11-day-calendars-design.md` (facts about days, such as "no school" and "half day", which are not appointments)
+- **Status:** draft, revised 2026-12-12 to match `main` and to leave out publishing to outside calendars; approved by Jordan (2026-12-12)
+- **Answers:** what shape appointments take in `@maple/schema`
+- **Related:** ADR 0004 (core store; "current calendar state" is operational state), `2026-12-12-calendar-publishing-design.md` (iCloud and Skylight, deferred), `2026-12-11-day-calendars-design.md` (facts about days, such as "no school" and "half day", which are not appointments), `2026-12-12-automation-library-design.md` (the event envelope, libraries and the run log this builds on)
 
 ## Intent
 
-The first slice ends with a CalDAV write: school mail → extracted dates → a parent approves → the event lands on the family calendar, and Skylight shows it. hearth already extracts appointments into an append-only version chain, but that shape was built for extraction, not for a calendar. It hardcodes the time zone, encodes "time TBD" as a combination of nullable fields, uses an inclusive end date where iCalendar uses an exclusive one, and has no link to the event on the remote calendar.
+School mail → extracted dates → a parent approves → the appointment is on maple's own calendar, and automations can react to it. Sending it on to iCloud and Skylight comes later, in its own spec.
 
-This spec defines one calendar event shape in `@maple/schema`, how hearth's fields map into it, how it maps to iCalendar, and the operational-state table the writer needs.
+**hearth** (`jordanskole/hearth`) is the spike maple grew out of. Maple is the main system: hearth gets ported here over time and will publish to the shapes in this spec, so its concepts inform this design but its data shapes do not bind it (Jordan, 2026-12-12). It extracts appointments from school mail into an append-only version chain, but that shape was built for extraction, not for a calendar: it hardcodes the time zone and encodes "time TBD" as a combination of nullable fields.
+
+This spec defines one calendar event shape in `@maple/schema`, and the events automations can use as triggers.
 
 ## Goals
 
-- A `CalendarEvent` Zod schema in `packages/schema/src/calendar/` that is the source of truth for appointments, close to JSCalendar (RFC 8984) and loss-free to iCalendar (RFC 5545).
+- A `CalendarEvent` Zod schema in `packages/schema/src/calendar/` that is the source of truth for appointments, close to JSCalendar (RFC 8984) and able to become iCalendar (RFC 5545) later without loss.
 - Illegal timing states are unrepresentable (no "allDay=false and start=null" conventions).
 - Times are stored as wall-clock time plus an IANA time zone. A UTC instant is derived when needed, never the only thing stored.
 - The time zone is household configuration, not a constant in code, so a clone in another zone works.
-- A stable iCalendar `UID` and `SEQUENCE` come straight from the identity row and version number.
-- A `CalendarLink` table so the writer pushes each new version exactly once and notices edits made on the remote side.
-- A field-by-field mapping from hearth's `AppointmentVersion`, so the port is mechanical.
+- An appointment has a permanent id and a version number, which is also all a later publisher needs.
+- Calendar events can trigger automations.
+- Calendar events and action results carry ids, never titles or other details, because the run log keeps them for good.
+- A shape that hearth, and anything else that sends maple events, can publish to.
 
 ## Non-goals (this pass)
 
+- Porting hearth. That is later work, and it adapts to this spec.
+- The way events get in from outside. Maple will eventually expose an MCP server, a REST API, GraphQL, or all three (Jordan, 2026-12-12); each would validate against these schemas.
+- Publishing to iCloud or Skylight, and reading outside calendars. Deferred to `2026-12-12-calendar-publishing-design.md`.
+- A calendar screen and its API. They come next (see "What comes next").
 - Recurrence in our own events. Extracted school dates are one-offs; repeating events the house agent creates come later (see "Later").
-- Storing events read from external calendars as versions. Reading is a query over a window (below).
 - Free/busy, availability, invitations and RSVPs (`ATTENDEE`, `ORGANIZER`, iTIP).
 - Tasks. hearth's `TaskVersion` is `VTODO`-shaped and gets its own spec.
-- Which account writes to the calendar. Still open at Jordan's request (ADR 0005); the writer takes whatever credential the vault holds.
-- Where version rows physically live (SQL vs Parquet first). Still open in `open-questions/data-store.md`; this shape works for either.
+- How an approval step works inside an automation. Automations cannot wait for an approval yet.
 
 ## Anti-goals
 
 - Storing only UTC instants for timed events. A 9:00 event must stay at 9:00 across a DST change.
 - Storing all-day events as midnight-to-midnight timestamps.
 - Household- or school-specific enums in the core event shape. They go in a typed extension.
-- Deleting remote events to express a cancellation.
+- Deleting an appointment to cancel it. Cancelling is a new version.
 - Real family names in fixtures or tests (use the placeholder members).
 
 ## Design
@@ -52,30 +57,32 @@ export const LocalDateSchema = z.iso.date();
 /** A local wall-clock date and time to the minute, e.g. 2026-12-14T18:30. No offset. */
 export const LocalDateTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/);
 
-/** An IANA zone name, e.g. America/Detroit. Refined to zones Intl accepts. */
-export const TimeZoneSchema = z.string().refine(isIanaZone, "Unknown IANA time zone");
+/** An IANA zone name, e.g. America/Detroit. `isTimeZone` moves here from `@maple/library` (see below). */
+export const TimeZoneSchema = z.string().refine(isTimeZone, "Choose a time zone");
 
-export const TimingSchema = z.discriminatedUnion("kind", [
-  /** One or more whole days. `endInclusive` is the last day covered (== start for one day). */
-  z.object({
-    kind: z.literal("allDay"),
-    start: LocalDateSchema,
-    endInclusive: LocalDateSchema,
-  }),
-  /** A known start time. `end` null = no end time was given. May cross midnight. */
-  z.object({
-    kind: z.literal("timed"),
-    start: LocalDateTimeSchema,
-    end: LocalDateTimeSchema.nullable(),
-    timeZone: TimeZoneSchema,
-  }),
-  /** The date is known, the time is not yet ("time TBD"). */
-  z.object({
-    kind: z.literal("timeTbd"),
-    date: LocalDateSchema,
-    timeZone: TimeZoneSchema,
-  }),
-]);
+/** One or more whole days. `endInclusive` is the last day covered (== start for one day). */
+export const AllDayTimingSchema = z.object({
+  kind: z.literal("allDay"),
+  start: LocalDateSchema,
+  endInclusive: LocalDateSchema,
+});
+
+/** A known start time. `end` null = no end time was given. May cross midnight. */
+export const TimedTimingSchema = z.object({
+  kind: z.literal("timed"),
+  start: LocalDateTimeSchema,
+  end: LocalDateTimeSchema.nullable(),
+  timeZone: TimeZoneSchema,
+});
+
+/** The date is known, the time is not yet ("time TBD"). */
+export const TimeTbdTimingSchema = z.object({
+  kind: z.literal("timeTbd"),
+  date: LocalDateSchema,
+  timeZone: TimeZoneSchema,
+});
+
+export const TimingSchema = z.discriminatedUnion("kind", [AllDayTimingSchema, TimedTimingSchema, TimeTbdTimingSchema]);
 
 export const SchoolEventExtSchema = z.object({
   // no_school and half_day are not here: they are day facts (day calendars spec).
@@ -84,9 +91,9 @@ export const SchoolEventExtSchema = z.object({
 });
 
 export const CalendarEventSchema = z.object({
-  /** The appointment's identity id (UUID v7). Never changes. */
-  appointmentId: z.uuid(),
-  /** Version number, starting at 1. Becomes iCalendar SEQUENCE (version - 1). */
+  /** The appointment's permanent id (UUID v7). Never changes. */
+  id: z.uuid(),
+  /** Version number, starting at 1. */
   version: z.number().int().positive(),
   title: z.string().min(1),
   description: z.string().nullable(),
@@ -110,140 +117,72 @@ Refinements on the schema, beyond the shapes:
 - `timed`: `end`, when set, is after `start`. `start` and `end` must exist in `timeZone`: a wall time inside a spring-forward gap (e.g. 02:30 on the March change in `America/Detroit`) is rejected, not silently shifted. An ambiguous fall-back time resolves to the first (daylight) occurrence, documented in the helper.
 - `description` and `title` are plain text. No HTML.
 
-Helpers in the same folder: `toUtcRange(event)` for sorting and "what's next" (ports hearth's `localToUtc`), `uidFor(appointmentId)`, and `toICalendar(event, { dtstamp })` (section 3). Provenance (citations, review answers) stays alongside versions, not inside `CalendarEvent`.
+One helper in the same folder: `toUtcRange(event)` for sorting and "what's next" (the idea is hearth's `localToUtc`). Provenance (citations, review answers) stays alongside versions, not inside `CalendarEvent`.
 
-### 2. Port from hearth's `AppointmentVersion`
+**Shared time zone check:** `@maple/library` has `isTimeZone` in `core/schedule.ts`, and `@maple/schema` cannot import from it. Move the function to `@maple/schema` and have the schedule settings import it. Behaviour does not change.
+
+### 2. For later: how hearth's fields line up
+
+Reference for when hearth is ported and publishes to this shape. Nothing here is built now.
 
 | hearth field | `CalendarEvent` |
 | --- | --- |
-| `appointmentId` (int) | `appointmentId` (UUID v7, new ids; hearth ids are not carried over as keys) |
+| `appointmentId` (int) | `id` (UUID v7, new ids; hearth ids are not carried over as keys) |
 | `version` | `version` |
 | `title`, `description`, `location`, `url` | same |
 | `allDay=true`, `startDate`, `endDate` | `timing: { kind: "allDay", start: startDate, endInclusive: endDate ?? startDate }` |
 | `allDay=false`, `startsAt` set | `timing: { kind: "timed", start: local(startsAt), end: local(endsAt) or null, timeZone }` |
-| `allDay=false`, `startsAt` null | `timing: { kind: "timeTbd", date: startDate, timeZone }` |
+| `allDay=false`, `startsAt` null, `endDate` null | `timing: { kind: "timeTbd", date: startDate, timeZone }` |
+| `allDay=false`, `startsAt` null, `endDate` set | `timing: { kind: "allDay", start: startDate, endInclusive: endDate }`: several days with no time given |
 | `status: scheduled` | `status: "confirmed"` |
 | `status: cancelled` | `status: "cancelled"` |
 | `kind`, `parentAttendance` | `extensions.school` |
 | `kind: no_school` or `half_day` | not an appointment: becomes a `DayFact` (day calendars spec) |
-| `AppointmentVersionPerson` rows | `memberIds` |
+| `AppointmentVersionPerson` rows | `memberIds`. hearth's extractor only ever links children, so each one maps to a member. |
 | `createdBy`, `createdByPersonId`, `changeNote`, citations | stay on the version record, outside the event shape |
 
-`tentative` has no hearth source today. It is there for events a parent hasn't approved yet, if the product wants them visible but marked.
+`tentative` has no hearth source. It marks an appointment a parent hasn't approved yet (decision 1).
 
-### 3. iCalendar mapping (the writer)
-
-One `VEVENT` per appointment, always sent in full (CalDAV has no partial update).
-
-| iCalendar | From |
-| --- | --- |
-| `UID` | `uidFor(appointmentId)` = `<appointmentId>@maple`. The UUID is globally unique, so no household domain is needed. |
-| `SEQUENCE` | `version - 1` |
-| `DTSTAMP` | the time of the write, UTC |
-| `SUMMARY`, `DESCRIPTION`, `LOCATION`, `URL` | the matching fields (escaped per RFC 5545, lines folded at 75 octets) |
-| `STATUS` | `CONFIRMED` / `TENTATIVE` / `CANCELLED` |
-| `X-MAPLE-SCHOOL-KIND`, `X-MAPLE-PARENT-ATTENDANCE` | `extensions.school`, when present. Clients ignore them; we can read them back. |
-
-Timing:
-
-- **`allDay`:** `DTSTART;VALUE=DATE:<start>` and `DTEND;VALUE=DATE:<endInclusive + 1 day>`. `DTEND` is exclusive in iCalendar. A Thanksgiving break covering 2026-11-26 and 2026-11-27 is written `DTSTART;VALUE=DATE:20261126` / `DTEND;VALUE=DATE:20261128`. This is the off-by-one the tests pin down.
-- **`timed`:** `DTSTART;TZID=<timeZone>:<start>` and, when `end` is set, `DTEND;TZID=<timeZone>:<end>`. A `VTIMEZONE` for the zone is included in the `VCALENDAR` (generated from tz data by the library; iCloud accepts a bare IANA `TZID`, but RFC 5545 requires the component).
-- **`timed` with no `end`:** see decision 2 below.
-- **`timeTbd`:** see decision 1 below.
-
-**Cancellation:** a cancelled version is written with `STATUS:CANCELLED` and a bumped `SEQUENCE`. The writer never sends `DELETE` in this slice.
-
-**Library:** the builder picks between `ical.js` and `ical-generator`. Either must support `VTIMEZONE` generation and correct folding and escaping. No hand-rolled serializer.
-
-### 4. `CalendarLink` (operational state, `@maple/prisma`)
-
-ADR 0004 already names "the link from our appointment to the calendar's own event id" as operational state. One row per appointment per remote calendar:
-
-```prisma
-/// Where an appointment lives on a remote calendar, and which version is there.
-/// Operational state: can be rebuilt by re-pushing current versions.
-model CalendarLink {
-  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  householdId         String    @db.Uuid
-  appointmentId       String    @db.Uuid
-  /// The vault connector the calendar belongs to, e.g. "icloud-family".
-  calendarConnector   String
-  /// The CalDAV object URL, e.g. <collection>/<uid>.ics.
-  remoteHref          String
-  /// The server's ETag after our last successful PUT.
-  remoteEtag          String
-  /// The version we last pushed.
-  pushedVersion       Int
-  pushedAt            DateTime  @default(now()) @db.Timestamptz(3)
-  /// Set when the remote copy changed without us (ETag mismatch).
-  remoteChangedAt     DateTime? @db.Timestamptz(3)
-
-  @@unique([appointmentId, calendarConnector])
-  @@index([householdId])
-}
-```
-
-Push rule for the `write_event` action:
-
-1. No link → `PUT <collection>/<uid>.ics` with `If-None-Match: *`. Store `href`, the returned `ETag`, and `pushedVersion`.
-2. Link and `version > pushedVersion` → `PUT` with `If-Match: <remoteEtag>`. On success, update the ETag and `pushedVersion`.
-3. Link and `version <= pushedVersion` → nothing to do (idempotent, so a retried run is safe).
-4. `412 Precondition Failed` → someone edited the event on the calendar. Set `remoteChangedAt`, do not overwrite, and emit an event so the chat can ask a parent (decision 3).
+### 3. The household's time zone
 
 `Household` gains `timeZone String` (IANA; seeded `America/Detroit` for the placeholder household). Extraction uses it for every new `timed` or `timeTbd` timing, so no code reads a time zone constant.
 
-### 5. Events
+### 4. Events and triggers
 
-`Calendar.Event.Written` (ADR 0005) gets a payload:
+Calendar events are CloudEvents made with `createEvent`. The household is in the envelope (`householdid`). A new `calendar` library in `@maple/library` defines them with `defineEvent`, so the automation builder offers them as **triggers**. This spec adds one; the day calendars spec adds two more to the same library.
 
-```ts
-{ appointmentId: uuid, version: int, calendarConnector: string, outcome: "created" | "updated" | "unchanged" }
-```
+| Type | `data` | Emitted when |
+| --- | --- | --- |
+| `Calendar.Event.Confirmed` | `{ appointmentId, version }` | An appointment becomes confirmed: a parent approves an extracted one, or someone adds one themselves |
 
-And one new event, `Calendar.Event.Conflicted` (`{ appointmentId, version, calendarConnector }`), for case 4 above.
+**Ids only.** The run log keeps a trigger's data, each action's result and any error for good, so none of them may hold a title, description or location. Whoever needs the details looks them up by id, with their own permissions.
 
-### 6. Reading external calendars
+**Permissions:** add `read:calendar@household` and `update:calendar@household` to the catalog. Roles are stored rows, so giving them to existing parents takes a migration as well as the `STARTER_ROLES` change.
 
-The house agent will need to answer "what's on Saturday" from the family's existing calendars, which contain recurring events. Those are not appointments and are not stored as versions. The calendar box offers a read action that runs a CalDAV `calendar-query` for a time window, expands `RRULE`/`RDATE`/`EXDATE`/`RECURRENCE-ID` overrides with the library, and returns occurrences:
+**What the runner needs first.** Today only a schedule or "Run now" starts an automation in the deployed app; the poller for other events ships switched off. Calendar triggers do nothing until that changes (decision 3). Two limits remain after that:
 
-```ts
-export const OccurrenceSchema = z.object({
-  calendarConnector: z.string(),
-  uid: z.string(),
-  recurrenceId: LocalDateTimeSchema.or(LocalDateSchema).nullable(),
-  title: z.string(),
-  timing: TimingSchema.exclude(["timeTbd"]),
-  location: z.string().nullable(),
-  isOurs: z.boolean(), // UID ends with @maple
-});
-```
-
-This is read-only and needs nothing stored. It is listed here so the shapes line up, and can ship after the writer.
+- An automation matches on the event's type only. There is no "only for this calendar" setting yet.
+- No shipped action can read an appointment or a day by its id yet, so a calendar trigger can start a run but the run cannot use the details.
 
 ## Decisions for Jordan
 
-1. **How "time TBD" goes onto the calendar.** (a) Write it as all-day with "(time TBD)" appended to the title, and update it when the time arrives (recommended: it shows on Skylight on the right day). (b) Hold it back until a time is known. (c) Write a placeholder time. Not recommended, because it looks real.
-2. **A timed event with no end time.** (a) Write it with a 1-hour `DTEND` and add "End time not given" to the description (recommended: most clients render a zero-length event as a sliver or not at all). (b) Omit `DTEND`, which is valid per the RFC.
-3. **When a parent edits our event directly on the calendar.** (a) Stop pushing that appointment and ask in the chat whether to keep their edit or ours (recommended). (b) Always overwrite. (c) Always keep theirs and stop tracking.
-4. **Unapproved events.** Should extracted-but-unapproved appointments appear on the calendar as `TENTATIVE`, or only after approval? This spec allows either. The first slice's flow (ADR 0001/0005) implies only after approval.
+Jordan approved the recommended answers (2026-12-12).
+
+1. **Unapproved appointments.** Recommended: an extracted appointment is stored as `tentative`. Approving it records a new version, `confirmed`. One a person adds in the app is `confirmed` from the start. Either way, becoming confirmed emits `Calendar.Event.Confirmed`. Anything that lists appointments shows confirmed ones unless asked for the rest.
+2. **Where appointment versions live.** Recommended: Postgres. They are small, heavily linked and read constantly. `open-questions/data-store.md` still has this open, and with no outside calendar, maple's own copy is the only one.
+3. **How a calendar event starts an automation.** (a) Whatever emits it starts the matching automations directly, as schedules and "Run now" do (recommended: prompt, and the database sleeps between runs). (b) Turn on the 10-minute poller: up to 10 minutes late, and it keeps Neon awake.
 
 ## Tests
 
 In `packages/schema` (unit, no network):
 
-- Every hearth timing combination in section 2 converts to the right `Timing` variant.
-- `allDay` one day and multi-day produce the exclusive `DTEND` (the Thanksgiving case above).
+- Each `Timing` variant accepts valid values and rejects mixed ones, such as an all-day event with a time.
 - `timed` across the March and November DST changes keeps the wall time; the UTC instant shifts by the hour.
 - A spring-forward gap time is rejected; a fall-back ambiguous time resolves as documented.
 - `timed` crossing midnight (an overnight field trip) round-trips.
-- `SEQUENCE` = `version - 1`; `UID` is stable across versions.
-- Escaping and folding: commas, semicolons, newlines and a long description.
-- `toICalendar` output parses back through the library to the same fields (round trip).
+- `isTimeZone` behaves the same for schedules after the move.
 - A zone other than `America/Detroit` (e.g. `America/Los_Angeles`) works end to end.
-
-In the calendar box (integration, against a recorded or local CalDAV server such as Radicale):
-
-- Create, update, unchanged (idempotent retry), cancelled, and the `412` conflict path.
+- `Calendar.Event.Confirmed` is registered as a trigger, and its data accepts ids only.
 
 ## Predictions and observations (later; not slice one)
 
@@ -259,14 +198,23 @@ Shape, when it's worth building:
 
 Anti-goal: settling on silence. No evidence and no answer stays `unknown`; it never defaults to `happened`.
 
+## What comes next
+
+In order (Jordan, 2026-12-12):
+
+1. **This spec:** the shapes, the tables and the first trigger.
+2. **The calendar screen in maple,** over a Hono API like chat's. This is the pressure test: expect it to change these shapes, so settle them during that step, before real family data builds up.
+3. **The outside interfaces** (MCP, REST, GraphQL), once the shapes have held up.
+
 ## Later
 
 - Recurrence for events we create: add `recurrence: { rrule: string, exDates: LocalDate[] } | null` to `CalendarEventSchema`, with overrides as separate versions keyed by recurrence id. Not needed for school mail.
 - `VALARM` reminders, tied to the planned nag levels on tasks.
-- Writing to more than one calendar (a kid's own calendar) is already supported by `calendarConnector` in the link key.
+- Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
+- Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
 
 ## Left to the builder
 
-- `ical.js` vs `ical-generator` (must generate `VTIMEZONE`).
-- Where `isIanaZone` lives and how it validates (`Intl.supportedValuesOf("timeZone")` vs a try/catch on `DateTimeFormat`).
-- The migration adding `Household.timeZone` and `CalendarLink` follows the repo rule: add-only, compatible with the previous release.
+- Where the server-side calendar code lives.
+- The migration adding `Household.timeZone` and the appointment tables follows the repo rule: add-only, compatible with the previous release.
+- Order: the chat rooms work is changing `packages/schema`, including the event envelope. Start from `main` once it lands, or stack on it.
