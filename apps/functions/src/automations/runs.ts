@@ -26,9 +26,15 @@ function actionTypes(config: unknown): string[] {
   return parsed.success ? parsed.data.actions.sort((a, b) => a.order - b.order).map(({ action }) => action.type) : [];
 }
 
-type InstanceState = { status: AutomationInstanceStatus; error: string | null };
+type InstanceState = { status: AutomationInstanceStatus; error: string | null; updatedAt: Date };
 
-function toRun(id: string, records: CloudEvent[], instance: InstanceState | undefined): AutomationRun | null {
+/**
+ * How long to wait for a finished run's last records. The runner marks the instance finished just before it writes them,
+ * and the app stops asking about a finished run, so one shown too soon would never get its results.
+ */
+const LAST_RECORDS_MS = 30_000;
+
+function toRun(id: string, records: CloudEvent[], instance: InstanceState | undefined, now: Date): AutomationRun | null {
   const first = records.find((event) => event.type === RUN_STARTED);
   const start = RunStartedDataSchema.safeParse(first?.data);
   if (!first || !start.success) return null;
@@ -37,7 +43,8 @@ function toRun(id: string, records: CloudEvent[], instance: InstanceState | unde
   const end = RunFinishedDataSchema.safeParse(last?.data).data;
   // The instance decides: a record that couldn't be written must not leave a finished run looking stuck.
   // With neither, nothing says it is still going: "running" would be shown, and asked about again, for good.
-  const status = instance?.status ?? end?.status ?? "failed";
+  const writing = !last && instance !== undefined && now.getTime() - instance.updatedAt.getTime() < LAST_RECORDS_MS;
+  const status = writing ? "running" : (instance?.status ?? end?.status ?? "failed");
 
   const finished = new Map(
     records.flatMap((event) => {
@@ -45,14 +52,15 @@ function toRun(id: string, records: CloudEvent[], instance: InstanceState | unde
       return data ? [[data.position, { ...data, finishedAt: event.time }] as const] : [];
     }),
   );
-  const current = status === "running" ? Math.max(-1, ...finished.keys()) + 1 : null;
+  const failed = [...finished.values()].some((action) => action.status === "failed");
+  const current = status === "running" && !failed ? Math.max(-1, ...finished.keys()) + 1 : null;
 
   return {
     id,
     status,
     startedAt: first.time,
     finishedAt: last?.time ?? null,
-    error: end?.error ?? instance?.error ?? null,
+    error: end?.error ?? (writing ? null : instance?.error) ?? null,
     trigger: { type: start.data.eventType, data: start.data.eventData },
     actions: actionTypes(start.data.config).map((type, position) => {
       const done = finished.get(position);
@@ -77,13 +85,13 @@ function toRun(id: string, records: CloudEvent[], instance: InstanceState | unde
 }
 
 /** Put runs together from their records, keeping the order the runs come in. A run with no start record is left out. */
-export function toRuns(events: CloudEvent[], instances: ReadonlyMap<string, InstanceState>): AutomationRun[] {
+export function toRuns(events: CloudEvent[], instances: ReadonlyMap<string, InstanceState>, now: Date): AutomationRun[] {
   const byRun = new Map<string, CloudEvent[]>();
   for (const event of events) {
     if (!event.subject) continue;
     byRun.set(event.subject, [...(byRun.get(event.subject) ?? []), event]);
   }
-  return [...byRun].flatMap(([id, records]) => toRun(id, records, instances.get(id)) ?? []);
+  return [...byRun].flatMap(([id, records]) => toRun(id, records, instances.get(id), now) ?? []);
 }
 
 export type RunsDeps = { prisma: PrismaClient; store: FileStore };
@@ -96,11 +104,11 @@ export async function listRuns({ prisma, store }: RunsDeps, caller: Caller, id: 
   // A run's id is its instance's. Postgres refuses the whole query for one that isn't a UUID.
   const events = records.filter((event) => z.uuid().safeParse(event.subject).success);
   const ids = [...new Set(events.map((event) => event.subject!))];
-  const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids }, definitionId: automation.id }, select: { id: true, status: true, error: true } });
+  const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids }, definitionId: automation.id }, select: { id: true, status: true, error: true, updatedAt: true } });
   const instances = rows.flatMap((row) => {
     // Without a status we know, the run's own records decide.
     const status = AutomationInstanceStatusSchema.safeParse(row.status);
-    return status.success ? [[row.id, { status: status.data, error: row.error }] as const] : [];
+    return status.success ? [[row.id, { status: status.data, error: row.error, updatedAt: row.updatedAt }] as const] : [];
   });
-  return toRuns(events, new Map(instances));
+  return toRuns(events, new Map(instances), new Date());
 }

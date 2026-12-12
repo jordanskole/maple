@@ -66,6 +66,15 @@ describe.skipIf(!process.env.DATABASE_URL)("GET /v1/automations/:id/runs (local 
     expect(z.array(AutomationRunSchema).parse(await res.json()).map((run) => run.id)).toEqual([runIds[1], runIds[0]]);
   });
 
+  it("shows a run as running while its last records are still being written", async () => {
+    const statusOf = async () => z.array(AutomationRunSchema).parse(await (await get(automationId, home.parentId)).json()).find((run) => run.id === runIds[1])!.status;
+    await prisma.automationInstance.update({ where: { id: runIds[1] }, data: { status: "done" } });
+    expect(await statusOf()).toBe("running");
+    // They never came: the instance is right.
+    await prisma.automationInstance.update({ where: { id: runIds[1] }, data: { updatedAt: new Date(Date.now() - 60_000) } });
+    expect(await statusOf()).toBe("done");
+  });
+
   it("takes a run's status only from this automation's own instances", async () => {
     const other = await prisma.automationDefinition.create({
       data: { householdId: home.id, name: "other", createdById: home.parentId, versions: { create: { version: 1, config: {} } } },
