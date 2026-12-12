@@ -1,0 +1,105 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { App } from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { describe, expect, it } from "vitest";
+import { addStacks } from "../lib/app.js";
+import { viewerRequestCode, WebStack } from "../lib/web-stack.js";
+
+const env = { account: "000000000000", region: "us-east-2" };
+const certificateArn = "arn:aws:acm:us-east-1:000000000000:certificate/11111111-2222-3333-4444-555555555555";
+const siteDir = fs.mkdtempSync(path.join(os.tmpdir(), "maple-site-"));
+fs.mkdirSync(path.join(siteDir, "assets"));
+fs.writeFileSync(path.join(siteDir, "_shell.html"), "<html></html>");
+fs.writeFileSync(path.join(siteDir, "assets/app-abc.js"), "1");
+
+const app = new App();
+const template = Template.fromStack(new WebStack(app, "TestWeb", { env, domain: "maple.example", certificateArn, siteDir }));
+const assembly = app.synth();
+
+describe("WebStack", () => {
+  it("keeps the bucket private", () => {
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+    template.resourceCountIs("AWS::CloudFront::OriginAccessControl", 1);
+  });
+
+  it("serves the domain and www over HTTPS with the given certificate", () => {
+    template.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: {
+        Aliases: ["maple.example", "www.maple.example"],
+        ViewerCertificate: { AcmCertificateArn: certificateArn, MinimumProtocolVersion: "TLSv1.2_2021" },
+        DefaultCacheBehavior: {
+          ViewerProtocolPolicy: "redirect-to-https",
+          FunctionAssociations: [Match.objectLike({ EventType: "viewer-request" })],
+        },
+      },
+    });
+  });
+
+  it("uploads hashed assets to cache for good, and pages to check every time", () => {
+    const uploads = Object.values(template.findResources("Custom::CDKBucketDeployment")).map((r) => r.Properties);
+    const files = (upload: (typeof uploads)[number]) =>
+      fs.readdirSync(path.join(assembly.directory, `asset.${upload.SourceObjectKeys[0].replace(".zip", "")}`), { recursive: true });
+    const cache = (upload: (typeof uploads)[number]) => upload.SystemMetadata["cache-control"];
+    expect(uploads).toHaveLength(2);
+    const assets = uploads.find((u) => cache(u).includes("immutable"))!;
+    const pages = uploads.find((u) => u !== assets)!;
+    expect(files(assets).sort()).toEqual(["assets", path.join("assets", "app-abc.js")]);
+    expect(files(pages)).toEqual(["_shell.html"]);
+    expect(cache(pages)).toBe("max-age=0, must-revalidate");
+    expect(assets.Prune).toBe(false);
+    expect(pages.Prune).toBe(false);
+    expect(pages.DistributionPaths).toEqual(["/*"]);
+  });
+
+  it("refuses a certificate outside us-east-1", () => {
+    const wrong = certificateArn.replace("us-east-1", "us-east-2");
+    expect(() => new WebStack(new App(), "Bad", { env, domain: "maple.example", certificateArn: wrong, siteDir })).toThrow(/us-east-1/);
+  });
+});
+
+describe("the viewer request function", () => {
+  const handler = new Function(`${viewerRequestCode("maple.example")}; return handler;`)();
+  const run = (uri: string, host = "maple.example") => handler({ request: { uri, headers: { host: { value: host } } } });
+
+  it.each(["/", "/team", "/automations/new", "/team/"])("serves the shell for %s", (uri) => {
+    expect(run(uri).uri).toBe("/_shell.html");
+  });
+  it("leaves files alone", () => {
+    expect(run("/assets/app-abc.js").uri).toBe("/assets/app-abc.js");
+  });
+  it("redirects www to the domain, keeping the path", () => {
+    const response = run("/team", "www.maple.example");
+    expect(response.statusCode).toBe(301);
+    expect(response.headers.location.value).toBe("https://maple.example/team");
+  });
+});
+
+describe("addStacks", () => {
+  const stacks = (context: Record<string, string>) => {
+    const app = new App({ context: { "aws:cdk:bundling-stacks": [], ...context } });
+    addStacks(app);
+    return app;
+  };
+  const ids = (app: App) => app.node.children.map((child) => child.node.id);
+
+  it("adds MapleWeb only with web=on", () => {
+    expect(ids(stacks({ webDomain: "maple.example" }))).not.toContain("MapleWeb");
+    expect(() => stacks({ web: "on" })).toThrow(/webDomain/);
+  });
+
+  it("makes the domain a sign-in URL", () => {
+    const identity = stacks({ webDomain: "maple.example" }).node.findChild("MapleIdentity");
+    Template.fromStack(identity as never).hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      CallbackURLs: ["http://localhost:3000/", "https://maple.example/"],
+    });
+  });
+});
