@@ -236,7 +236,7 @@ chatEventsBefore(store: FileStore, room: RoomRef, range: { before: Date; roomCre
   Promise<{ events: CloudEvent[]; from: Date; atStart: boolean }>
 ```
 
-Values: a read returns at most **500** events. `chatEventsAfter` starts **60 seconds** before the given id and returns the oldest 500. `chatEventsBefore` opens a **14-day** window and doubles it until it holds **50** events, passes `to` if given, or reaches `roomCreatedAt`; it returns the newest 500, with `from` at the oldest one returned when it had to cut.
+Values: a read returns at most **500** events. `chatEventsAfter` starts **60 seconds** before the given id and returns the oldest 500. `chatEventsBefore` opens a **14-day** window and doubles it until it holds **50** events, passes `to` if given, or reaches `roomCreatedAt`; it returns the newest 500, with `from` one millisecond after the oldest one returned when it had to cut, so the next read (which stops before `before`) takes in any other event of that millisecond.
 
 `exists` on S3 is a `ListObjectsV2` with `Prefix: key, MaxKeys: 1`, not a `HeadObject`: the function may list only under its prefix, and without a general list permission S3 answers 403, not 404, for a missing file.
 
@@ -429,7 +429,6 @@ keepOnly(memberId: string | null): Promise<void>   // deletes every other member
 createEventTable(sql: Sql): Promise<{
   merge(events: readonly CloudEvent[]): Promise<void>
   ofRoom(roomId: string): Promise<CloudEvent[]>
-  newestIds(): Promise<Record<string, string>>
   keepRooms(roomIds: readonly string[]): Promise<void>
 }>
 
@@ -455,7 +454,8 @@ createChatStore(deps: { memberId; api: ChatApi; openTable: () => Promise<EventTa
 - Pin `@duckdb/duckdb-wasm` to `1.33.1-dev57.0`. Ship only the `eh` build (wasm and worker, through Vite `?url` imports). On opening, run `SET autoinstall_known_extensions=false` and `SET autoload_known_extensions=false`.
 - The table's columns come from `Object.keys(CloudEventSchema.shape)`, all `VARCHAR`, `id` the primary key, `data` as JSON text. Merge is `INSERT OR IGNORE` in one transaction. No foreign key.
 - **One way in:** a single private `receive(events)` merges, refolds the rooms touched, notifies, and schedules a cache write a second later. Cache, sync, older pages and the answers to post and react all go through it. `threadStarts` do too, but they never move a room's `from`.
-- **The cache** is one JSON file, `chat.json`: `{ v: 1, rooms: { [id]: { from, atStart } }, events }`, parsed with Zod, the newest 2,000 events a room. Anything that doesn't parse is ignored.
+- **The sync cursor** of a room is the newest event id that a **page or a sync** brought, kept beside `from`. Never take it from the table: posting while behind puts your own newer event there, and a cursor past it would skip everyone else's messages from before it for good.
+- **The cache** is one JSON file, `chat.json`: `{ v: 1, rooms: { [id]: { from, atStart, cursor } }, events }`, parsed with Zod, the newest 2,000 events a room. Anything that doesn't parse is ignored.
 - Each failed sync doubles the wait, up to 60 seconds, and sets `offline`; a success resets both. Only one sync runs at a time.
 - A room no longer in a sync leaves the table, the state and the cache.
 - `sessionStore` gains `onMember: (memberId: string | null) => void`, called with the id once a session is signed in and with null when signed out. `SessionProvider` passes `keepOnly`. It must **not** go through `clearCache`, which also runs on an ordinary page load.
@@ -464,7 +464,7 @@ createChatStore(deps: { memberId; api: ChatApi; openTable: () => Promise<EventTa
 
 ```ts
 // eventTable
-"works with extension loading off"; "merging an event twice keeps one"; "gives each room's newest id"
+"works with extension loading off"; "merging an event twice keeps one"
 "keeps quotes, newlines and emoji in data"
 // chatStore
 "shows the cache before the first sync answers"
@@ -476,6 +476,7 @@ createChatStore(deps: { memberId; api: ChatApi; openTable: () => Promise<EventTa
 "waits longer after each failure, and says it is offline"
 "asks again at once when a sync says there is more"
 "an old thread's first message doesn't count as history loaded"
+"after posting while offline, the next sync still brings what others sent before it"
 "ignores an answer that arrives after stop()"
 // privateCache, with an in-memory stand-in for navigator.storage
 "keepOnly(me) leaves my files and deletes others'"; "does nothing without OPFS"

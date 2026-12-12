@@ -1,9 +1,11 @@
 ---
-status: open
-owner: product
+status: resolved
+owner: jordan
 opened: 2026-12-06
 ---
 # What is the primary chat interface?
+
+**Resolved:** see decisions.md, 2026-12-12 Chat is our own. Still to come: push delivery (the next step) and notifications.
 
 **Why it matters:** It's how the family talks to the system day to day; it shapes notifications, multi-user identity, and how agents post.
 
