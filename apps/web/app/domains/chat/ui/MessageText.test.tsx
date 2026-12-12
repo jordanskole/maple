@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import MessageText from "./MessageText";
 
 afterEach(cleanup);
@@ -147,5 +147,104 @@ describe("links", () => {
     const container = show(body);
     expect(container.querySelector("a, strong")).toBeNull();
     expect(container.textContent).toContain(body.split("\n")[0]);
+  });
+});
+
+describe("line breaks", () => {
+  it("never shows one typed line break as two", () => {
+    const paragraph = show("a\nb").querySelector("p");
+    expect(paragraph?.querySelectorAll("br")).toHaveLength(1);
+    // A "\n" left after the <br> shows as a second break wherever the paragraph keeps white space.
+    expect(paragraph ? getComputedStyle(paragraph).whiteSpace : "").not.toMatch(/pre/);
+  });
+
+  it("keeps the lines and the runs of spaces of text shown as typed", () => {
+    const paragraph = show("<div>\n  hi  there\n</div>").querySelector("p");
+    expect(paragraph?.querySelectorAll("br")).toHaveLength(2);
+    expect(paragraph?.textContent?.replace(/\n/g, "").replace(/\u00a0/g, " ")).toBe("<div>  hi  there</div>");
+  });
+});
+
+describe("what the box and the fence show", () => {
+  it("puts a task item's box in the same paragraph as its first text", () => {
+    const item = show("- [ ] # h").querySelector("li");
+    expect(item?.querySelectorAll("p").length ?? 0).toBeLessThanOrEqual(1);
+    expect(item?.textContent).toBe("[ ] # h");
+  });
+
+  it.each(["```\n```", "```ts\n```", "~~~\n~~~"])("shows the empty fence %j as typed", (body) => {
+    const container = show(body);
+    expect(container.querySelector("pre")).toBeNull();
+    expect(container.textContent?.replace(/\n/g, "")).toBe(body.replace(/\n/g, ""));
+  });
+
+  it("still renders a fence with something in it", () => {
+    expect(show("```\nx\n```").querySelector("pre")?.textContent).toBe("x\n");
+  });
+});
+
+describe("a quote's or list's own prefix", () => {
+  it("does not show a quote's marker twice", () => {
+    const quote = show("> | a |\n> |---|").querySelector("blockquote");
+    expect(quote?.textContent?.replace(/\n/g, "")).toBe("| a ||---|");
+  });
+
+  it("does not show a list item's indent or a nested quote's markers twice", () => {
+    const item = show("- <div>\n  hi\n  </div>").querySelector("li");
+    expect(item?.textContent?.replace(/\n/g, "")).toBe("<div>hi</div>");
+    const nested = show("> - <div>\n>   hi\n>   </div>").querySelector("li");
+    expect(nested?.textContent?.replace(/\n/g, "")).toBe("<div>hi</div>");
+  });
+
+  it("never removes a character that was typed as content", () => {
+    const quote = show("> <div>\n> > x\n> </div>").querySelector("blockquote");
+    expect(quote?.textContent?.replace(/\n/g, "")).toBe("<div>> x</div>");
+  });
+});
+
+describe("deep nesting", () => {
+  const NESTED = ["- ".repeat(1000), "> ".repeat(3000), "1. ".repeat(3000), "> - ".repeat(1000)].map((s) => s + "x");
+
+  it.each(NESTED)("shows %#: the body as plain text, and the next message still shows", (body) => {
+    expect(body.length).toBeLessThanOrEqual(16_000);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { container } = render(
+      <ChakraProvider value={defaultSystem}>
+        <MessageText body={body} />
+        <MessageText body="**next**" />
+      </ChakraProvider>,
+    );
+    log.mockRestore();
+    expect(container.textContent).toContain(body);
+    expect(container.querySelector("strong")?.textContent).toBe("next");
+  });
+
+  it("logs nothing that holds the message's text", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    show("> ".repeat(3000) + "secret");
+    const logged = JSON.stringify(log.mock.calls.map((call) => call.map(String)));
+    log.mockRestore();
+    expect(logged).not.toContain("secret");
+  });
+
+  it("recovers when the body changes from too deep to fine", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const ui = (body: string) => (
+      <ChakraProvider value={defaultSystem}>
+        <MessageText body={body} />
+      </ChakraProvider>
+    );
+    const { container, rerender } = render(ui("> ".repeat(3000) + "x"));
+    expect(container.querySelector("blockquote")).toBeNull();
+    rerender(ui("**fine**"));
+    log.mockRestore();
+    expect(container.querySelector("strong")?.textContent).toBe("fine");
+  });
+
+  it("renders nesting just under the limit in good time", () => {
+    const start = performance.now();
+    const container = show("1. ".repeat(700) + "x");
+    expect(container.querySelector("ol")).not.toBeNull();
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
