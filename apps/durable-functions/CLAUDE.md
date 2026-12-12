@@ -1,12 +1,16 @@
 # @maple/durable-functions
 
-The automation runner: Prior Art's three layers (timer client → per-household dispatcher → per-run reactor), ported to AWS Lambda durable functions. Design: `docs/superpowers/specs/2026-12-08-durable-functions-design.md`.
+The automation runner: Prior Art's three layers (timer client → per-household dispatcher → per-run reactor), ported to AWS Lambda durable functions. Schedules come in another way: EventBridge Scheduler (or "Run now" in the app) → `starter.ts` → reactor. Design: `docs/superpowers/specs/2026-12-08-durable-functions-design.md`.
 
 ## Rules
 
 - **The seam.** The reactor and dispatcher are plain functions over `RunContext` (`src/run/types.ts`). Only `src/adapters/aws-durable/**` (and the local-runner and cloud test folders) may import `@aws/durable-execution-sdk-js*`; ESLint enforces it.
 - **Determinism.** Outside `ctx.step`, no I/O, no clock reads, no random ids. Step names must be stable across replays.
 - **Test entries stay in the runner.** `src/test-entries.ts` holds the `Maple.Test.Triggered` event and the `logNote`/`failAlways` stubs. `runnerLibraries({ testEntries })` adds them for tests and for a stack deployed with `-c testEntries=on`; the shipped libraries (`@maple/library`), which drive the builder, never contain them. The reactor runs an action with its own `run`, and fails one whose result doesn't match its `output`.
+- **The run log.** The reactor appends a record when a run starts, after each action and when it ends (`records/recorder.ts`), each in its own step, so a retried write never repeats an action. A write that fails for good never stops the automation: the run fails at the end with "Run log incomplete".
+- **The starter asks the database, not the schedule**, so a schedule left behind does nothing.
+- **Only the reactor may import `@maple/datasets`** (through `reactor-deps.ts`): it brings DuckDB, which the other Lambdas don't have.
+- **`./local` is for the local API**: the same starter and reactor in its process, with waits that finish at once.
 - **XState runs only in `runMachine`** (`src/machine/run-machine.ts`), as an ephemeral actor. The snapshot is saved to `AutomationInstance` after every machine step.
 - **Execution names** are limited by Lambda to 1–64 characters of `[A-Za-z0-9_-]`. Reactor runs are `reactor-` plus a SHA-256 prefix of `{definitionId}:{eventId}`, so an edit never runs an event again; dispatcher runs are `dispatch-{householdId}-{epochSeconds}`.
 
