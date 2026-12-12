@@ -28,6 +28,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
   // Every start, sign-in, switch, retry and sign-out takes the next number. Anything that comes back to an older one,
   // such as a 401 for the person before, is ignored.
   let latest = 0;
+  let latestRefresh = 0;
+  let api: ApiClient | undefined;
   /** Whose session this is, from the stored sign-in it began with. */
   let memberId: string | undefined;
   const listeners = new Set<() => void>();
@@ -35,6 +37,12 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
   function set(next: SessionState) {
     state = next;
     for (const listener of listeners) listener();
+  }
+
+  /** The API's word on the signed-in person, over what the provider knows of them. */
+  function signedIn(session: Session, members: SignInChoice[]): SessionState {
+    const me = { memberId: session.memberId, displayName: session.displayName };
+    return { status: "signed-in", session, members: members.map((choice) => (choice.memberId === me.memberId ? { ...choice, ...me } : choice)) };
   }
 
   async function begin(change?: (provider: IdentityProvider) => Promise<unknown>): Promise<void> {
@@ -59,7 +67,7 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
 
       // Takes the previous person's screens down before their cache is cleared.
       set({ status: "loading" });
-      const api = openApi({
+      api = openApi({
         memberId: identity.memberId,
         // Only this member's sign-in: if another tab has replaced it, this starts again as whoever is there now.
         onUnauthenticated: ifCurrent(() => begin((p) => p.signOut({ memberId: identity.memberId }))),
@@ -68,12 +76,7 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
       const session = await api.request("GET", "/v1/me", { schema: SessionSchema });
       if (isStale()) return;
       clearCache();
-      const me = { memberId: session.memberId, displayName: session.displayName };
-      set({
-        status: "signed-in",
-        session,
-        members: choices.map((choice) => (choice.memberId === me.memberId ? { ...choice, ...me } : choice)),
-      });
+      set(signedIn(session, choices));
     } catch (error) {
       if (isStale()) return;
       backend?.closeApi();
@@ -102,6 +105,20 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
       if (turn === latest && stored?.memberId !== memberId) await begin();
     },
     retry: () => begin(),
+    /**
+     * Read the same person's name and permissions again, without disturbing the page. The current session stays if that
+     * fails, and an answer that comes back to a newer start or refresh is ignored. The client reports a 401 or a changed
+     * session as it does for any request.
+     */
+    async refresh() {
+      if (!api || state.status !== "signed-in") return;
+      const turn = latest;
+      const mine = ++latestRefresh;
+      const session = await api.request("GET", "/v1/me", { schema: SessionSchema }).catch(() => null);
+      if (!session || turn !== latest || mine !== latestRefresh) return;
+      if (state.status !== "signed-in" || state.session.memberId !== session.memberId) return;
+      set(signedIn(session, state.members));
+    },
     /** Sign in, or switch, to a member; a provider with its own sign-in page ignores the id. */
     signIn: (memberId?: string) => begin((provider) => provider.signIn({ memberId })),
     signOut: () => begin((provider) => provider.signOut()),

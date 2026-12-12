@@ -7,7 +7,7 @@ import TeamDialog from "./TeamDialog";
 import TextField from "./TextField";
 
 export default function RenameDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
-  const { session, reload } = useSession();
+  const { session, refresh } = useSession();
   const rename = useRenameMember();
   const [displayName, setDisplayName] = useState(member.displayName);
   const { message, fields } = readError(rename.error, ["displayName"]);
@@ -15,7 +15,7 @@ export default function RenameDialog({ member, onClose }: { member: TeamMember; 
   function renamed() {
     onClose();
     // The session holds your own name, which the header and chat show.
-    if (member.id === session.memberId) void reload();
+    if (member.id === session.memberId) void refresh();
   }
 
   return (

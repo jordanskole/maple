@@ -45,7 +45,7 @@ export default function SessionProvider({
       member: { memberId: session.memberId, displayName: session.displayName },
       members,
       can: (permission) => hasPermission(session.permissions, permission),
-      reload: store.retry,
+      refresh: store.refresh,
       signOut: store.signOut,
       switchTo: store.signIn,
     };
