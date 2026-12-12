@@ -82,6 +82,15 @@ describe.skipIf(!process.env.DATABASE_URL)("GET /v1/automations/:id/runs (local 
     expect(runs.find((run) => run.id === runId)?.status).toBe("failed");
   });
 
+  it("leaves out a record whose run id isn't one, and still shows the rest", async () => {
+    const time = "2026-12-14T14:00:00.000Z";
+    const data = { name: "x", version: 1, config: {}, eventId: "e", eventSource: "/s", eventType: "Core.Schedule.Fired", eventData: {} };
+    await appendRunEvent(localFileStore(dir), createRunEvent({ householdId: home.id, automationId, runId: "not-a-uuid" }, 0, time, RUN_STARTED, data), time);
+    const res = await get(automationId, home.parentId);
+    expect(res.status).toBe(200);
+    expect(z.array(AutomationRunSchema).parse(await res.json()).map((run) => run.id)).toEqual(expect.arrayContaining(runIds));
+  });
+
   it("is 403 for a kid, and 404 for another household or a malformed id", async () => {
     const other = await households.create();
     expect((await get(automationId, home.kidId)).status).toBe(403);

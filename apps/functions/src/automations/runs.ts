@@ -92,8 +92,10 @@ export type RunsDeps = { prisma: PrismaClient; store: FileStore };
 export async function listRuns({ prisma, store }: RunsDeps, caller: Caller, id: string): Promise<AutomationRun[]> {
   // Checks the household before the id goes into a path.
   const automation = await findAutomation(prisma, caller, id);
-  const events = await latestRunEvents(store, { householdId: caller.householdId, automationId: automation.id, limit: RUNS_SHOWN });
-  const ids = [...new Set(events.flatMap((event) => event.subject ?? []))];
+  const records = await latestRunEvents(store, { householdId: caller.householdId, automationId: automation.id, limit: RUNS_SHOWN });
+  // A run's id is its instance's. Postgres refuses the whole query for one that isn't a UUID.
+  const events = records.filter((event) => z.uuid().safeParse(event.subject).success);
+  const ids = [...new Set(events.map((event) => event.subject!))];
   const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids }, definitionId: automation.id }, select: { id: true, status: true, error: true } });
   const instances = rows.flatMap((row) => {
     // Without a status we know, the run's own records decide.
