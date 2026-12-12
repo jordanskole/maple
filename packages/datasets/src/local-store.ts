@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FileStore } from "./file-store.js";
 
@@ -20,7 +20,7 @@ export function localFileStore(dir: string): FileStore {
       await writeFile(partial, body);
       await rename(partial, file);
     },
-    async list(prefix) {
+    async list(prefix, range = {}) {
       const folder = resolve(prefix);
       const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return [];
@@ -29,7 +29,15 @@ export function localFileStore(dir: string): FileStore {
       return entries
         .filter((entry) => entry.isFile() && !entry.name.endsWith(".partial"))
         .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
+        .filter((key) => (range.after === undefined || key > range.after) && (range.before === undefined || key < range.before))
         .sort();
+    },
+    async exists(key) {
+      const info = await stat(resolve(key)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+        throw error;
+      });
+      return info?.isFile() ?? false;
     },
     get: async (key) => readFile(resolve(key)),
   };
