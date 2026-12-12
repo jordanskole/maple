@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   AdminCreateUserCommand,
   AdminDisableUserCommand,
@@ -17,6 +17,9 @@ function toUser(user: UserType | undefined): CognitoUser | null {
   const sub = attribute("sub");
   return user?.Username && sub ? { username: user.Username, sub, preferredUsername: attribute("preferred_username") ?? null } : null;
 }
+
+/** A random password that meets Cognito's default policy: upper, lower, digit and symbol. */
+export const generatePassword = () => `${randomBytes(12).toString("base64url")}-Aa1`;
 
 /** The MapleIdentity user pool. Never logs or returns a password. */
 export function cognitoAccountStore(options: { userPoolId: string; region?: string }): AccountStore {

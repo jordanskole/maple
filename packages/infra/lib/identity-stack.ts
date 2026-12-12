@@ -19,6 +19,9 @@ export type IdentityStackProps = StackProps & { webUrls: string[] };
  * keyed on this pool's `sub`: the pool is retained, never replaced.
  */
 export class IdentityStack extends Stack {
+  readonly userPool: cognito.UserPool;
+  readonly webClient: cognito.UserPoolClient;
+
   constructor(scope: Construct, id: string, props: IdentityStackProps) {
     super(scope, id, props);
 
@@ -84,6 +87,9 @@ export class IdentityStack extends Stack {
       clientId: client.userPoolClientId,
       useCognitoProvidedValues: true,
     });
+
+    this.userPool = pool;
+    this.webClient = client;
 
     new CfnOutput(this, "UserPoolId", { value: pool.userPoolId });
     new CfnOutput(this, "UserPoolClientId", { value: client.userPoolClientId });

@@ -10,6 +10,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@hono/aws-lambda": "^1.0.2",
     "@hono/node-server": "^2.1.11",
     "@maple/identity": "*",
     "@maple/prisma": "*",
@@ -19,6 +20,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15"
   }
 }

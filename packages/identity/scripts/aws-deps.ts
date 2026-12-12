@@ -1,8 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { CloudFormationClient, DescribeStacksCommand } from "@aws-sdk/client-cloudformation";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { createMember, createPrismaClient, ensureStarterRoles, findMember } from "@maple/prisma";
-import { cognitoAccountStore } from "../src/aws/cognito-accounts.js";
+import { cognitoAccountStore, generatePassword } from "../src/aws/cognito-accounts.js";
 import { prismaLinkStore } from "../src/aws/database.js";
 import type { Accounts, MemberDeps } from "../src/aws/accounts.js";
 
@@ -48,8 +47,7 @@ export async function awsAccountDeps(): Promise<{ accounts: Accounts; members: M
     accounts: {
       store: cognitoAccountStore({ userPoolId, region: REGION }),
       links: prismaLinkStore(prisma),
-      // Meets Cognito's default policy: upper, lower, digit and symbol.
-      generatePassword: () => `${randomBytes(12).toString("base64url")}-Aa1`,
+      generatePassword,
     },
     members: {
       roleExists: async (householdId, name) => (await prisma.role.count({ where: { householdId, name } })) > 0,
