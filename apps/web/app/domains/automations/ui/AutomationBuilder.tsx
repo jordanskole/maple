@@ -29,7 +29,7 @@ function Builder() {
   const step = card === null ? null : card === "trigger" ? draft.trigger : draft.actions[card];
 
   const navigate = useNavigate();
-  const saving = useSaveAutomation(({ id }) => void navigate({ to: "/automations/$id", params: { id } }));
+  const saving = useSaveAutomation(({ id }) => navigate({ to: "/automations/$id", params: { id } }));
 
   function save() {
     if (draft.validation.ok) saving.send({ name: draft.name.trim(), config: draft.validation.config });
