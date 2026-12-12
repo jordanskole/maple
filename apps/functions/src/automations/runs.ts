@@ -36,6 +36,7 @@ function toRun(id: string, records: CloudEvent[], instance: InstanceState | unde
   const last = records.find((event) => event.type === RUN_FINISHED);
   const end = RunFinishedDataSchema.safeParse(last?.data).data;
   // The instance decides: a record that couldn't be written must not leave a finished run looking stuck.
+  // With neither, nothing says it is still going: "running" would be shown, and asked about again, for good.
   const status = instance?.status ?? end?.status ?? "failed";
 
   const finished = new Map(
@@ -93,7 +94,7 @@ export async function listRuns({ prisma, store }: RunsDeps, caller: Caller, id: 
   const automation = await findAutomation(prisma, caller, id);
   const events = await latestRunEvents(store, { householdId: caller.householdId, automationId: automation.id, limit: RUNS_SHOWN });
   const ids = [...new Set(events.flatMap((event) => event.subject ?? []))];
-  const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, error: true } });
+  const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids }, definitionId: automation.id }, select: { id: true, status: true, error: true } });
   const instances = rows.flatMap((row) => {
     // Without a status we know, the run's own records decide.
     const status = AutomationInstanceStatusSchema.safeParse(row.status);

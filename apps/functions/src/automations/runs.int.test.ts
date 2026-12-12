@@ -66,6 +66,22 @@ describe.skipIf(!process.env.DATABASE_URL)("GET /v1/automations/:id/runs (local 
     expect(z.array(AutomationRunSchema).parse(await res.json()).map((run) => run.id)).toEqual([runIds[1], runIds[0]]);
   });
 
+  it("takes a run's status only from this automation's own instances", async () => {
+    const other = await prisma.automationDefinition.create({
+      data: { householdId: home.id, name: "other", createdById: home.parentId, versions: { create: { version: 1, config: {} } } },
+      include: { versions: true },
+    });
+    const runId = randomUUID();
+    await prisma.automationInstance.create({
+      data: { id: runId, definitionId: other.id, versionId: other.versions[0]!.id, householdId: home.id, triggerEventId: runId, snapshot: {}, status: "done", executionName: runId, runId },
+    });
+    const time = "2026-12-13T14:00:00.000Z";
+    const data = { name: "x", version: 1, config: {}, eventId: runId, eventSource: "/s", eventType: "Core.Schedule.Fired", eventData: {} };
+    await appendRunEvent(localFileStore(dir), createRunEvent({ householdId: home.id, automationId, runId }, 0, time, RUN_STARTED, data), time);
+    const runs = z.array(AutomationRunSchema).parse(await (await get(automationId, home.parentId)).json());
+    expect(runs.find((run) => run.id === runId)?.status).toBe("failed");
+  });
+
   it("is 403 for a kid, and 404 for another household or a malformed id", async () => {
     const other = await households.create();
     expect((await get(automationId, home.kidId)).status).toBe(403);
