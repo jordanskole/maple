@@ -20,15 +20,15 @@ import {
   type PrismaClient,
 } from "@maple/prisma";
 import {
+  ADDED_WITHOUT_SIGN_IN,
   canAssign,
   checkManage,
-  PERMISSIONS,
+  MANAGE_PERMISSIONS,
   type CreateMemberRequest,
   type CredentialsResponse,
   type HouseholdRole,
   type ManageAction,
   type ManageResult,
-  type Permission,
   type SetUpSignInRequest,
   type TeamMember,
 } from "@maple/schema";
@@ -39,21 +39,6 @@ import { ApiError } from "../shared/errors.js";
 export type TeamDeps = { prisma: PrismaClient; accounts: Accounts };
 
 type Tx = Prisma.TransactionClient;
-
-/**
- * What each write needs. The routes guard with these lists and the writes check them again in their transaction,
- * so the two cannot drift apart.
- */
-export const WRITE_PERMISSIONS = {
-  add: [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD, PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
-  "set-up-sign-in": [PERMISSIONS.CREATE_MEMBER_HOUSEHOLD],
-  rename: [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  "set-username": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  "assign-roles": [PERMISSIONS.ASSIGN_ROLE_HOUSEHOLD],
-  "reset-password": [PERMISSIONS.UPDATE_MEMBER_HOUSEHOLD],
-  remove: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
-  restore: [PERMISSIONS.REMOVE_MEMBER_HOUSEHOLD],
-} as const satisfies Record<ManageAction | "add", readonly Permission[]>;
 
 // ---- Reading ----
 
@@ -105,9 +90,9 @@ const REFUSALS: Record<Extract<ManageResult, { ok: false }>["reason"], string> =
 };
 
 /** The caller as they are now: 401 if they were removed since the request began, 403 if they lost the permission. */
-async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof WRITE_PERMISSIONS): Promise<Caller> {
+async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof MANAGE_PERMISSIONS): Promise<Caller> {
   const current = await loadCaller(tx, caller.id);
-  assertHolds(current, WRITE_PERMISSIONS[action]);
+  assertHolds(current, MANAGE_PERMISSIONS[action]);
   return current;
 }
 
@@ -176,8 +161,6 @@ async function assertNameFree(tx: Tx, householdId: string, displayName: string, 
 // ---- Writing ----
 // The database and the user pool can fail separately, so each write has an order that is safe to stop in and safe to
 // repeat. The user pool is never called inside a transaction: a transaction can be retried, and would stay open.
-
-const ADDED_WITHOUT_SIGN_IN = "They were added, but sign-in isn't set up yet.";
 
 /**
  * Create a person, then their sign-in. If the sign-in fails they stay listed without one, and `setUpSignIn` finishes
