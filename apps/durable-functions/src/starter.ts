@@ -23,7 +23,8 @@ const ScheduledConfigSchema = z.object({ trigger: z.object({ eventType: z.litera
 
 /**
  * Start one run of one automation. The database decides, not the schedule: a
- * schedule left behind by an automation that is gone, off or changed does nothing.
+ * schedule left behind does nothing once its automation is gone, off or on another
+ * trigger. The time itself is not compared: saving a new one replaces the schedule.
  * Started by hand, an automation runs even while it is off, so it can be tried first.
  */
 export async function runStarter(input: StarterInput, deps: StarterDeps): Promise<{ started: boolean }> {

@@ -46,7 +46,7 @@ export const duckDbBundling = {
   },
 } satisfies NodejsFunctionProps["bundling"];
 
-/** Where the run log's files are in the datasets bucket. */
+/** Where the run log's files are in the datasets bucket. `@maple/datasets` decides; a test checks that this matches. */
 export const RUN_RECORDS_PREFIX = "automation-run-events/";
 
 /** The SecureString parameter holding the Neon pooled connection string. Written by `deploy:secrets`, never by CDK. */

@@ -150,6 +150,7 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
   }
 
   await log.append(RUN_FINISHED, { status: "done", error: null });
+  // The automation did its work, so the instance, which the app shows, stays "done". Failing the execution is the alarm for us.
   if (log.lost() > 0) throw new Error(`Run log incomplete: ${log.lost()} record(s) could not be written`);
 
   return { instanceId: instance.id, status: machine.status };

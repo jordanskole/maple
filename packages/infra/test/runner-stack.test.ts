@@ -1,5 +1,8 @@
+import { runEventKey } from "@maple/datasets";
+import { createRunEvent, RUN_FINISHED } from "@maple/schema";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
+import { RUN_RECORDS_PREFIX } from "../lib/node-function.js";
 import { RunnerStack } from "../lib/runner-stack.js";
 import { statementsFor, unbundledApp } from "./helpers.js";
 
@@ -159,4 +162,11 @@ describe("RunnerStack", () => {
     const realTemplate = Template.fromStack(new RunnerStack(unbundledApp(), "NoEnv", { timerEnabled: false }));
     expect(JSON.stringify(realTemplate.toJSON())).not.toMatch(/\b\d{12}\b/);
   });
+});
+
+it("lets the reactor write where the run log's files go", () => {
+  const ids = { householdId: "0190a000-0000-7000-8000-000000000001", automationId: "0190a000-0000-7000-8000-000000000002", runId: "r" };
+  const time = "2026-12-12T14:00:00.000Z";
+  const key = runEventKey(createRunEvent(ids, 0, time, RUN_FINISHED, { status: "done", error: null }), time);
+  expect(key.startsWith(RUN_RECORDS_PREFIX)).toBe(true);
 });
