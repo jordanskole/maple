@@ -134,7 +134,7 @@ It also asserts that stderr on a refusal contains `worktree`.
 - [ ] **Step 4: Run actionlint** as in Task 2. Expected: no errors.
 - [ ] **Step 5: Commit** `ci(review): review schema and seam changes separately`.
 
-These two jobs fail on this stack's own PRs until the skills are on `main`. They are not required checks; say so in the PR description.
+These two jobs first run on the layer above this one, which has their instructions in its base branch.
 
 ### Task 5: Block new `unknown`s
 

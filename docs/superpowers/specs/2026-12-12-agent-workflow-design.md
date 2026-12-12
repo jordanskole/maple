@@ -101,7 +101,7 @@ A stack of its own: this spec and the plan, then rules and hook, the current rev
 
 Lint merges after the open stack (#25 to #34), which adds seven `unknown`s to the schema package. Merging lint first would fail that stack. The seven are recorded with the rest.
 
-The new reviewers read their instructions from `main`, so they first run on the PR after the one that adds them.
+A reviewer's instructions come from the PR's base branch (section 3), so the new reviewers first run on the layer above the one that adds them.
 
 ## Checks
 
