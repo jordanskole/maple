@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.4.0
+
+### Minor Changes
+
+- a9be239: Host the web app: the `MapleWeb` stack (S3 and CloudFront, on a custom domain), built and deployed on `v*` tags when `WEB_DOMAIN` is set. The API can have its own address too, with `API_DOMAIN`.
+
 ## 0.3.0
 
 ### Minor Changes
