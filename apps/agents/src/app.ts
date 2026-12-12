@@ -73,10 +73,15 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
       throw error;
     }
 
-    // Who is asking comes from the stored agent, never from the request.
-    const actor: Actor = { id: loaded.agent.id, kind: "agent", householdId: loaded.agent.householdId };
-    let asked: Awaited<ReturnType<typeof answerContext>> | null = null;
+    const mayPost = hasPermission(loaded.agent.permissions, "create:message@self");
+    const refusePosting = () => res.status(403).json({ error: "agent may not post messages" });
+
+    let prompt: string;
+    let save: SaveAnswer | undefined;
     if ("roomId" in request) {
+      // Who is asking comes from the stored agent, never from the request.
+      const actor: Actor = { id: loaded.agent.id, kind: "agent", householdId: loaded.agent.householdId };
+      let asked: Awaited<ReturnType<typeof answerContext>>;
       try {
         asked = await answerContext({ prisma, store }, actor, request.roomId, request.messageId);
       } catch (error) {
@@ -86,21 +91,15 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
         }
         throw error;
       }
-      if (!agentsToAnswer(asked.message, asked.room.members).includes(actor.id)) {
+      const { message, history, room } = asked;
+      if (!agentsToAnswer(message, room.members).includes(actor.id)) {
         res.status(409).json({ error: "agent does not answer this message" });
         return;
       }
-    }
-
-    if (!hasPermission(loaded.agent.permissions, "create:message@self")) {
-      res.status(403).json({ error: "agent may not post messages" });
-      return;
-    }
-
-    let prompt: string;
-    let save: SaveAnswer | undefined;
-    if (asked) {
-      const { message, history, room } = asked;
+      if (!mayPost) {
+        refusePosting();
+        return;
+      }
       prompt = buildTranscript(history, memberNames(room.members), loaded.agent.displayName, "last message");
       save = async (final, streamed) => {
         const answer = answerToSave(final, streamed);
@@ -109,7 +108,11 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
         return (await postMessage({ prisma, store }, actor, room.id, data)).id;
       };
     } else {
-      const messages = "messages" in request ? request.messages : [];
+      if (!mayPost) {
+        refusePosting();
+        return;
+      }
+      const { messages } = request;
       const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
       prompt = buildTranscript(messages, names, loaded.agent.displayName);
     }

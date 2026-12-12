@@ -22,6 +22,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { createApp } from "./app.js";
 import type { LoadedAgent } from "./load.js";
 import { RunRegistry } from "./runs.js";
+import { scriptedRun } from "./test-model.js";
 
 const textEvent = (text: string) =>
   ({
@@ -192,7 +193,8 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
   });
 
   it("saves a cut-off answer from what was streamed, marked cut off", async () => {
-    streamFor.mockImplementation(() => stream(textEvent("It is "), textEvent("at"), resultEvent("", "maxTokens")));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    streamFor.mockImplementation((_loaded, _prompt, signal) => scriptedRun(["It is ", "at"], "maxTokens")(signal));
     const { a, helper, roomId } = await pair();
     const question = await postMessage(deps, a, roomId, say("Hello"));
     const final = await finalOf(await start(helper.id, roomId, question.id));

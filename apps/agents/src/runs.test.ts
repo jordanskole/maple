@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
 import { AgentRun, RunRegistry, TooManyRunsError, type Envelope, type SaveAnswer } from "./runs.js";
+import { scriptedRun } from "./test-model.js";
 
 const VERSION_ID = "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7d";
 const MESSAGE_ID = "01a252f3-3410-7c1e-9a2b-6d3f4e5a6b7e";
@@ -302,7 +303,7 @@ describe("RunRegistry with a save", () => {
   it("gives the save what the reader saw, without redacted text", async () => {
     const save = saves();
     const events = [textEvent("The secret"), redactEvent("[removed]"), textEvent(" and more")];
-    await collect(new RunRegistry().start(() => stream(...events, resultEvent("", "maxTokens")), VERSION_ID, save));
+    await collect(new RunRegistry().start(() => stream(...events, resultEvent("", "modelContextWindowExceeded")), VERSION_ID, save));
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: "incomplete", text: "" }), "[removed] and more");
   });
 
@@ -322,5 +323,62 @@ describe("RunRegistry with a save", () => {
     expect(String(log.mock.calls[0]?.[0])).toContain(run.id);
     expect(log.mock.calls[0]?.[1]).toMatchObject({ message: "disk full" });
     expect(log.mock.calls.flat().map(String).join()).not.toContain("Private answer");
+  });
+});
+
+describe("RunRegistry on a real Strands agent", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function finish(produce: ReturnType<typeof scriptedRun>) {
+    const save = vi.fn<SaveAnswer>(async () => MESSAGE_ID);
+    const final = (await collect(new RunRegistry().start(produce, VERSION_ID, save))).at(-1);
+    return { final, saved: save.mock.calls[0] };
+  }
+
+  it("keeps an answer that hits the token limit, as it was streamed", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { final, saved } = await finish(scriptedRun(["A long ", "answer"], "maxTokens"));
+    expect(final).toMatchObject({ status: "incomplete", text: "", agentVersionId: VERSION_ID, messageId: MESSAGE_ID });
+    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "A long answer"]);
+    // The SDK's error carries the partial answer, which must not reach the log.
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]).toEqual([expect.stringContaining("token limit")]);
+  });
+
+  it("keeps only the redacted text of an answer that hits the token limit", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { saved } = await finish(scriptedRun(["The secret"], "maxTokens", "[removed]"));
+    expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "[removed]"]);
+  });
+
+  it("ends the earlier request shape's run as incomplete at the token limit too", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const events = await collect(new RunRegistry().start(scriptedRun(["A long ", "answer"], "maxTokens"), VERSION_ID));
+    expect(events.map((e) => e.type)).toEqual(["text", "text", "final"]);
+    expect(events.at(-1)).toMatchObject({ status: "incomplete", text: "" });
+  });
+
+  // How each reason really arrives: as a result, so `toFinalEvent` maps it.
+  it.each([
+    ["endTurn", "complete", "Some text"],
+    ["stopSequence", "complete", "Some text"],
+    ["modelContextWindowExceeded", "incomplete", "Some text"],
+    ["pauseTurn", "incomplete", "Some text"],
+    ["guardrailIntervened", "blocked", ""],
+    ["contentFiltered", "blocked", ""],
+    ["refusal", "blocked", ""],
+  ])("ends a model that stops for %s as %s", async (stopReason, status, text) => {
+    const { final } = await finish(scriptedRun(["Some ", "text"], stopReason));
+    expect(final).toMatchObject({ status, text });
+  });
+
+  it("ends a cancelled agent as cancelled", async () => {
+    const run = new RunRegistry().start(scriptedRun(["Some text"], "endTurn"), VERSION_ID, async () => null);
+    run.cancel();
+    expect((await collect(run)).at(-1)).toMatchObject({ status: "cancelled" });
   });
 });

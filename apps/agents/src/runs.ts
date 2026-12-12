@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FinalRunEvent, RunEvent } from "@maple/schema";
-import type { AgentStreamEvent } from "@strands-agents/sdk";
-import { createEventMapper, errorFinalEvent, toFinalEvent } from "./publicEvents.js";
+import { MaxTokensError, type AgentStreamEvent } from "@strands-agents/sdk";
+import { createEventMapper, errorFinalEvent, toFinalEvent, tokenLimitFinalEvent } from "./publicEvents.js";
 
 const BUFFER_SIZE = 500; // most recent events kept for replay
 const GRACE_MS = 30_000; // cancel when nobody has listened for this long
@@ -194,9 +194,15 @@ export class RunRegistry {
         run.push(publicEvent);
       }
     } catch (error) {
-      // The full error stays in the server log for the operator; the browser only gets the bare error final.
-      console.error(`run_id=${run.id} | agent run failed`, error);
-      final = errorFinalEvent(agentVersionId);
+      if (error instanceof MaxTokensError) {
+        // Not the error itself: it holds the partial answer, and no message body is logged.
+        console.warn(`run_id=${run.id} | agent run stopped at the model's token limit`);
+        final = tokenLimitFinalEvent(agentVersionId);
+      } else {
+        // The full error stays in the server log for the operator; the browser only gets the bare error final.
+        console.error(`run_id=${run.id} | agent run failed`, error);
+        final = errorFinalEvent(agentVersionId);
+      }
     } finally {
       clearTimeout(deadline);
       clearTimeout(graceTimer);
