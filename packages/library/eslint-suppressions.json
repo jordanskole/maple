@@ -1,0 +1,7 @@
+{
+  "src/weather/open-meteo.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

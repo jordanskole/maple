@@ -5,6 +5,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const UNTYPED =
+  "Give this a type. Parse data we do not control with a Zod schema where it arrives (.claude/rules/workflow.md).";
+
 export default tseslint.config(
   {
     ignores: [
@@ -31,6 +34,29 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    // Types at the seams: no new `unknown` (explicit `any` is already an error above).
+    // Error callbacks and catch clauses are allowed, because JavaScript can throw
+    // anything. Older uses are recorded in each workspace's eslint-suppressions.json.
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/test/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "TSUnknownKeyword" +
+            ":not(CallExpression[callee.property.name='catch'] > :function > Identifier.params > TSTypeAnnotation > TSUnknownKeyword)" +
+            ":not(CatchClause > Identifier.param > TSTypeAnnotation > TSUnknownKeyword)",
+          message: UNTYPED,
+        },
+        {
+          selector: "CallExpression[callee.object.name='z'][callee.property.name=/^(unknown|any)$/]",
+          message: UNTYPED,
+        },
       ],
     },
   },

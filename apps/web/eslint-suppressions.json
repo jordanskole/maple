@@ -1,0 +1,52 @@
+{
+  "app/domains/automations/api/client.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "app/domains/automations/hooks/describe.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "app/domains/automations/hooks/mutations.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "app/domains/automations/hooks/settingsFields.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "app/domains/automations/ui/ActionResult.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "app/domains/automations/ui/SettingInput.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "app/domains/automations/ui/testApp.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "app/domains/chat/api/runs.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "app/domains/identity/hooks/sessionStore.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "app/lib/readError.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  }
+}

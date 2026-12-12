@@ -1,0 +1,32 @@
+{
+  "src/api/automations.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/api/errors.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/automations/definition.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "src/automations/machine.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/events/cloud-event.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/events/run-events.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  }
+}
