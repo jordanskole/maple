@@ -1,5 +1,6 @@
 // The team's logic. It does not import Hono, so the routes stay thin and this can be tested without HTTP.
 import {
+  AccountError,
   assertAccountAvailable,
   changeUsername,
   disableAccount,
@@ -176,9 +177,11 @@ async function assertNameFree(tx: Tx, householdId: string, displayName: string, 
 // The database and the user pool can fail separately, so each write has an order that is safe to stop in and safe to
 // repeat. The user pool is never called inside a transaction: a transaction can be retried, and would stay open.
 
+const ADDED_WITHOUT_SIGN_IN = "They were added, but sign-in isn't set up yet.";
+
 /**
  * Create a person, then their sign-in. If the sign-in fails they stay listed without one, and `setUpSignIn` finishes
- * the job.
+ * the job. The error says so, because adding them again would only answer that the name is in use.
  */
 export async function addMember(deps: TeamDeps, caller: Caller, input: CreateMemberRequest): Promise<CredentialsResponse> {
   const { displayName, username, email } = input;
@@ -201,7 +204,12 @@ export async function addMember(deps: TeamDeps, caller: Caller, input: CreateMem
     return (await findMember(tx, id))!;
   });
 
-  return createSignIn(deps, member, { username, email });
+  try {
+    return await createSignIn(deps, member, { username, email });
+  } catch (error) {
+    if (error instanceof AccountError) throw new ApiError("CONFLICT", `${ADDED_WITHOUT_SIGN_IN} ${error.message}`);
+    throw new ApiError("INTERNAL_ERROR", ADDED_WITHOUT_SIGN_IN, undefined, { cause: error });
+  }
 }
 
 /** Set up sign-in for someone who has none. */
