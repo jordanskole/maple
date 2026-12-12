@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.3.0
+
+### Minor Changes
+
+- 2b79972: feat: roles as database rows a person can hold several of, and the team API behind Cognito
+
 ## 0.2.0
 
 No changes in this release.

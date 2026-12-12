@@ -1,0 +1,13 @@
+# @maple/team
+
+## 0.3.0
+
+### Minor Changes
+
+- 442eb04: feat: the Team screen, where parents add people, set up their sign-in, change their roles, reset passwords, and remove or restore them
+
+### Patch Changes
+
+- Updated dependencies [2b79972]
+- Updated dependencies [442eb04]
+  - @maple/schema@0.3.0
