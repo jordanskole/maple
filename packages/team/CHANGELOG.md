@@ -1,5 +1,11 @@
 # @maple/team
 
+## 0.6.1
+
+### Patch Changes
+
+- @maple/schema@0.6.1
+
 ## 0.6.0
 
 ### Patch Changes

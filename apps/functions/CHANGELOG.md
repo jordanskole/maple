@@ -1,5 +1,17 @@
 # @maple/functions
 
+## 0.6.1
+
+### Patch Changes
+
+- 34f1b69: A test checks that the run log's Lambda is never shipped with the dev sign-in.
+- @maple/durable-functions@0.6.1
+  - @maple/datasets@0.6.1
+  - @maple/identity@0.6.1
+  - @maple/library@0.6.1
+  - @maple/prisma@0.6.1
+  - @maple/schema@0.6.1
+
 ## 0.6.0
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @maple/web
 
+## 0.6.1
+
+### Patch Changes
+
+- @maple/identity@0.6.1
+  - @maple/library@0.6.1
+  - @maple/schema@0.6.1
+  - @maple/team@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes
