@@ -30,6 +30,18 @@ async function seed(): Promise<void> {
     for (const { agent, config } of PLACEHOLDER_PARENT_AGENTS) await upsertAgent(prisma, agent, config);
     // After the people and agents, so Family starts with all of them.
     await ensureFamilyRoom(prisma, PLACEHOLDER_HOUSEHOLD.id);
+    // A database seeded before the rooms migration already has Family, without the agents: add them, and only them.
+    const family = await prisma.room.findFirst({
+      where: { householdId: PLACEHOLDER_HOUSEHOLD.id, visibility: "public", name: "Family" },
+      orderBy: { createdAt: "asc" },
+    });
+    if (family) {
+      const agentIds = [HOUSE_AGENT.id, ...PLACEHOLDER_PARENT_AGENTS.map(({ agent }) => agent.id)];
+      await prisma.roomMember.createMany({
+        data: agentIds.map((principalId) => ({ roomId: family.id, principalId })),
+        skipDuplicates: true,
+      });
+    }
     for (const room of PLACEHOLDER_PRIVATE_ROOMS) await upsertPrivateRoom(prisma, room);
     console.log(
       `Seeded ${PLACEHOLDER_HOUSEHOLD.name} with ${PLACEHOLDER_MEMBERS.length} members, ${PLACEHOLDER_PARENT_AGENTS.length + 1} agents ` +

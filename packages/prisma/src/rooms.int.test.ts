@@ -65,7 +65,7 @@ describe.skipIf(!process.env.DATABASE_URL)("rooms (local Postgres)", () => {
 
   it("ensureFamilyRoom does nothing in a household that has any room", async () => {
     const household = await newHousehold();
-    const a = await addMember(household, "A");
+    await addMember(household, "A");
     await prisma.room.create({ data: { householdId: household.id, name: "Garage", visibility: "private" } });
 
     await ensureFamilyRoom(prisma, household.id);
@@ -73,7 +73,21 @@ describe.skipIf(!process.env.DATABASE_URL)("rooms (local Postgres)", () => {
     const rooms = await prisma.room.findMany({ where: { householdId: household.id }, include: { members: true } });
     expect(rooms.map((r) => r.name)).toEqual(["Garage"]);
     expect(rooms[0]?.members).toEqual([]);
-    expect(a).toBeTruthy();
+  });
+
+  it("ensureFamilyRoom in a transaction belongs to it: the room is gone when it rolls back", async () => {
+    const household = await newHousehold();
+    await addMember(household, "A");
+
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await ensureFamilyRoom(tx, household.id);
+        expect(await tx.room.count({ where: { householdId: household.id } })).toBe(1);
+        throw new Error("roll back");
+      }),
+    ).rejects.toThrow("roll back");
+
+    expect(await prisma.room.count({ where: { householdId: household.id } })).toBe(0);
   });
 
   it("upsertPrivateRoom refuses a member of another household", async () => {

@@ -72,10 +72,12 @@ export async function awsAccountDeps(): Promise<{ accounts: Accounts; members: M
         if (found) {
           const member = await findMember(prisma, found.id);
           if (!member?.roles.some((r) => r.id === role.id)) throw new Error(`${displayName} does not hold the role ${roleName}`);
+          // A rerun after a failure on the create path still ends with a room.
+          await ensureFamilyRoom(prisma, householdId);
           return found.id;
         }
         const created = await createMember(prisma, { householdId, displayName, roleIds: [role.id] });
-        // Does nothing once the household has a room, so a later person presses Join.
+        // Does nothing once the household has any room, so a later person presses Join.
         await ensureFamilyRoom(prisma, householdId);
         return created.id;
       },

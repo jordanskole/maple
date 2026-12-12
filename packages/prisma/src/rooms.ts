@@ -37,6 +37,7 @@ export async function ensureFamilyRoom(db: Db, householdId: string): Promise<voi
  * Insert or update a private room with a fixed id (fixtures). Run again, it sets the name and adds
  * any missing member; it removes nobody and keeps every read marker. Throws, writing nothing, when
  * a member is not a principal of the household or the id belongs to another household's or a public room.
+ * It is not serializable: run it one at a time, never concurrently for one room.
  */
 export async function upsertPrivateRoom(
   prisma: PrismaClient,
