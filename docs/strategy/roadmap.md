@@ -32,10 +32,10 @@ History lives in `decisions.md` and `delegations/`; this file says only where th
 
 ## Next
 - **First slice: school mail and calendar onto Skylight, through the family chat** (decided 2026-12-07). Needs, beyond the passes above: the mail collector, the extractor and the calendar writer. Two spikes gate it and have not been run (each needs a worker session Jordan starts): Proton Bridge headless on the Orin, including a second instance for the second parent; and DuckDB reading Parquet from S3 in a function. Earlier reviews of the original specs: `docs/product/family-agent-chat-spec-review.md`, `docs/architecture/reviews/2026-12-07-family-agent-chat-specs.md`.
-- Resolve `open-questions/local-vs-cloud-split.md` and `orchestration-platform.md` (architect). The Orin side of `iac-tool.md` is still open; the first Orin box now exists as a working example.
-- Resolve `open-questions/approval-model.md` (product) before any texting, sends or store carts.
+- Resolve `open-questions/local-vs-cloud-split.md` and `orchestration-platform.md`. The Orin side of `iac-tool.md` is still open; the first Orin box now exists as a working example.
+- Resolve `open-questions/approval-model.md` before any texting, sends or store carts.
 - Decide when and how chat is reachable away from home: the small AWS host in ADR 0008, or another route (`open-questions/chat-interface.md`).
-- Order the remaining connectors: `open-questions/external-integrations-priority.md` (product).
+- Order the remaining connectors: `open-questions/external-integrations-priority.md`.
 - Still unconfirmed from the hard-to-reverse list: rung names, Parquet dataset shapes, the three-bucket storage rule, box manifest fields. Also to check: model terms for under-18 use; a half-day comparison for the mid rung.
 
 ## Later

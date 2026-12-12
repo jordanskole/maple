@@ -177,5 +177,5 @@
 - **Decided by:** Jordan
 
 ## 2026-12-12 — Retire the standing agents; every agent works in a worktree
-- **Why:** The chief-of-staff, product and architect agents did not work the way Jordan hoped, and two of them had no tool for working in a worktree. Sessions now follow `.claude/rules/workflow.md`: a worktree, superpowers, and stacked PRs. The documents those agents wrote stay. This replaces "Team structure" (2026-12-06). Spec: `docs/superpowers/specs/2026-12-12-agent-workflow-design.md`.
+- **Why:** The chief-of-staff, product and architect agents did not work the way Jordan hoped, and two of them had no tool for working in a worktree. Sessions now follow `.claude/rules/workflow.md`: a worktree, superpowers, and stacked PRs. The documents those agents wrote stay; where an open question's `owner:` names one of them, it is now Jordan's. This replaces "Team structure" (2026-12-06). Spec: `docs/superpowers/specs/2026-12-12-agent-workflow-design.md`.
 - **Decided by:** Jordan

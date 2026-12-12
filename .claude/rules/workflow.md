@@ -13,6 +13,7 @@
 ## Stacked pull requests
 
 - **Split work into a stack with `gh stack`, along its seams:** the schema first, then what derives from it, one workspace or layer at a time. The AI reviewer must be able to read every file in each PR. Split where an interface separates the parts, not at a line count.
+- `gh stack` is a GitHub CLI extension: `gh extension install github/gh-stack`.
 - Specs and plans go in their own PR at the bottom of the stack.
 - Each PR passes CI on its own and holds only its own commits: no merge commits.
 - Submit with `gh stack submit --auto --open`. Without `--open` the PRs are drafts, and drafts are not reviewed.
@@ -23,7 +24,7 @@
 
 CI serves a review of every push, pr-shepherd returns every finding, and the two rally until Jordan merges. Each review is a new one on the PR's timeline; earlier ones stay.
 
-- **If a review has a "Split this PR" section, split that PR into a stack.** It means the reviewer did not read every file, so part of the change is unreviewed.
+- **If a review has a "Split this PR" section, split that PR into a stack.** It means the reviewer did not read every changed line, so part of the change is unreviewed.
 - **Answer every finding of every review, nits and open questions included.** Check each one against the code, or the live service, before you accept or reject it. Fix it in the PR that owns the code.
 - Post one comment per review, linking to it, with a table of every finding:
 
