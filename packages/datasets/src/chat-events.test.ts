@@ -58,6 +58,11 @@ describe("chatEventKey", () => {
     await expect(appendChatEvent(local(), { ...post(T0), roomid: "a/b" })).rejects.toThrow();
   });
 
+  it("refuses an uppercase id: one room must not get two folders", () => {
+    expect(() => chatEventKey({ householdId, roomId: room.roomId.toUpperCase() }, eventIdAt(T0))).toThrow();
+    expect(() => chatEventKey({ householdId: householdId.toUpperCase(), roomId: room.roomId }, eventIdAt(T0))).toThrow();
+  });
+
   it("refuses an event without a room", async () => {
     const { roomid: _roomid, ...noRoom } = post(T0);
     await expect(appendChatEvent(local(), noRoom)).rejects.toThrow(/room/);
@@ -196,6 +201,28 @@ describe("chatEventsBefore", () => {
     expect(atStart).toBe(false);
     expect(store.got).toEqual(keys.slice(20));
     expect(from).toEqual(new Date(times[20]!.getTime() + 1));
+  });
+
+  it("keeps `from` at or before `before` when `before` is earlier than the room's creation", async () => {
+    const before = new Date(created.getTime() - 1000);
+    const { from, atStart } = await chatEventsBefore(local(), room, { before, roomCreatedAt: created });
+    expect(atStart).toBe(true);
+    expect(from.getTime()).toBeLessThanOrEqual(before.getTime());
+  });
+
+  it("loses nothing when a cut falls inside one millisecond: both reads together hold every event", async () => {
+    const shared = new Date(T0.getTime() - 5 * DAY);
+    // 30 events in one millisecond, then 490 later: the cut keeps only 10 of the 30.
+    const times = [...Array.from({ length: 30 }, () => shared), ...Array.from({ length: 490 }, (_, i) => new Date(shared.getTime() + 1000 + i * 1000))];
+    const keys = times.map((at) => chatEventKey(room, eventIdAt(at)));
+    const store = await stubStore(keys);
+    const first = await chatEventsBefore(store, room, { before: T0, roomCreatedAt: created });
+    expect(first.events).toHaveLength(500);
+    expect(first.from).toEqual(new Date(shared.getTime() + 1));
+    const readFirst = [...store.got];
+    store.got.length = 0;
+    await chatEventsBefore(store, room, { before: first.from, roomCreatedAt: created });
+    expect(new Set([...readFirst, ...store.got])).toEqual(new Set(keys));
   });
 
   it("says it is not at the start when it was cut, even in a young room", async () => {

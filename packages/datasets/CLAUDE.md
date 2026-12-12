@@ -2,7 +2,7 @@
 
 What happened, as Parquet files read with DuckDB (the storage rule in `docs/strategy/decisions.md`, 2026-12-07). Config and live state stay in Postgres (`@maple/prisma`).
 
-- **Two datasets: `automation-run-events`** (the run log) **and `chat-events`** (see below). Both write and read through `events-file.ts`. The run log: Each record is a CloudEvent (`createRunEvent` in `@maple/schema`), one row in its own file, because Parquet files can't be appended to. Columns are the event's attributes; `data` is JSON text. Query it with `read_parquet('…/automation-run-events/**/*.parquet')` and `data->>'field'`.
+- **Two datasets: `automation-run-events`** (the run log) **and `chat-events`** (see below). Both write and read through `events-file.ts`. The run log: each record is a CloudEvent (`createRunEvent` in `@maple/schema`), one row in its own file, because Parquet files can't be appended to. Columns are the event's attributes; `data` is JSON text. Query it with `read_parquet('…/automation-run-events/**/*.parquet')` and `data->>'field'`.
 - **The shape is permanent.** Add columns, or fields inside `data`; never rename, retype or delete. Old and new files are read together (`union_by_name`).
 - **Keys are fixed by the record and the run's start time**, so a retried write replaces its file. The runner saves that time once and passes it with every record.
 - **A run's first record holds the automation's settings and its trigger's `data`**, so a run can be explained later, and it is kept for good. A schedule carries only its time. Each action's result is kept the same way. Before adding a trigger that carries private things, such as mail, or an action that returns them, decide what of it goes in the log and for how long.

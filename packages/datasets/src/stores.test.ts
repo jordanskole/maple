@@ -66,7 +66,10 @@ describe("s3FileStore", () => {
     expect(await s3FileStore(new S3Client({}), "b").list("p/", { after: "p/1", before: "p/4" })).toEqual(["p/2", "p/3"]);
     // The second page held the bound, so it did not ask for a third.
     expect(s3.commandCalls(ListObjectsV2Command)).toHaveLength(2);
-    expect(s3.commandCalls(ListObjectsV2Command)[0]!.args[0].input).toMatchObject({ Prefix: "p/", StartAfter: "p/1" });
+    const [first, second] = s3.commandCalls(ListObjectsV2Command).map((call) => call.args[0].input);
+    expect(first).toMatchObject({ Prefix: "p/", StartAfter: "p/1", ContinuationToken: undefined });
+    // The token carries the start, so the second page asks for no StartAfter.
+    expect(second).toMatchObject({ Prefix: "p/", StartAfter: undefined, ContinuationToken: "next" });
   });
 
   it("says whether a file exists, by listing under its key", async () => {

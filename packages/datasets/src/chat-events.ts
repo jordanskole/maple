@@ -6,7 +6,7 @@ export const CHAT_EVENTS_PREFIX = "chat-events/";
 
 export type RoomRef = { householdId: string; roomId: string };
 
-/** A read returns at most this many events. */
+/** A read takes at most this many events past its cursor or window. `chatEventsAfter` adds its overlap on top. */
 const MAX_EVENTS = 500;
 /** Two events saved at nearly the same moment can become visible out of order, so a read starts this far back. */
 const OVERLAP_MS = 60_000;
@@ -14,8 +14,8 @@ const FIRST_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const ENOUGH_EVENTS = 50;
 const SUFFIX = ".parquet";
 
-// Ids become folder names, so nothing that could change the path.
-const FOLDER_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+// Ids become folder names, so nothing that could change the path. Lowercase only: one room must not get two folders.
+const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function roomPrefix({ householdId, roomId }: RoomRef): string {
   if (!FOLDER_ID.test(householdId) || !FOLDER_ID.test(roomId)) throw new Error("A household and a room id must be UUIDs");
@@ -95,9 +95,12 @@ export async function chatEventsBefore(
       const events = await readEventFiles(store, wanted);
       if (cut) {
         // One millisecond on, so the next read, which stops before `from`, takes in any other event of that millisecond.
+        // Limit: if 500 events ever shared one millisecond the next read would repeat this page. One household can't produce that.
         return { events, from: new Date(timeOfEventId(idOfKey(wanted[0]!)).getTime() + 1), atStart: false };
       }
-      return { events, from: reachedStart ? roomCreatedAt : lower, atStart: reachedStart };
+      // `before` can be earlier than the room (after a cut inside the clock difference): `from` must not pass it.
+      const from = reachedStart ? new Date(Math.min(roomCreatedAt.getTime(), before.getTime())) : lower;
+      return { events, from, atStart: reachedStart };
     }
     width *= 2;
   }
