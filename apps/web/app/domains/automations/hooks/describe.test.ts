@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatDuration } from "./describe";
+import { describeStart, formatDuration } from "./describe";
 
 const START = "2026-12-12T14:00:00.000Z";
 
@@ -13,4 +13,13 @@ it.each([
   [130 * 60_000, "2h 10m"],
 ])("writes %i ms as %s", (ms, text) => {
   expect(formatDuration(START, new Date(Date.parse(START) + ms).toISOString())).toBe(text);
+});
+
+it.each([
+  ["Core.Schedule.Fired", { scheduledAt: "2026-12-12T14:00:00.000Z", manual: true }, "Started by hand"],
+  ["Core.Schedule.Fired", { scheduledAt: "2026-12-12T14:00:00.000Z", manual: false }, "Started on schedule"],
+  ["Core.Schedule.Fired", {}, "Started by Core.Schedule.Fired"],
+  ["Maple.Test.Triggered", { note: "x" }, "Started by Maple.Test.Triggered"],
+])("says what started a run: %s %j", (type, data, words) => {
+  expect(describeStart({ type, data })).toBe(words);
 });

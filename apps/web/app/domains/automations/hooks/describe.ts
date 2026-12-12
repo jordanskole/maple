@@ -1,5 +1,5 @@
 import { describeSchedule, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
-import type { AutomationConfig } from "@maple/schema";
+import type { AutomationConfig, AutomationRun } from "@maple/schema";
 
 /** The schedule an automation runs on; null when its trigger is something else. */
 export function scheduleOf({ eventType, ...settings }: AutomationConfig["trigger"]) {
@@ -11,6 +11,13 @@ export function scheduleOf({ eventType, ...settings }: AutomationConfig["trigger
 export function describeTrigger(trigger: AutomationConfig["trigger"]): string {
   const schedule = scheduleOf(trigger);
   return schedule ? describeSchedule(schedule) : trigger.eventType;
+}
+
+/** What started a run, or the event's type when there are no words for it. */
+export function describeStart({ type, data }: AutomationRun["trigger"]): string {
+  const fired = type === scheduleFired.type ? scheduleFired.data.safeParse(data).data : undefined;
+  if (!fired) return `Started by ${type}`;
+  return fired.manual ? "Started by hand" : "Started on schedule";
 }
 
 /** An action's settings on one line: `Chicago, IL, fahrenheit`. */
