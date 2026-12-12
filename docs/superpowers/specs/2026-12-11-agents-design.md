@@ -41,7 +41,7 @@ The first visible result: in the family chat, a member writes `@maple ...` and t
 ## Constraints
 
 - Repo rules: permissions are `verb:resource@scope`, checked only with `hasPermission`; ids are database-generated UUID v7s; `@maple/schema` is the source of truth; domains import only through `index.ts`; no real family names; Prior Art is reimplemented, never copied.
-- Models run on Bedrock in the `skole-family` profile, Region `us-east-2`, model `us.amazon.ergo-1.0`. No AWS resources are created; the only cost is model calls.
+- Models run on Bedrock in the AWS profile from `CLAUDE.local.md`, Region `us-east-2`, model `us.amazon.ergo-1.0`. No AWS resources are created; the only cost is model calls.
 - Prisma holds config and operational state, not empirical data. Agents are config, so they belong there; messages still do not.
 
 ## Approaches considered
@@ -121,7 +121,7 @@ These rules are checked in one place: `packages/schema/src/agents/ownership.ts` 
 
 ### The runner: `apps/agents` (`@maple/agents`)
 
-A Node app based on the Strands "Stream to the browser" guide (TypeScript), run locally with `AWS_PROFILE=skole-family AWS_REGION=us-east-2`.
+A Node app based on the Strands "Stream to the browser" guide (TypeScript), run locally with `AWS_PROFILE=<profile> AWS_REGION=us-east-2`.
 
 - `src/load.ts`: load an agent and its latest version from Prisma (through `@maple/prisma`), parse with `AgentSchema` / `AgentConfigSchema`, and return a typed definition. An agent with no version, or a config that fails to parse, is an error, never a default.
 - `src/build.ts`: turn a definition into a Strands `Agent` (`BedrockModel` from the config, `systemPrompt`, no tools). This is the only file that knows about Strands configuration. Build a new Strands agent per run (they hold conversation state).
@@ -169,4 +169,4 @@ A Node app based on the Strands "Stream to the browser" guide (TypeScript), run 
 - `npm run test -w @maple/schema` (scopes, copy rule, `canCreateWith`, `canGrant`, ownership rules, catalog twins, message, run events, mentions) and `-w @maple/agents`.
 - `npm run db:up && npm run db:migrate && npm run db:seed`; the durable-functions integration tests still pass with `createdById`.
 - Root `typecheck` and `lint`.
-- End to end with `skole-family` credentials: run `apps/agents` and `apps/web`, sign in as Parent A, send "@maple what should we have for dinner?", and watch the reply stream in, then settle as a message by Maple. A message with no mention starts nothing. Reconnecting to a run's events with `Last-Event-ID` replays only the missed events.
+- End to end with the project's credentials: run `apps/agents` and `apps/web`, sign in as Parent A, send "@maple what should we have for dinner?", and watch the reply stream in, then settle as a message by Maple. A message with no mention starts nothing. Reconnecting to a run's events with `Last-Event-ID` replays only the missed events.

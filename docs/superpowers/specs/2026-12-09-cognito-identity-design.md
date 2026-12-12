@@ -33,7 +33,7 @@ Replace the dev member picker with real sign-in so the five family members can u
 
 ## Constraints
 
-- All Regional resources are in `us-east-2`. Never use the `jarvis` profile; use `skole-family`.
+- All Regional resources are in `us-east-2`. Use only the AWS profile in `CLAUDE.local.md`.
 - `cdk deploy` and any account creation against AWS need Jordan's go-ahead each time.
 - No real family names in the repo. Real members live only in the Neon database and Cognito.
 - **Cognito waits about 5 seconds for a Lambda trigger** (and retries up to 3 times). The trigger has to read Neon inside that budget, including a cold Lambda start and a Neon compute waking up. The builder measures this (see Risks).
@@ -121,7 +121,7 @@ It's a separate stack from `MapleRunner` because it changes far less often and m
 - It writes to Neon through the same SSM parameter the trigger reads, so both see one database.
 - It creates the `Member` row if it's missing, calls `AdminCreateUser` (with a generated UUID as the Cognito username, `preferred_username` set to `--username`, a temporary password printed once and no welcome message), and inserts `IdentityLink(provider "cognito", providerUserId = sub)`.
 - It's idempotent: re-running for an existing username repairs a missing link instead of creating a duplicate.
-- It uses `AWS_PROFILE=skole-family`, and the user pool id comes from the stack output or an env var.
+- It uses `AWS_PROFILE=<profile>`, and the user pool id comes from the stack output or an env var.
 - A household row has to exist. The script can create one with `--new-household <name>`.
 - Names are command-line arguments only and never land in the repo.
 

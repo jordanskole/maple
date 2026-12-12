@@ -115,7 +115,7 @@
 
 ### Task 6: One-time setup and first release (needs Jordan's yes at each step)
 
-- [ ] **Step 1:** Ask Jordan, naming what gets created: an IAM OIDC provider and one IAM role in `skole-family` (no cost), and one SSM SecureString parameter (standard tier, no cost).
-- [ ] **Step 2 (after yes):** `AWS_PROFILE=skole-family npm run deploy --workspace=@maple/infra -- MapleGitHubDeploy -c githubRepo=jordanskole/maple`; `AWS_PROFILE=skole-family npm run deploy:secrets --workspace=@maple/durable-functions`; `gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn output>`.
+- [ ] **Step 1:** Ask Jordan, naming what gets created: an IAM OIDC provider and one IAM role in the project (no cost), and one SSM SecureString parameter (standard tier, no cost).
+- [ ] **Step 2 (after yes):** `AWS_PROFILE=<profile> npm run deploy --workspace=@maple/infra -- MapleGitHubDeploy -c githubRepo=jordanskole/maple`; `AWS_PROFILE=<profile> npm run deploy:secrets --workspace=@maple/durable-functions`; `gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn output>`.
 - [ ] **Step 3:** Check whether the deployed runner has test entries on (`cdk diff MapleRunner` with defaults). Tell Jordan before the first release if it does.
 - [ ] **Step 4:** After the PR merges and the first Version Packages PR is merged, confirm the `v0.1.0` deploy run is green and `cdk diff` against the tag shows no changes.
