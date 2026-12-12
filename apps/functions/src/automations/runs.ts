@@ -63,7 +63,8 @@ function toRun(id: string, records: CloudEvent[], instance: InstanceState | unde
       return {
         position,
         type,
-        status: running ? "running" : "pending",
+        // A done run did every action, so one without a record is done too: only its record is missing.
+        status: running ? "running" : status === "done" ? "done" : "pending",
         // There is no "started" record: an action starts when the record before it is written.
         startedAt: running ? records.at(-1)!.time : null,
         finishedAt: null,
@@ -93,5 +94,10 @@ export async function listRuns({ prisma, store }: RunsDeps, caller: Caller, id: 
   const events = await latestRunEvents(store, { householdId: caller.householdId, automationId: automation.id, limit: RUNS_SHOWN });
   const ids = [...new Set(events.flatMap((event) => event.subject ?? []))];
   const rows = await prisma.automationInstance.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, error: true } });
-  return toRuns(events, new Map(rows.map((row) => [row.id, { status: AutomationInstanceStatusSchema.parse(row.status), error: row.error }])));
+  const instances = rows.flatMap((row) => {
+    // Without a status we know, the run's own records decide.
+    const status = AutomationInstanceStatusSchema.safeParse(row.status);
+    return status.success ? [[row.id, { status: status.data, error: row.error }] as const] : [];
+  });
+  return toRuns(events, new Map(instances));
 }

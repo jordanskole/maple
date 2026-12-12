@@ -65,6 +65,15 @@ describe("toRuns", () => {
     expect(run!.actions.map((a) => a.status)).toEqual(["done", "pending", "pending"]);
   });
 
+  it("shows every action of a done run as done, even one whose record is missing", () => {
+    const [run] = toRuns([started(ref(1)), action(ref(1), 0)], statuses("done"));
+    expect(run!.actions.map((a) => [a.status, a.output])).toEqual([
+      ["done", { n: 0 }],
+      ["done", null],
+      ["done", null],
+    ]);
+  });
+
   it("still shows a run whose instance is gone, from its last record", () => {
     const end = createRunEvent(ref(1), 1, at(1), RUN_FINISHED, { status: "failed", error: "bad config" });
     expect(toRuns([started(ref(1)), end], new Map())[0]).toMatchObject({ status: "failed", error: "bad config" });

@@ -59,6 +59,13 @@ describe.skipIf(!process.env.DATABASE_URL)("GET /v1/automations/:id/runs (local 
     ]);
   });
 
+  it("still shows every run when one has a status this version doesn't know", async () => {
+    await prisma.automationInstance.update({ where: { id: runIds[0] }, data: { status: "paused" } });
+    const res = await get(automationId, home.parentId);
+    expect(res.status).toBe(200);
+    expect(z.array(AutomationRunSchema).parse(await res.json()).map((run) => run.id)).toEqual([runIds[1], runIds[0]]);
+  });
+
   it("is 403 for a kid, and 404 for another household or a malformed id", async () => {
     const other = await households.create();
     expect((await get(automationId, home.kidId)).status).toBe(403);
