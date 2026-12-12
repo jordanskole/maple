@@ -1,0 +1,14 @@
+# @maple/chat
+
+The server side of chat, shared by the HTTP API and the agent runner: who may read a room, saving messages and reactions, and reading them back. Rooms, their members and read markers are rows (`@maple/prisma`); messages and reactions are events (`chat-events` in `@maple/datasets`). It is the only thing between a private room and someone who isn't in it.
+
+- **One access check.** Every function goes through `readableRooms` in `src/rooms.ts` (`readableRoom` for one room, `joinedRoom` to write), which asks `canReadRoom` in `@maple/schema`. Never read a room's rows or events another way. It looks the actor up too, so a removed person, or an actor whose kind or household doesn't match its row, reads nothing.
+- **Refusals** are a `ChatRefusal`. "not-found" covers a room the actor can't read, a message that isn't in the room, and a bad id; "not-joined" comes only after the room is known to be readable. So nobody learns that a room they can't read exists.
+- **One way out.** `saveEvent` in `src/save.ts` is the only caller of `appendChatEvent`, and where push will go.
+- **The caller checks `create:message@self`** before `postMessage` and `react`: the API route and the runner do. This package checks rooms, not permissions.
+- **The caller also parses its input** with the shapes in `@maple/schema`: the picker's emoji, the ids in `after`, and which fields a person may set (`agentVersionId` and `cutOff` are an agent's). Room and message ids may be raw text from a URL.
+- **Use the id of the room's row, never the caller's text**: the dataset takes only lowercase ids, and one room must not get two folders.
+- **Never log a message body**, nor put one in an error.
+- **Agents** need a row even in a public room, and can't join one. `answerContext` gives an agent one thread, or the room's last 50 messages outside threads, and nothing from another room.
+- It brings DuckDB, through `@maple/datasets`: never import it from anything the main API's Lambda reaches.
+- **Tests** use local Postgres (`npm run db:up`, `npm run db:migrate`) and a temporary folder as the store; each makes its own household with `src/test-household.ts`.
