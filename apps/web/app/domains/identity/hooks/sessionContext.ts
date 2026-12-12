@@ -7,6 +7,8 @@ export type SessionContextValue = {
   member: SignInChoice;
   members: SignInChoice[];
   can: (permission: string) => boolean;
+  /** Read the session again, for when your own name changed. Rebuilds the page, like a sign-in. */
+  reload: () => Promise<void>;
   signOut: () => Promise<void>;
   switchTo: (memberId: string) => Promise<void>;
 };

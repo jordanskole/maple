@@ -6,7 +6,8 @@ import { Sidebar } from "~/domains/menu";
 import { ColorModeButton } from "~/lib/colorMode";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Closed at first on a phone, where it would take half the screen. Only rendered once signed in, so in the browser.
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia("(min-width: 48rem)").matches);
 
   return (
     <Stack direction="column" w="100dvw" h="100dvh" gap="0">

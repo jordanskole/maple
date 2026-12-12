@@ -1,6 +1,7 @@
 import { Button, Stack } from "@chakra-ui/react";
+import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
-import { IconMessage, IconTopologyStar3 } from "@tabler/icons-react";
+import { IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
 import { useSession } from "~/domains/identity";
 
 export default function Sidebar() {
@@ -19,6 +20,14 @@ export default function Sidebar() {
           <Link to="/automations">
             <IconTopologyStar3 />
             Automations
+          </Link>
+        </Button>
+      )}
+      {can(PERMISSIONS.READ_MEMBER_HOUSEHOLD) && (
+        <Button asChild variant="ghost" justifyContent="flex-start">
+          <Link to="/team">
+            <IconUsers />
+            Team
           </Link>
         </Button>
       )}
