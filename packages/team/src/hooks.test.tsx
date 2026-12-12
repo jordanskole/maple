@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,10 @@ import {
   useSetUsername,
 } from "./index.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  onlineManager.setOnline(true);
+});
 
 const ID = "0190a000-0000-7000-8000-000000000001";
 const ROLE = "0190a000-0000-7000-8000-0000000000a1";
@@ -257,6 +260,46 @@ describe("mutations", () => {
     second.unmount();
     await waitFor(() => expect(queryClient.getMutationCache().getAll()).toHaveLength(0));
     expect(cachesAsText(queryClient)).not.toContain(PASSWORD);
+  });
+});
+
+describe("with the browser offline", () => {
+  const offlineClient = () => {
+    const request = vi.fn(async (_method: string, _path: string) => {
+      throw new Error("Maple can't reach its server.");
+    });
+    return { request, client: { request } as unknown as ApiClient };
+  };
+
+  it("a mutation fails at once, and is not sent when the connection returns", async () => {
+    onlineManager.setOnline(false);
+    const { client, request } = offlineClient();
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => useRemoveMember(), { wrapper });
+    act(() => result.current.mutate({ id: ID }));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.isPaused).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    act(() => onlineManager.setOnline(true));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["useMembers", useMembers],
+    ["useRoles", useRoles],
+  ] as const)("%s fails rather than waiting, and loads again when the connection returns", async (_name, hook) => {
+    onlineManager.setOnline(false);
+    const { client, request } = offlineClient();
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => hook(), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(request).toHaveBeenCalledTimes(1);
+
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   });
 });
 

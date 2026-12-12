@@ -40,6 +40,8 @@ function useTeamMutation<V, R>(
       return client.request(method, path, { schema, ...(body === undefined ? {} : { body }) });
     },
     retry: false,
+    // By default a mutation made offline waits, and is sent when the connection returns, long after the person gave up.
+    networkMode: "always",
     ...(options.holdsSecret ? { gcTime: 0 } : {}),
     onSettled: () => {
       // Started, not awaited. It does not reject, but make sure nothing here can fail the mutation.
