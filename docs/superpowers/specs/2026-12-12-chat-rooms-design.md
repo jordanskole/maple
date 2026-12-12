@@ -261,7 +261,7 @@ One marker per person per room, `RoomMember.lastReadAt`. It is current state, so
 - The Markdown parser. It must build React elements, never an HTML string.
 - Component and file names, exact response shapes, the response cap, and how the stack of PRs is cut.
 - How the sidebar shows unread.
-- The DuckDB-WASM version and bundle. **Check its download size early:** it is large, CloudFront may not compress a file that big, and phones will fetch it. If it is slow, chat must show that it is loading, not look empty.
+- **DuckDB-WASM, measured while planning (2026-12-12):** 36 MB raw, 6.2 MB with Brotli. CloudFront compresses only files up to 10 MB, so the build does it. It also fetches its Parquet and JSON support from DuckDB's servers on first use, so that is turned off and the browser's cache is a JSON file. While it loads, chat must show that it is loading, not look empty.
 
 ## Verification
 
