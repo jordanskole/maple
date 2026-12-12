@@ -10,7 +10,7 @@
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
 | `automations/`: event and action registries, `AutomationConfigSchema`, the XState factory | The builder canvas's pickers and Save check; the runner (`apps/durable-functions`) |
 | `chat/`: the message shape | The chat screen |
-| `api/`: the team API's request, response and error shapes | The API (`apps/functions`) and its clients |
+| `api/`: the team API's request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
 
 ## Rules that are hard to change later
 
@@ -29,9 +29,12 @@ apps/agents         @maple/agents    the generic agent runner (Strands)
 apps/functions      @maple/functions the household app's HTTP API (Hono on one Lambda; the `MapleApi` stack)
 packages/schema     @maple/schema    the source of truth (above)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
+packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)
 packages/infra      @maple/infra     AWS CDK in TypeScript
 ```
+
+To run the app locally, see "Run it" in `README.md`: the web app needs the API (`apps/functions`) and Postgres running.
 
 In `apps/web`, read `app/domains/CLAUDE.md` before adding code: a domain imports only from `~/lib`, `@maple/*`, and other domains' `index.ts`.
 

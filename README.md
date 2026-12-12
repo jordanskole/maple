@@ -2,7 +2,7 @@
 
 A household assistant platform: a family chat with agents in it, and automations that run when things happen in the house. It is meant to run on an always-on home device plus AWS, and to be clonable by another household. See `docs/strategy/vision.md` for the vision.
 
-This is the project skeleton. The web app runs locally with a chat (nobody replies yet) and an automations screen (no triggers or actions are defined yet).
+This is the project skeleton. The web app runs locally with a chat (agents answer when mentioned), a Team screen for managing the household's people, and an automations screen (no triggers or actions are defined yet).
 
 ## Requirements
 
@@ -11,18 +11,63 @@ This is the project skeleton. The web app runs locally with a chat (nobody repli
 
 ## Run it
 
+The web app needs two servers, itself and the local API, and Postgres behind them.
+
+First time, from the repo root:
+
 ```bash
 npm ci
-cp .env.example .env
-npm run db:up        # start Postgres in Docker (port 54329)
-npm run db:migrate   # apply migrations
-npm run db:seed      # add the placeholder household
-npm run dev          # http://localhost:3000
+cp .env.example .env   # DATABASE_URL, the local Postgres
+npm run db:up          # start Postgres in Docker (port 54329)
+npm run db:migrate     # apply migrations
+npm run db:seed        # add the placeholder household
+npm run build          # build the shared packages both servers import
 ```
 
-`npm run dev` also starts the local API (`apps/functions`), which the web app needs even with the dev picker.
+Then, each in its own terminal:
 
-Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations; kids don't.
+```bash
+npm run dev -w @maple/functions   # the API, http://127.0.0.1:3200
+npm run dev -w @maple/web         # the app, http://localhost:3000
+```
+
+Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations and Team; kids don't.
+
+`npm run dev` starts both in one terminal, with the agent runner and a rebuild of the shared packages whenever they change.
+
+**Coming back to it, or after pulling:** run `npm ci`, `npm run db:up`, `npm run db:migrate`, `npm run db:seed` and `npm run build` again. All are safe to repeat; the seed only puts the placeholder members' names back.
+
+### What goes in which `.env`
+
+Both files are gitignored, so a new clone or git worktree has neither.
+
+| File | Holds | Needed |
+| --- | --- | --- |
+| `.env` (from `.env.example`) | `DATABASE_URL` for the API, the agent runner, migrations and the seed | Always |
+| `apps/web/.env` (from `apps/web/.env.example`) | `VITE_*`: who signs people in, and where the API is | Only for real sign-in |
+
+`VITE_IDENTITY_PROVIDER` in `apps/web/.env` is one of:
+
+| Value | Sign-in | Needs |
+| --- | --- | --- |
+| `dev`, or no file | Pick a placeholder member, no password | The local API and the seeded Postgres. Leave `VITE_API_URL` empty: the web server passes `/v1` to port 3200. |
+| `cognito` | The real sign-in page | The three `VITE_COGNITO_*` values from the `MapleIdentity` stack, `VITE_API_URL` from the `MapleApi` stack's `ApiUrl`, and an account. It uses the deployed API and its database; the local API can't check these sign-ins. |
+
+The comments in `apps/web/.env.example` say which stack output each value is.
+
+### If it doesn't start
+
+- **"Maple can't reach its server."** The API isn't running. Start it and press Retry.
+- **"Something went wrong." instead of the app:** usually Postgres isn't running (`npm run db:up`) or is missing a migration (`npm run db:migrate`). The API's terminal has the error.
+- **`Cannot find module … dist`, or `@maple/…` could not be resolved:** run `npm run build`.
+- **Picking a member returns to the picker:** the database doesn't have them (run `npm run db:seed`), or they were removed (restore them on the Team screen as another parent).
+- **`EADDRINUSE … 3200`:** another copy of the API is running. Stop it: the web app always uses port 3200, so it would talk to that one and its database.
+- **The app opens on port 3001:** something else has port 3000. The dev picker still works there; Cognito only accepts `http://localhost:3000`.
+- **Usernames you set in Team are gone:** the local API keeps sign-in accounts in memory, so restarting it forgets them. The people stay.
+
+### Agents in the chat
+
+Optional; the rest of the app works without it, though the browser console then shows a failed request to `/api/agents`. The agent runner (port 3100) calls a model on AWS, so start it in its own terminal with your profile: `AWS_PROFILE=<profile> AWS_REGION=<region> npm run dev -w @maple/agents`. Under the root `npm run dev` it starts, but Turborepo doesn't pass `AWS_PROFILE` on.
 
 ## Workspace commands
 
@@ -42,8 +87,10 @@ npm run test
 | `apps/web` | `@maple/web` | TanStack Start in SPA mode, Chakra UI v3, domain-driven folders |
 | `apps/durable-functions` | `@maple/durable-functions` | The automation runner on AWS Lambda durable functions, behind our own run interfaces |
 | `apps/functions` | `@maple/functions` | The household app's HTTP API: Hono on one Lambda behind API Gateway, and a local Node server |
-| `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat shapes |
-| `packages/identity` | `@maple/identity` | The identity-provider interface and a local dev stand-in |
+| `apps/agents` | `@maple/agents` | The agent runner: runs stored agents with Strands, locally for now |
+| `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat and API shapes |
+| `packages/team` | `@maple/team` | React hooks for managing the household's people through the API |
+| `packages/identity` | `@maple/identity` | The identity-provider interface, Cognito and a local dev stand-in, the API client and the account logic |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |
 | `packages/infra` | `@maple/infra` | AWS CDK (TypeScript) for the AWS side |
 
@@ -56,7 +103,7 @@ Every workspace shares one version, released as a `vX.Y.Z` tag. A tag deploys; n
 1. Each PR that changes code adds a changeset: `npx changeset`.
 2. On `main`, the Release workflow keeps a "chore: release" PR open with the next version and changelog.
 3. Merging that PR is the release. pr-shepherd tags the merge commit `vX.Y.Z`; without it, tag by hand: `git tag -a vX.Y.Z <merge sha> -m vX.Y.Z && git push origin vX.Y.Z`.
-4. The tag runs the Deploy workflow: it refuses a commit that is not on `main`, builds, runs Neon migrations, then deploys `MapleRunner` and `MapleIdentity` with their defaults (timer and test entries off).
+4. The tag runs the Deploy workflow: it refuses a commit that is not on `main`, builds, runs Neon migrations, then deploys `MapleRunner`, `MapleIdentity` and `MapleApi` with their defaults (timer and test entries off).
 
 Migrations run before the stacks deploy and are not rolled back, so a failed deploy leaves the previous release running on the new schema. Keep every migration compatible with the previous release (add first; drop or rename in a later release).
 
