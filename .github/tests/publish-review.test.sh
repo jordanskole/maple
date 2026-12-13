@@ -4,6 +4,9 @@
 cd "$(dirname "$0")/../.." || exit 1
 w=$(mktemp -d); mkdir "$w/bin"; trap 'rm -rf "$w"' EXIT; failed=0
 ruby -ryaml -e 'y=YAML.load_file(".github/workflows/publish-review.yml"); print y["jobs"]["publish"]["steps"].last["run"]' > $w/step.sh || exit 1
+# What ai-review.yml passes for the pr-reviewer skill, so a change there is tested too.
+with() { ruby -ryaml -e 'print YAML.load_file(".github/workflows/ai-review.yml")["jobs"]["publish"]["with"][ARGV[0]].gsub("${{ inputs.skill }}", "pr-reviewer")' "$1"; }
+claude_reviewer=$(with reviewer) && claude_by=$(with by) || exit 1
 cat > $w/bin/gh <<'G'
 #!/usr/bin/env bash
 echo "$*" >> "$LOG"; for a in "$@"; do [[ $a == body=@* ]] && cp "${a#body=@}" "$LOG.body"; done; echo "https://example.com/review"
@@ -11,7 +14,7 @@ G
 chmod +x $w/bin/gh
 run() { # name, expected exit, output json
   export LOG=$w/$1; : > $LOG
-  PATH=$w/bin:$PATH RUNNER_TEMP=$w REPO=o/r PR=7 HEAD_SHA=abcdef0123456789 TITLE="AI review" REVIEWER=pr-reviewer BY="${BY:-pr-reviewer skill, Claude Code}" OUTPUT="$3" bash -e $w/step.sh >$w/out 2>&1; s=$?
+  PATH=$w/bin:$PATH RUNNER_TEMP=$w REPO=o/r PR=7 HEAD_SHA=abcdef0123456789 TITLE="AI review" REVIEWER="$claude_reviewer" BY="${BY:-$claude_by}" OUTPUT="$3" bash -e $w/step.sh >$w/out 2>&1; s=$?
   [ $s -eq $2 ] || { echo "FAIL $1 exit $s"; cat $w/out; failed=1; }
 }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; failed=1; fi; }
