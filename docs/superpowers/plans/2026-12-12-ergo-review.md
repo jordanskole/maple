@@ -283,6 +283,6 @@ Starts only when the stack is on `main`, the role is deployed and the variable i
 
 - [ ] **Step 1: Add the job** `second-opinion`, named `second opinion`. It needs `scope`, and runs when `schema` or `seams` is `'true'`. It calls `bedrock-review.yml` with `title: Second opinion`, `reviewer: second-opinion`, `model: us.moonshotai.kimi-k3.1` and `model-name: Kimi K3.1`. Add it to the list in the header comment.
 - [ ] **Step 2: Run** every `.github/tests/*.test.sh` and actionlint. Expected: pass.
-- [ ] **Step 3: Commit:** `ci(review): add a second opinion from Kimi`, and open the PR. It changes no TypeScript, so it gets no second opinion itself.
+- [ ] **Step 3: Commit:** `ci(review): add a second opinion from Kimi`, and open the PR. It also holds the fixes promised in the reviews of #55 and #56. One is in TypeScript, so this PR gets the first second opinion itself: the job comes from the PR, the script from `main`.
 - [ ] **Step 4: Watch it live.** The next code PR gets one "Second opinion" review, its second push adds another, and a docs-only PR gets none. If a run fails, fix it or take the job out the same day.
 - [ ] **Step 5: Schedule the comparison** from the spec: after 15 reviewed PRs or two weeks, whichever is later.

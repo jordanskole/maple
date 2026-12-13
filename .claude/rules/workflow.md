@@ -24,8 +24,9 @@
 
 CI serves a review of every push, pr-shepherd returns every finding, and the two rally until Jordan merges. Each review is a new one on the PR's timeline; earlier ones stay.
 
-- **If a review has a "Split this PR" section, split that PR into a stack.** It means the reviewer did not read every changed line, so part of the change is unreviewed.
+- **If an "AI review" has a "Split this PR" section, split that PR into a stack.** It means the reviewer did not read every changed line, so part of the change is unreviewed.
 - **Answer every finding of every review, nits and open questions included.** Check each one against the code, or the live service, before you accept or reject it. Fix it in the PR that owns the code.
+- A review titled "Second opinion" comes from another vendor's model. Answer it like the others, with two differences: it guesses about code it was not sent, so check its findings with extra care, and its "Split this PR" section is not a reason to split.
 - Post one comment per review, linking to it, with a table of every finding:
 
   | Finding | Outcome |
