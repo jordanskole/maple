@@ -196,6 +196,61 @@ describe("opening", () => {
     expect(later.bodies()).toEqual(["hello", "while away"]);
   });
 
+  it("has caught up once a sync has answered since start(): neither the cache nor a failed sync counts", async () => {
+    const { api, server, store } = setup([post(1, "hello")]);
+    expect(store.getState().caughtUp).toBe(false);
+    server.up = false;
+    await store.start();
+    expect(store.getState()).toMatchObject({ status: "ready", offline: true, caughtUp: false });
+    server.up = true;
+    store.setWatching(true);
+    await settle();
+    expect(store.getState()).toMatchObject({ offline: false, caughtUp: true });
+    server.up = false;
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(store.getState()).toMatchObject({ offline: true, caughtUp: true });
+    server.up = true;
+
+    const held = hold(api.sync);
+    const started = store.start();
+    expect(store.getState()).toMatchObject({ status: "opening", caughtUp: false });
+    await vi.waitFor(() => expect(store.getState().status).toBe("ready"));
+    expect(store.getState()).toMatchObject({ rooms: [{ name: "Family" }], caughtUp: false });
+    held.release();
+    await started;
+    expect(store.getState().caughtUp).toBe(true);
+    store.stop();
+  });
+
+  it("has to catch up again when watching begins, with a sync asked after that, and all of its pages", async () => {
+    const { api, server, store, add, bodies } = setup([post(1, "hello")]);
+    await store.start();
+    expect(store.getState().caughtUp).toBe(true);
+
+    const early = hold(api.sync);
+    const joined = store.join(FAMILY);
+    await vi.waitFor(() => expect(api.sync).toHaveBeenCalledTimes(2));
+    server.limit = 1;
+    add(post(2, "a"));
+    add(post(3, "b"));
+    const seen: [boolean, number][] = [];
+    store.subscribe(() => seen.push([store.getState().caughtUp, bodies().length]));
+    store.setWatching(true);
+    expect(store.getState().caughtUp).toBe(false);
+    early.release();
+    await joined;
+    await settle();
+    expect(bodies()).toEqual(["hello", "a", "b"]);
+    // The first two answers were asked too early, or left more to fetch.
+    expect(seen.filter(([, count]) => count < 3).every(([caughtUp]) => !caughtUp)).toBe(true);
+    expect(store.getState().caughtUp).toBe(true);
+
+    // Looking away changes nothing by itself.
+    store.setWatching(false);
+    expect(store.getState().caughtUp).toBe(true);
+    store.stop();
+  });
+
   it("is opening until the first sync answers when nothing is cached", async () => {
     const { api, store, bodies } = setup([post(1, "hello")]);
     const held = hold(api.sync);
