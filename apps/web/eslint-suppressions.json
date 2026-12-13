@@ -34,11 +34,6 @@
       "count": 3
     }
   },
-  "app/domains/chat/api/runs.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "app/domains/identity/hooks/sessionStore.ts": {
     "no-restricted-syntax": {
       "count": 1

@@ -5,6 +5,7 @@ import ErrorAlert from "~/lib/ErrorAlert";
 import { MembersContext } from "../hooks/membersContext";
 import { nameOf } from "../hooks/names";
 import { timelineOf } from "../hooks/timeline";
+import { useAnswers } from "../hooks/useAnswers";
 import { useAttempt } from "../hooks/useAttempt";
 import { useChat, useChatStore } from "../hooks/useChat";
 import { useReadMarker } from "../hooks/useReadMarker";
@@ -13,6 +14,7 @@ import { useStickyScroll } from "../hooks/useStickyScroll";
 import type { RoomView } from "../store/chatStore";
 import MessageItem from "./MessageItem";
 import OldThreadRow from "./OldThreadRow";
+import PendingAnswer from "./PendingAnswer";
 import SendingMessage from "./SendingMessage";
 
 /** A room's messages. `covered`: a thread is over it, so nobody is reading it. */
@@ -35,6 +37,7 @@ export default function MessageTimeline({
 }) {
   const store = useChatStore();
   const sending = useChat().sending.filter(({ roomId, parentId }) => roomId === room.id && parentId === null);
+  const answers = useAnswers(room.id, null);
   const [seenLive, setSeenLive] = useState<ReadonlySet<string>>(new Set());
   const { items, firstNew } = useMemo(
     () => timelineOf(room, meAtOpen, seenThreads, openThread, seenLive),
@@ -125,6 +128,9 @@ export default function MessageTimeline({
           })}
           {sending.map((message) => (
             <SendingMessage key={message.clientId} message={message} />
+          ))}
+          {answers.map((answer) => (
+            <PendingAnswer key={answer.id} answer={answer} members={room.members} />
           ))}
         </Stack>
       </MembersContext>
