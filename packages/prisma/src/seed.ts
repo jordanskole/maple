@@ -11,7 +11,7 @@ import { config } from "dotenv";
 import { createPrismaClient } from "./index.js";
 import { ensureStarterRoles } from "./members.js";
 import { upsertAgent, upsertMember } from "./principals.js";
-import { ensureFamilyRoom, upsertPrivateRoom } from "./rooms.js";
+import { FAMILY_ROOM_NAME, ensureFamilyRoom, upsertPrivateRoom } from "./rooms.js";
 
 config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
 
@@ -32,7 +32,7 @@ async function seed(): Promise<void> {
     await ensureFamilyRoom(prisma, PLACEHOLDER_HOUSEHOLD.id);
     // A database seeded before the rooms migration already has Family, without the agents: add them, and only them.
     const family = await prisma.room.findFirst({
-      where: { householdId: PLACEHOLDER_HOUSEHOLD.id, visibility: "public", name: "Family" },
+      where: { householdId: PLACEHOLDER_HOUSEHOLD.id, visibility: "public", name: FAMILY_ROOM_NAME },
       orderBy: { createdAt: "asc" },
     });
     if (family) {

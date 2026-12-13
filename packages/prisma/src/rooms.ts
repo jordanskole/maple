@@ -3,7 +3,8 @@ import { serializable } from "./transactions.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-const FAMILY_ROOM_NAME = "Family";
+/** The migration's SQL spells it out too. */
+export const FAMILY_ROOM_NAME = "Family";
 
 async function createFamilyRoom(tx: Prisma.TransactionClient, householdId: string): Promise<void> {
   // A household that has any room is left as it is: a person added later presses Join.
