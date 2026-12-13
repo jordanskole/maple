@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toaster } from "~/lib/toaster";
 import { ok, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
 
 const ID = "0190a000-0000-7000-8000-0000000000b1";
 
-function setup(reply: (request: TestRequest) => TestReply | undefined = () => undefined) {
+function setup(reply: (request: TestRequest) => TestReply | Promise<TestReply> | undefined = () => undefined) {
   let saved: unknown;
   return renderApp("/automations/new", (request) => {
     const own = reply(request);
@@ -156,5 +157,54 @@ describe("the builder", () => {
     expect(location()).toBe("/automations/new");
     expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe("Morning weather");
     expect((await canvas()).getByText("Chicago, IL, fahrenheit")).toBeTruthy();
+  });
+
+  async function fillIn() {
+    await pickSchedule();
+    await addForecast("Chicago, IL");
+    await type(/^Name/, "Morning weather");
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+  }
+
+  it("shows that it is saving", async () => {
+    let answer = (_reply: TestReply) => {};
+    const { requests } = setup(({ method }) =>
+      method === "POST" ? new Promise<TestReply>((resolve) => (answer = resolve)) : undefined,
+    );
+    await fillIn();
+    const button = saveButton();
+    expect(button.querySelector(".chakra-spinner")).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.querySelector(".chakra-spinner")).toBeTruthy());
+    expect(button.disabled).toBe(true);
+
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    answer(refuse(400, "BAD_REQUEST", "No."));
+    await waitFor(() => expect(button.querySelector(".chakra-spinner")).toBeNull());
+  });
+
+  it.each([
+    ["the server broke", () => refuse(500, "INTERNAL_ERROR", "Something went wrong.")],
+    ["no answer came back", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("warns that it may have been saved when %s, and asks before saving again", async (_why, fail) => {
+    const toast = vi.spyOn(toaster, "create");
+    setup(({ method }) => (method === "POST" ? fail() : undefined));
+    await fillIn();
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/It may have been saved/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save again", hidden: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save", hidden: true })).toBeNull();
+    // The toast says "Couldn't save", which may not be true.
+    expect(toast).not.toHaveBeenCalled();
+    toast.mockRestore();
+  });
+
+  it("just says no when the save was refused", async () => {
+    setup(({ method }) => (method === "POST" ? refuse(403, "FORBIDDEN", "You can't do that.") : undefined));
+    await fillIn();
+    fireEvent.click(saveButton());
+    expect(await screen.findByText("You can't do that.")).toBeTruthy();
+    expect(screen.queryByText(/It may have been saved/)).toBeNull();
+    expect(saveButton().disabled).toBe(false);
   });
 });
