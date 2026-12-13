@@ -89,7 +89,7 @@ Someone who can push to this repository could edit the workflow to call that mod
 - **`bedrock-review.yml`**: one job runs the script, and has the AWS role and a read-only GitHub token. It checks out `main`, never the PR, and reads the PR's files through GitHub's API as data. The posting job has no AWS access.
 - **`review.yml`**: one more job, "second opinion", when `scope` says the PR touches TypeScript source or the schema.
 
-Because the script always comes from `main`, a PR that changes it is reviewed by the old version.
+Because the script comes from `main`, a PR that changes it is reviewed by the old version. The workflow files do not: for a branch of this repository, GitHub runs the PR's own copy. So the real limit on a PR is what the AWS role allows, not where the script comes from.
 
 pr-shepherd needs no change: it answers every review that has our marker. It acts on split requests only from the main Claude reviewer, so one from this reviewer is shown but not acted on.
 

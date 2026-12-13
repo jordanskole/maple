@@ -195,17 +195,19 @@ export function ask(
 - [ ] **Step 2: Run** them. Expected: FAIL, `./ask.js` not found.
 - [ ] **Step 3: Implement** `ask` and `main.ts`. Count cache reads and writes in `inputTokens`: some models report most of the prompt there.
 - [ ] **Step 4: Run** the workspace's tests, typecheck and lint, then `npm run lint`, `npm run typecheck` and `npm test` at the root. Expected: pass.
-- [ ] **Step 5: Try it once** on #32 (`BASE_SHA` and `HEAD_SHA` from `gh api repos/<owner>/<repo>/pulls/32`). Expected: one line of JSON that `jq -r .report` reads, with token counts on stderr. This costs about 20 cents.
+- [ ] **Step 5: Try it once** on #32 (`BASE_SHA` and `HEAD_SHA` from `gh api repos/<owner>/<repo>/pulls/32`). Expected: one line of JSON that `jq -r .report` reads, with token counts on stderr. This costs about 20 cents: #32 is smaller than the PRs behind the spec's 30-cent average.
 - [ ] **Step 6: Add the changeset** (`"@maple/reviewer": minor`) and commit: `feat(reviewer): ask a model on Bedrock for a review`.
 
 ### Task 4: Quality check, with Jordan
 
+**Done on 2026-12-12; do not run it again.** The results are in the spec, under "What the quality check showed". Jordan chose Kimi K3.1, which is the answer Task 8 waits for.
+
 Nothing is posted to GitHub. Expected cost: under $1.
 
-- [ ] **Step 1: Pick the versions.** For #27, #29, #30, #32 and #34, use the commit that the first review in the PR's outcome comment read, before its fixes. `HEAD_SHA` is that commit. `BASE_SHA` is the parent of the PR's first commit in that version, so lower layers stay out. If a version can no longer be fetched, use another code PR with a recorded fix, not #31, and say so.
-- [ ] **Step 2: Run the script once on each** and save the output in the scratchpad.
-- [ ] **Step 3: Check every finding against the code** at that commit. For each PR, record which findings that led to a fix the model also found, what it found that Claude did not, what was wrong, and the cost.
-- [ ] **Step 4: Show Jordan the table.** Jordan decides: go on, change the checklist, or stop. If the checklist changes, run all five again and report both rounds, because wording tuned on five PRs can flatter itself. Tasks 5 to 7 may go on meanwhile; Task 8 waits for the answer.
+- [x] **Step 1: Pick the versions.** For #27, #29, #30, #32 and #34, use the commit that the first review in the PR's outcome comment read, before its fixes. `HEAD_SHA` is that commit. `BASE_SHA` is the parent of the PR's first commit in that version, so lower layers stay out. If a version can no longer be fetched, use another code PR with a recorded fix, not #31, and say so.
+- [x] **Step 2: Run the script once on each** and save the output in the scratchpad.
+- [x] **Step 3: Check every finding against the code** at that commit. For each PR, record which findings that led to a fix the model also found, what it found that Claude did not, what was wrong, and the cost.
+- [x] **Step 4: Show Jordan the table.** Jordan decides: go on, change the checklist, or stop. If the checklist changes, run all five again and report both rounds, because wording tuned on five PRs can flatter itself. Tasks 5 to 7 may go on meanwhile; Task 8 waits for the answer.
 
 ### Task 5: The AWS role
 
@@ -274,7 +276,7 @@ gh variable set AWS_REVIEW_ROLE_ARN --body "<the ReviewRoleArn output>"
 
 ### Task 8: Switch it on
 
-Starts only when the stack is on `main`, the role is deployed, the variable is set, and Jordan has said yes to Task 4's results.
+Starts only when the stack is on `main`, the role is deployed and the variable is set. Jordan has already said yes to Task 4's results.
 
 **Files:**
 - Modify: `.github/workflows/review.yml`, `.claude/rules/workflow.md` (one sentence under "pr-ping-pong": a review titled "Second opinion" comes from another model and is answered like the others)
