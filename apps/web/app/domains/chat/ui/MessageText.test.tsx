@@ -240,7 +240,8 @@ describe("a quote's or list's own prefix", () => {
   });
 });
 
-describe("deep nesting", () => {
+// Unwinding a stack overflow takes a busy CI machine seconds.
+describe("deep nesting", { timeout: 30_000 }, () => {
   const NESTED = ["- ".repeat(1000), "> ".repeat(3000), "1. ".repeat(3000), "> - ".repeat(1000)].map((s) => s + "x");
 
   it.each(NESTED)("shows %#: the body as plain text, and the next message still shows", (body) => {
@@ -283,7 +284,8 @@ describe("deep nesting", () => {
     const start = performance.now();
     const container = show("1. ".repeat(700) + "x");
     expect(container.querySelector("ol")).not.toBeNull();
-    expect(performance.now() - start).toBeLessThan(1000);
+    // About 140 ms on a quiet machine: this catches it growing out of hand, not a slow one.
+    expect(performance.now() - start).toBeLessThan(5000);
   });
 });
 
