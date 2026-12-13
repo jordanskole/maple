@@ -84,9 +84,12 @@ describe("WebStack", () => {
     fs.mkdirSync(path.join(site, "assets"));
     fs.writeFileSync(path.join(site, "assets/lonely-abc.wasm"), "raw");
     const make = (dir: string) => () => new WebStack(new App(), "Lonely", { env, domain: "maple.example", certificateArn, siteDir: site, wasmDir: dir });
-    expect(make(wasmDir)).toThrow(/lonely-abc\.wasm.*npm run build -w @maple\/web/);
-    fs.writeFileSync(path.join(wasmDir, "assets/lonely-abc.wasm"), "br");
-    expect(make(wasmDir)).not.toThrow();
+    // A folder of its own: the other tests expect just their file in the shared one.
+    const compressed = fs.mkdtempSync(path.join(os.tmpdir(), "maple-wasm-"));
+    fs.mkdirSync(path.join(compressed, "assets"));
+    expect(make(compressed)).toThrow(/lonely-abc\.wasm.*npm run build -w @maple\/web/);
+    fs.writeFileSync(path.join(compressed, "assets/lonely-abc.wasm"), "br");
+    expect(make(compressed)).not.toThrow();
   });
 
   it("synthesizes a site with no wasm and no assets folder", () => {
