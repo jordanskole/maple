@@ -133,7 +133,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 - `scope` stays `household` **(my call)**: a room can hold several people, so `roomid` is the fence, not a member scope.
 - `body` is trimmed, 1 to 16,000 characters **(my call)**, and is Markdown source: see "Message text".
 - `cutOff: true` marks an agent's answer that stopped early. Today that is lost on reload.
-- The current `MessageSchema` becomes the shape the screen uses, built from events: `id`, `roomId`, `authorId`, `parentId`, `agentVersionId`, `cutOff`, `body`, `sentAt`, and its reactions. `packages/schema/src/chat/` holds the event data schemas and the function that folds events into messages.
+- A new `ChatMessage` is the shape the screen uses, built from events, and the in-memory chat's `MessageSchema` goes: `id`, `roomId`, `authorId`, `parentId`, `agentVersionId`, `cutOff`, `body`, `sentAt`, and its reactions. `packages/schema/src/chat/` holds the event data schemas and the function that folds events into messages.
 
 **Message text is a limited set of Markdown** (Jordan), the same for people and agents, from the first stored message on. The details are **(my call)**:
 
@@ -176,7 +176,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 - A room you can't read answers 404, not 403, so its existence isn't given away.
 - **Names come from sync.** With Cognito the browser knows only the signed-in person, and kids don't hold `read:member@household`, so the room's member list is the only place to get them.
 - **Overlap.** Two events saved at nearly the same moment can become visible out of order. Sync reads from one minute before the id it is given; the merge drops repeats.
-- **A room with nothing cached:** sync goes back 14 days, and further if needed, until it has 50 events or reaches the room's creation **(my call)**. Scrolling back works the same way. A response is capped by its number of events and says when there is more. It isn't capped by size: a sync would need about 360 messages of the maximum length to pass Lambda's 6 MB, which one room without deployed agents won't reach. **Cap it by size before rooms can be created in the app or agents are deployed**, because a browser behind that point could never catch up.
+- **A room with nothing cached:** sync goes back 14 days, and further if needed, until it has 50 events or reaches the room's creation **(my call)**. Scrolling back works the same way. Each room's part of a response is capped, by its number of events and by size, and says when there is more. Lambda sends at most 6 MB, and a browser that is owed more than that in one answer could never catch up. **Before rooms can be created in the app, share one limit between the rooms**: today each has its own, which is enough for a handful.
 - **Own Lambda.** Reading and writing Parquet takes DuckDB, so chat gets a third function in `MapleApi`, on `/v1/chat/*`, allowed to list, read and write only `chat-events/`. It never joins the main API's bundle.
 - Message bodies are never logged.
 
