@@ -75,21 +75,6 @@ describe.skipIf(!process.env.DATABASE_URL)("rooms (local Postgres)", () => {
     expect(rooms[0]?.members).toEqual([]);
   });
 
-  it("ensureFamilyRoom in a transaction belongs to it: the room is gone when it rolls back", async () => {
-    const household = await newHousehold();
-    await addMember(household, "A");
-
-    await expect(
-      prisma.$transaction(async (tx) => {
-        await ensureFamilyRoom(tx, household.id);
-        expect(await tx.room.count({ where: { householdId: household.id } })).toBe(1);
-        throw new Error("roll back");
-      }),
-    ).rejects.toThrow("roll back");
-
-    expect(await prisma.room.count({ where: { householdId: household.id } })).toBe(0);
-  });
-
   it("upsertPrivateRoom refuses a member of another household", async () => {
     const mine = await newHousehold();
     const other = await newHousehold();

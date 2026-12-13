@@ -2,8 +2,6 @@ import type { PrivateRoomSeed } from "@maple/schema";
 import type { Prisma, PrismaClient } from "./generated/client.js";
 import { serializable } from "./transactions.js";
 
-type Db = PrismaClient | Prisma.TransactionClient;
-
 /** The migration's SQL spells it out too. */
 export const FAMILY_ROOM_NAME = "Family";
 
@@ -26,13 +24,10 @@ async function createFamilyRoom(tx: Prisma.TransactionClient, householdId: strin
 
 /**
  * Give a household a public Family room holding every current person and every agent, unless it
- * already has any room. Run it after the first people exist. Given a PrismaClient it runs
- * serializable, so two calls at once make one room; given a transaction, the caller owns the isolation.
+ * already has any room. Run it after the first people exist. Two calls at once make one room.
  */
-export async function ensureFamilyRoom(db: Db, householdId: string): Promise<void> {
-  // A transaction client has no $connect (Prisma removes it), so this tells the two apart.
-  if ("$connect" in db) return serializable(db, (tx) => createFamilyRoom(tx, householdId));
-  return createFamilyRoom(db, householdId);
+export async function ensureFamilyRoom(prisma: PrismaClient, householdId: string): Promise<void> {
+  return serializable(prisma, (tx) => createFamilyRoom(tx, householdId));
 }
 
 /**
