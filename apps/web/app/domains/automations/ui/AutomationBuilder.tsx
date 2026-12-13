@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@maple/schema";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { RequirePermission } from "~/domains/identity";
+import ErrorAlert from "~/lib/ErrorAlert";
 import { useSaveAutomation } from "../hooks/mutations";
 import { useAutomationDraft, type CardId } from "../hooks/useAutomationDraft";
 import AutomationCanvas from "./AutomationCanvas";
@@ -46,10 +47,20 @@ function Builder() {
         <Button asChild variant="ghost">
           <Link to="/automations">Cancel</Link>
         </Button>
-        <Button onClick={save} disabled={!draft.canSave || saving.isPending}>
-          Save
+        <Button onClick={save} loading={saving.isPending} disabled={!draft.canSave}>
+          {saving.maybeSaved ? "Save again" : "Save"}
         </Button>
       </Stack>
+      {saving.maybeSaved && (
+        <ErrorAlert message={saving.maybeSaved.message} detail="It may have been saved. Check the list before you save again, or you may get two.">
+          {/* A new tab, because leaving this page loses the draft. */}
+          <Button asChild size="sm" variant="outline">
+            <Link to="/automations" target="_blank">
+              Open the list
+            </Link>
+          </Button>
+        </ErrorAlert>
+      )}
       <Box flex="1" minH="0">
         <AutomationCanvas
           trigger={draft.trigger}
