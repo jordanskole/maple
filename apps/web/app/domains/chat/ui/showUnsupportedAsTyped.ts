@@ -3,7 +3,7 @@ import type { Nodes, Paragraph, PhrasingContent, Root, Text } from "mdast";
 import { SKIP, visit } from "unist-util-visit";
 
 /** Nodes with no place in the supported set, shown as the text that was typed. */
-const SHOWN_AS_TYPED: ReadonlySet<string> = new Set([
+const SHOWN_AS_TYPED: ReadonlySet<Nodes["type"]> = new Set<Nodes["type"]>([
   "html",
   "image",
   "imageReference",
@@ -17,17 +17,17 @@ const SHOWN_AS_TYPED: ReadonlySet<string> = new Set([
 ]);
 
 /** Nodes that sit inside a line of text. The rest are blocks, and keep a paragraph to themselves. */
-const PHRASING: ReadonlySet<string> = new Set(["image", "imageReference", "linkReference", "footnoteReference"]);
+const PHRASING: ReadonlySet<Nodes["type"]> = new Set<Nodes["type"]>(["image", "imageReference", "linkReference", "footnoteReference"]);
 
 /** Parents whose children are inline. */
-const INLINE_PARENTS: ReadonlySet<string> = new Set(["paragraph", "emphasis", "strong", "delete", "link", "tableCell"]);
+const INLINE_PARENTS: ReadonlySet<Nodes["type"]> = new Set<Nodes["type"]>(["paragraph", "emphasis", "strong", "delete", "link", "tableCell"]);
 
 /** The address as a browser would read it, or nothing if it is not one a link may open. */
 export function safeHref(url: string): string | undefined {
   try {
     // `new URL` drops leading control characters and tabs the way a browser does, and has no base: a relative address throws.
     const parsed = new URL(url);
-    return (LINK_PROTOCOLS as readonly string[]).includes(parsed.protocol) ? parsed.href : undefined;
+    return LINK_PROTOCOLS.some((protocol) => protocol === parsed.protocol) ? parsed.href : undefined;
   } catch {
     return undefined;
   }

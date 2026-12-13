@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react";
 import { MARKDOWN_ELEMENTS } from "@maple/schema";
 import { memo, type ComponentProps } from "react";
-import Markdown from "react-markdown";
+import Markdown, { type ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import showUnsupportedAsTyped from "./showUnsupportedAsTyped";
@@ -11,7 +11,7 @@ import TextBoundary from "./TextBoundary";
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks, showUnsupportedAsTyped];
 const ALLOWED_ELEMENTS = [...MARKDOWN_ELEMENTS];
 const COMPONENTS = {
-  a: ({ node: _node, ...props }: ComponentProps<"a"> & { node?: object }) => (
+  a: ({ node: _node, ...props }: ComponentProps<"a"> & ExtraProps) => (
     <a {...props} target="_blank" rel="noopener noreferrer" />
   ),
 };
