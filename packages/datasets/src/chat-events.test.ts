@@ -4,7 +4,7 @@ import path from "node:path";
 import { createMessagePosted, createReaction, eventIdAt, type CloudEvent } from "@maple/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FileStore } from "./file-store.js";
-import { appendChatEvent, chatEventKey, chatEventsAfter, chatEventsBefore, findChatEvent } from "./chat-events.js";
+import { appendChatEvent, chatEventKey, chatEventsAfter, chatEventsBefore, findChatEvent, MAX_BYTES } from "./chat-events.js";
 import { localFileStore } from "./local-store.js";
 
 const householdId = "0190a000-0000-7000-8000-000000000001";
@@ -244,5 +244,47 @@ describe("chatEventsBefore", () => {
     await chatEventsBefore(store, room, { before: T0, roomCreatedAt: new Date(T0.getTime() - 20 * DAY) });
     expect(ranges.at(-1)?.after).toBeUndefined();
     expect(ranges.at(-1)?.before).toBeDefined();
+  });
+});
+
+describe("large events", () => {
+  const bytes = (events: CloudEvent[]) => Buffer.byteLength(JSON.stringify(events));
+  /** 24 messages of the most bytes a body can take: 1.1 MB together. */
+  async function largeRoom(): Promise<{ store: FileStore; ids: string[] }> {
+    const store = local();
+    const events = Array.from({ length: 24 }, (_, i) => post(new Date(T0.getTime() + i * 1000), "字".repeat(16_000)));
+    await Promise.all(events.map((event) => appendChatEvent(store, event)));
+    return { store, ids: events.map((event) => event.id) };
+  }
+
+  it("come after an id in parts a response can hold, and none is missed", async () => {
+    const { store, ids } = await largeRoom();
+    const got = new Set<string>();
+    let cursor = eventIdAt(new Date(T0.getTime() - 5 * 60_000));
+    for (let reads = 0, more = true; more; reads++) {
+      expect(reads).toBeLessThan(10);
+      const page = await chatEventsAfter(store, room, cursor);
+      // The overlap, which every event here falls in, and what is new.
+      expect(bytes(page.events)).toBeLessThan(2 * MAX_BYTES + 1000);
+      for (const event of page.events) got.add(event.id);
+      expect(page.events.at(-1)!.id > cursor).toBe(true);
+      cursor = page.events.at(-1)!.id;
+      more = page.more;
+    }
+    expect([...got].sort()).toEqual(ids);
+  });
+
+  it("come before a time in parts a response can hold, and none is missed", async () => {
+    const { store, ids } = await largeRoom();
+    const got = new Set<string>();
+    let before = new Date(T0.getTime() + DAY);
+    for (let reads = 0, atStart = false; !atStart; reads++) {
+      expect(reads).toBeLessThan(10);
+      const page = await chatEventsBefore(store, room, { before, roomCreatedAt: T0 });
+      expect(bytes(page.events)).toBeLessThan(MAX_BYTES + 1000);
+      for (const event of page.events) got.add(event.id);
+      ({ from: before, atStart } = page);
+    }
+    expect([...got].sort()).toEqual(ids);
   });
 });

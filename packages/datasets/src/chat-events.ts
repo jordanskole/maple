@@ -8,6 +8,11 @@ export type RoomRef = { householdId: string; roomId: string };
 
 /** A read takes at most this many events past its cursor or window. `chatEventsAfter` adds its overlap on top. */
 const MAX_EVENTS = 500;
+/**
+ * And at most this much of each part of an answer, as JSON. Lambda sends at most 6 MB, and a browser
+ * owed more than that in one answer would ask for it again for ever.
+ */
+export const MAX_BYTES = 500_000;
 /** Two events saved at nearly the same moment can become visible out of order, so a read starts this far back. */
 const OVERLAP_MS = 60_000;
 const FIRST_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
@@ -36,6 +41,19 @@ const keyFrom = (room: RoomRef, at: Date): string => chatEventKey(room, eventIdF
 
 const idOfKey = (key: string): string => key.slice(key.lastIndexOf("/") + 1, -SUFFIX.length);
 
+/** The first of these events that fit in `MAX_BYTES` together; always one, so a reader moves forward. */
+export function thatFit(events: readonly CloudEvent[]): CloudEvent[] {
+  let bytes = 0;
+  const end = events.findIndex((event, i) => {
+    bytes += Buffer.byteLength(JSON.stringify(event));
+    return i > 0 && bytes > MAX_BYTES;
+  });
+  return end === -1 ? [...events] : events.slice(0, end);
+}
+
+/** The last of them that fit, still oldest first. */
+const newestThatFit = (events: readonly CloudEvent[]): CloudEvent[] => thatFit([...events].reverse()).reverse();
+
 export async function appendChatEvent(store: FileStore, event: CloudEvent): Promise<void> {
   if (!event.roomid) throw new Error(`"${event.id}" has no room`);
   await writeEventFile(store, chatEventKey({ householdId: event.householdid, roomId: event.roomid }, event.id), event);
@@ -51,9 +69,9 @@ export async function findChatEvent(store: FileStore, room: RoomRef, eventId: st
 }
 
 /**
- * Up to 500 events after `eventId`, and those from the 60 seconds before it on top, so a
- * reader always moves forward. `more` is true when events remain after the 500. The given
- * event may come back too: readers merge by id.
+ * Up to 500 events after `eventId`, or fewer when they are large, and those from the 60 seconds
+ * before it on top, so a reader always moves forward. `more` is true when events remain after
+ * these. The given event may come back too: readers merge by id. It lists every key from there on.
  */
 export async function chatEventsAfter(
   store: FileStore,
@@ -64,16 +82,21 @@ export async function chatEventsAfter(
   const keys = await store.list(roomPrefix(room), { after: keyFrom(room, new Date(timeOfEventId(eventId).getTime() - OVERLAP_MS)) });
   const overlap = keys.filter((key) => key <= cursor);
   const newer = keys.filter((key) => key > cursor);
+  const read = await readEventFiles(store, [...overlap, ...newer.slice(0, MAX_EVENTS)]);
+  const before = read.filter((event) => event.id <= eventId);
+  const after = read.filter((event) => event.id > eventId);
+  const fitting = thatFit(after);
   return {
-    events: await readEventFiles(store, [...overlap, ...newer.slice(0, MAX_EVENTS)]),
-    more: newer.length > MAX_EVENTS,
+    events: [...newestThatFit(before), ...fitting],
+    more: newer.length > MAX_EVENTS || fitting.length < after.length,
   };
 }
 
 /**
  * The newest events strictly before `before`, from a window that starts 14 days back and
  * doubles until it holds 50 events, passes `to`, or reaches `roomCreatedAt`. `from` is the
- * lower edge of what was read: the next call with `before: from` goes on without a gap.
+ * lower edge of what was read: the next call with `before: from` goes on without a gap. It
+ * holds the newest 500, or fewer when they are large.
  */
 export async function chatEventsBefore(
   store: FileStore,
@@ -90,13 +113,14 @@ export async function chatEventsBefore(
     const reachedStart = lower.getTime() <= roomCreatedAt.getTime() || lower.getTime() === 0;
     const keys = await store.list(prefix, { after: reachedStart ? undefined : keyFrom(room, lower), before: end });
     if (keys.length >= ENOUGH_EVENTS || reachedStart || (to !== undefined && lower.getTime() <= to.getTime())) {
-      const cut = keys.length > MAX_EVENTS;
-      const wanted = cut ? keys.slice(keys.length - MAX_EVENTS) : keys;
-      const events = await readEventFiles(store, wanted);
-      if (cut) {
+      const wanted = keys.slice(-MAX_EVENTS);
+      const read = await readEventFiles(store, wanted);
+      const events = newestThatFit(read);
+      const oldest = events.length < read.length ? events[0]!.id : wanted.length < keys.length ? idOfKey(wanted[0]!) : null;
+      if (oldest !== null) {
         // One millisecond on, so the next read, which stops before `from`, takes in any other event of that millisecond.
-        // Limit: if 500 events ever shared one millisecond the next read would repeat this page. One household can't produce that.
-        return { events, from: new Date(timeOfEventId(idOfKey(wanted[0]!)).getTime() + 1), atStart: false };
+        // Limit: if a whole page of events ever shared one millisecond the next read would repeat it. One household can't produce that.
+        return { events, from: new Date(timeOfEventId(oldest).getTime() + 1), atStart: false };
       }
       // `before` can be earlier than the room (after a cut inside the clock difference): `from` must not pass it.
       const from = reachedStart ? new Date(Math.min(roomCreatedAt.getTime(), before.getTime())) : lower;
