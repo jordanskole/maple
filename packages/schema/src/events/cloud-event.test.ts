@@ -29,3 +29,12 @@ describe("CloudEventSchema", () => {
     for (const name of Object.keys(CloudEventSchema.shape)) expect(name).toMatch(/^[a-z0-9]{1,20}$/);
   });
 });
+
+describe("chat attributes", () => {
+  it("accepts a room and a principal, and refuses ones that are not UUIDs", () => {
+    const ids = { roomid: "0190a000-0000-7000-8000-000000000002", principalid: "0190a000-0000-7000-8000-000000000003" };
+    expect(createEvent({ ...input, ...ids })).toMatchObject(ids);
+    expect(() => createEvent({ ...input, roomid: "room-1" })).toThrow();
+    expect(() => createEvent({ ...input, principalid: "me" })).toThrow();
+  });
+});

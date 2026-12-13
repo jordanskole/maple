@@ -4,7 +4,7 @@ import { EVENT_TYPE_PATTERN } from "../automations/events.js";
 /**
  * The one shape for every event, whether it triggers an automation or records a
  * run: a CloudEvent 1.0 (https://github.com/cloudevents/spec), as JSON. The last
- * four attributes before `data` are our extensions; the standard allows only
+ * six attributes before `data` are our extensions; the standard allows only
  * lowercase letters and digits in a name.
  */
 export const CloudEventSchema = z.object({
@@ -23,6 +23,10 @@ export const CloudEventSchema = z.object({
   automationid: z.uuid().optional(),
   /** Order within `source`: a string that sorts, so numbers are zero-padded. */
   sequence: z.string().min(1).optional(),
+  /** The chat room it happened in. */
+  roomid: z.uuid().optional(),
+  /** Who did it: a member or an agent. */
+  principalid: z.uuid().optional(),
   data: z.unknown(),
 });
 
