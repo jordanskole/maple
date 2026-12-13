@@ -489,7 +489,7 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       const replies = await Promise.all(Array.from({ length: 505 }, (_, i) => past(roomId, a, ago(DAY - i * 1000), { parentId: start.id })));
       const { history } = await answerContext(deps, agent, roomId, replies.at(-1)!.id);
       expect(ids(history)).toEqual(ids([start, ...replies]));
-    });
+    }, 30_000); // It writes 506 files, which a busy CI machine takes seconds over.
 
     it("the room's history is its last 50 messages, however many replies came since", async () => {
       const { a, agent, roomId } = await withAgent(ago(400 * DAY));
