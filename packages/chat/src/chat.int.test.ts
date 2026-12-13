@@ -358,6 +358,62 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
     });
   });
 
+  describe("a room whose newest event can't be read", () => {
+    async function damagedRoom() {
+      const home = await households.create();
+      const a = await home.person("A");
+      const roomId = await home.room("Family", "public", [a]);
+      const garden = await home.room("Garden", "public", [a]);
+      const held = await postMessage(deps, a, roomId, say("Held"));
+      const planted = await postMessage(deps, a, garden, say("Planted"));
+      const key = chatEventKey({ householdId: home.id, roomId }, held.id);
+      return { a, roomId, garden, held, planted, key };
+    }
+
+    it("has nothing new, with a warning, and the other rooms are complete", async () => {
+      const { a, roomId, garden, held, planted, key } = await damagedRoom();
+      await deps.store.put(key, Buffer.from("junk with private words"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { rooms } = SyncResponseSchema.parse(await syncRooms(deps, a, { [roomId]: held.id }));
+        expect(ids(rooms)).toEqual([roomId, garden]);
+        expect(rooms[0]).toMatchObject({ name: "Family", page: null, events: [], threadStarts: [], more: false });
+        expect(ids(rooms[1]!.page!.events)).toEqual([planted.id]);
+        const warnings = warn.mock.calls.flat().join("\n");
+        expect(warnings).toContain(`[chat] nothing new from room ${roomId}`);
+        expect(warnings).not.toContain("private words");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("doesn't look empty to someone who has none of it: there is older history to ask for", async () => {
+      const { a, garden, planted, key } = await damagedRoom();
+      await deps.store.put(key, Buffer.from("junk with private words"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const asked = Date.now();
+        const { rooms } = SyncResponseSchema.parse(await syncRooms(deps, a, {}));
+        expect(rooms[0]).toMatchObject({ page: { events: [], threadStarts: [], atStart: false }, events: [], more: false });
+        // It claims no history at all.
+        expect(Date.parse(rooms[0]!.page!.from)).toBeGreaterThanOrEqual(asked);
+        expect(rooms[1]).toMatchObject({ id: garden, page: { atStart: true } });
+        expect(ids(rooms[1]!.page!.events)).toEqual([planted.id]);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("a store that fails for it still fails the sync", async () => {
+      const { a, roomId, held, key: damaged } = await damagedRoom();
+      const denied = new Error("Access denied");
+      const { store } = deps;
+      const failing = { ...store, get: (key: string) => (key === damaged ? Promise.reject(denied) : store.get(key)) };
+      await expect(syncRooms({ prisma, store: failing }, a, { [roomId]: held.id })).rejects.toBe(denied);
+      await expect(syncRooms({ prisma, store: failing }, a, {})).rejects.toBe(denied);
+    });
+  });
+
   describe("a thread whose first message can't be had", () => {
     async function lateReply() {
       const home = await households.create();

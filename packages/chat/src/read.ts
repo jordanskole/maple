@@ -59,24 +59,34 @@ async function pageBefore(store: FileStore, { ref, createdAt }: ReadableRoom, ra
   return { events, threadStarts: await threadStarts(store, ref, events), from: from.toISOString(), atStart };
 }
 
+/** What a sync says of a room besides what the room is. */
+type News = Omit<SyncResponse["rooms"][number], keyof Room>;
+
+/** A room's events newer than `last`, or its recent history without one. */
+async function newsOf(store: FileStore, room: ReadableRoom, last: string | undefined): Promise<News> {
+  const now = new Date();
+  try {
+    if (last === undefined) return { page: await pageBefore(store, room, { before: now }), events: [], threadStarts: [], more: false };
+    const { events, more } = await chatEventsAfter(store, room.ref, last);
+    return { page: null, events, threadStarts: await threadStarts(store, room.ref, events), more };
+  } catch (error) {
+    // A store that fails is not a damaged file: the caller has to hear of it.
+    if (!(error instanceof UnreadableFilesError)) throw error;
+    console.warn(`[chat] nothing new from room ${room.ref.roomId}: its files can't be read`);
+    // A page that reaches back no further than now: an empty one at the start would say that nothing was ever said.
+    const page = last === undefined ? { events: [], threadStarts: [], from: now.toISOString(), atStart: false } : null;
+    return { page, events: [], threadStarts: [], more: false };
+  }
+}
+
 /**
  * Every room the actor may read. `after` holds the last event id they have of each: such a
  * room gets what is newer, and any other its recent history. A room in `after` they can't
- * read is left out, like any other.
+ * read is left out, like any other. A room whose files can't be read has no news, and the others still do.
  */
 export async function syncRooms({ prisma, store }: ChatDeps, actor: Actor, after: Record<string, string>): Promise<SyncResponse> {
   const readable = await readableRooms(prisma, actor);
-  const rooms = await Promise.all(
-    readable.map(async (readableRoom) => {
-      const { room, ref } = readableRoom;
-      const last = after[room.id];
-      if (last === undefined) {
-        return { ...room, page: await pageBefore(store, readableRoom, { before: new Date() }), events: [], threadStarts: [], more: false };
-      }
-      const { events, more } = await chatEventsAfter(store, ref, last);
-      return { ...room, page: null, events, threadStarts: await threadStarts(store, ref, events), more };
-    }),
-  );
+  const rooms = await Promise.all(readable.map(async (each) => ({ ...each.room, ...(await newsOf(store, each, after[each.room.id])) })));
   return { rooms };
 }
 
