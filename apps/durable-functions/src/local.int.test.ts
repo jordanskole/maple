@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +12,8 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
   const prisma = createPrismaClient();
   const householdId = PLACEHOLDER_HOUSEHOLD.id;
   let dir: string;
-  let definitionId: string;
+  // Chosen here, not read back: Prisma takes an undefined id as "any", so a failed setup would have afterAll delete every row.
+  const definitionId = randomUUID();
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "local-starter-test-"));
@@ -21,10 +23,9 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
       trigger: { eventType: "Core.Schedule.Fired", time: "08:00", days: ["mon"], timeZone: "America/Chicago" },
       actions: [{ order: 0, action: { type: "wait", durationMs: 3_600_000 } }],
     };
-    const row = await prisma.automationDefinition.create({
-      data: { householdId, name: "local starter", createdById: parent.id, versions: { create: [{ version: 1, config }] } },
+    await prisma.automationDefinition.create({
+      data: { id: definitionId, householdId, name: "local starter", createdById: parent.id, versions: { create: [{ version: 1, config }] } },
     });
-    definitionId = row.id;
   });
 
   afterAll(async () => {
