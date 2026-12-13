@@ -1,6 +1,6 @@
 import { CloudFormationClient, DescribeStacksCommand } from "@aws-sdk/client-cloudformation";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { createMember, createPrismaClient, ensureStarterRoles, findMember } from "@maple/prisma";
+import { createMember, createPrismaClient, ensureFamilyRoom, ensureStarterRoles, findMember } from "@maple/prisma";
 import { cognitoAccountStore, generatePassword } from "../src/aws/cognito-accounts.js";
 import { prismaLinkStore } from "../src/aws/database.js";
 import type { Accounts, MemberDeps } from "../src/aws/accounts.js";
@@ -72,9 +72,14 @@ export async function awsAccountDeps(): Promise<{ accounts: Accounts; members: M
         if (found) {
           const member = await findMember(prisma, found.id);
           if (!member?.roles.some((r) => r.id === role.id)) throw new Error(`${displayName} does not hold the role ${roleName}`);
+          // A rerun after a failure on the create path still ends with a room.
+          await ensureFamilyRoom(prisma, householdId);
           return found.id;
         }
-        return (await createMember(prisma, { householdId, displayName, roleIds: [role.id] })).id;
+        const created = await createMember(prisma, { householdId, displayName, roleIds: [role.id] });
+        // Does nothing once the household has any room, so a later person presses Join.
+        await ensureFamilyRoom(prisma, householdId);
+        return created.id;
       },
     },
     close: () => prisma.$disconnect(),

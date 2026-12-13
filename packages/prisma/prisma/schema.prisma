@@ -39,6 +39,7 @@ model Household {
   agents              Agent[]
   automations         AutomationDefinition[]
   automationInstances AutomationInstance[]
+  rooms               Room[]
 }
 
 // Anyone who can act: a member or an agent. A Member or Agent row shares its
@@ -53,6 +54,7 @@ model Principal {
   agent       Agent?
   ownedAgents AgentOwner[]
   automations AutomationDefinition[]
+  rooms       RoomMember[]
 }
 
 model Member {
@@ -227,4 +229,35 @@ model RunnerCursor {
   name      String   @id
   position  DateTime
   updatedAt DateTime @updatedAt
+}
+
+enum RoomVisibility {
+  public
+  private
+}
+
+// A place to chat. Messages are events in a dataset, not rows here; this holds
+// only who may be in the room. A private room is readable only by its members.
+model Room {
+  id          String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String         @db.Uuid
+  household   Household      @relation(fields: [householdId], references: [id])
+  name        String
+  visibility  RoomVisibility
+  createdAt   DateTime       @default(now())
+  members     RoomMember[]
+}
+
+// A row means joined. The principal is a person or an agent. Deleting a room
+// deletes its rows; a principal with rows cannot be deleted until they are.
+model RoomMember {
+  roomId      String    @db.Uuid
+  room        Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  principalId String    @db.Uuid
+  principal   Principal @relation(fields: [principalId], references: [id])
+  lastReadAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@id([roomId, principalId])
+  @@index([principalId])
 }
