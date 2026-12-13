@@ -11,19 +11,17 @@ const template = Template.fromStack(
 
 type Statement = { Action: string | string[]; Resource: unknown; Condition?: Record<string, Record<string, unknown>> };
 
-function deployRole() {
-  const roles = Object.values(template.findResources("AWS::IAM::Role"));
-  const role = roles.find((r) =>
-    JSON.stringify(r.Properties.AssumeRolePolicyDocument).includes("token.actions.githubusercontent.com"),
-  );
-  if (!role) throw new Error("no deploy role");
-  return role;
+/** The one role, or the one policy's statements, whose logical id starts with `prefix`. */
+function roleNamed(prefix: string) {
+  const roles = Object.entries(template.findResources("AWS::IAM::Role")).filter(([id]) => id.startsWith(prefix));
+  if (roles.length !== 1) throw new Error(`${roles.length} roles start with ${prefix}`);
+  return roles[0]![1];
 }
 
-function deployStatements(): Statement[] {
-  return Object.values(template.findResources("AWS::IAM::Policy")).flatMap(
-    (p) => p.Properties.PolicyDocument.Statement as Statement[],
-  );
+function statementsOf(prefix: string): Statement[] {
+  return Object.entries(template.findResources("AWS::IAM::Policy"))
+    .filter(([id]) => id.startsWith(prefix))
+    .flatMap(([, policy]) => policy.Properties.PolicyDocument.Statement as Statement[]);
 }
 
 describe("GitHubDeployStack", () => {
@@ -39,7 +37,7 @@ describe("GitHubDeployStack", () => {
   });
 
   it("trusts only v tags of the repo, by GitHub's immutable subject", () => {
-    const [statement] = deployRole().Properties.AssumeRolePolicyDocument.Statement;
+    const [statement] = roleNamed("DeployRole").Properties.AssumeRolePolicyDocument.Statement;
     expect(statement.Action).toBe("sts:AssumeRoleWithWebIdentity");
     expect(statement.Condition.StringLike).toEqual({
       "token.actions.githubusercontent.com:sub": "repo:example@1234/maple@5678:ref:refs/tags/v*",
@@ -50,7 +48,7 @@ describe("GitHubDeployStack", () => {
   });
 
   it("may only assume the CDK bootstrap roles and read the migrate URL", () => {
-    const statements = deployStatements();
+    const statements = statementsOf("DeployRole");
     const actions = statements.flatMap((s) => [s.Action].flat()).sort();
     expect(actions).toEqual(["kms:Decrypt", "ssm:GetParameter", "sts:AssumeRole"]);
 
@@ -67,6 +65,41 @@ describe("GitHubDeployStack", () => {
 
   it("outputs the role ARN", () => {
     template.hasOutput("DeployRoleArn", {});
+  });
+
+  it("lets only this repo's pull request runs assume the review role", () => {
+    const statements = roleNamed("ReviewRole").Properties.AssumeRolePolicyDocument.Statement;
+    expect(statements).toHaveLength(1);
+    expect(statements[0].Action).toBe("sts:AssumeRoleWithWebIdentity");
+    expect(statements[0].Condition).toEqual({
+      StringEquals: {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:example@1234/maple@5678:pull_request",
+      },
+    });
+  });
+
+  it("lets the review role call one model and nothing else", () => {
+    const partition = { Ref: "AWS::Partition" };
+    const profile = {
+      "Fn::Join": ["", ["arn:", partition, ":bedrock:us-east-2:000000000000:inference-profile/us.moonshotai.kimi-k3.1"]],
+    };
+    expect(roleNamed("ReviewRole").Properties.ManagedPolicyArns).toBeUndefined();
+    expect(statementsOf("ReviewRole")).toEqual([
+      { Effect: "Allow", Action: "bedrock:InvokeModel", Resource: profile },
+      {
+        Effect: "Allow",
+        Action: "bedrock:InvokeModel",
+        Resource: ["us-east-1", "us-east-2", "us-west-2"].map((region) => ({
+          "Fn::Join": ["", ["arn:", partition, `:bedrock:${region}::foundation-model/moonshotai.kimi-k3.1`]],
+        })),
+        Condition: { StringEquals: { "bedrock:InferenceProfileArn": profile } },
+      },
+    ]);
+  });
+
+  it("outputs the review role's ARN", () => {
+    template.hasOutput("ReviewRoleArn", {});
   });
 
   it("accepts the classic subject of a repo without immutable subjects", () => {
