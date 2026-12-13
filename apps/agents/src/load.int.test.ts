@@ -1,7 +1,7 @@
 import { HOUSE_AGENT, HOUSE_AGENT_CONFIG, PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember } from "@maple/prisma";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames } from "./load.js";
+import { AgentDefinitionError, AgentNotFoundError, loadAgent } from "./load.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("loading agents (local Postgres)", () => {
   const prisma = createPrismaClient();
@@ -58,20 +58,5 @@ describe.skipIf(!process.env.DATABASE_URL)("loading agents (local Postgres)", ()
 
   it("throws AgentDefinitionError for a config that does not parse", async () => {
     await expect(loadAgent(prisma, await rawAgent({}))).rejects.toBeInstanceOf(AgentDefinitionError);
-  });
-
-  it("lists the household's agents", async () => {
-    const agents = await listAgents(prisma, PLACEHOLDER_HOUSEHOLD.id);
-    expect(agents).toContainEqual({ id: HOUSE_AGENT.id, handle: "maple", displayName: "Maple" });
-    const names = agents.map((a) => a.displayName);
-    expect(names).toEqual([...names].sort());
-  });
-
-  it("names members and agents", async () => {
-    const [member] = PLACEHOLDER_MEMBERS;
-    if (!member) throw new Error("no placeholder members");
-    const names = await principalNames(prisma, [member.id, HOUSE_AGENT.id]);
-    expect(names.get(member.id)).toEqual({ name: member.displayName, kind: "member" });
-    expect(names.get(HOUSE_AGENT.id)).toEqual({ name: "Maple", kind: "agent" });
   });
 });

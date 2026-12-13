@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { RunEventSchema, StartRunRequestSchema } from "./runEvents.js";
 
 const id = "0190a000-0000-7000-8000-000000000001";
-const message = { id: "m1", authorId: id, body: "hi", sentAt: "2026-12-11T10:00:00.000Z" };
 
 describe("RunEventSchema", () => {
   it.each([
@@ -41,13 +40,12 @@ describe("StartRunRequestSchema", () => {
 
   it("drops a history sent along with a stored message", () => {
     const ask = { agentId: id, roomId: id, messageId: id };
+    const message = { id: "m1", authorId: id, body: "hi", sentAt: "2026-12-11T10:00:00.000Z" };
     expect(StartRunRequestSchema.parse({ ...ask, messages: [message] })).toEqual(ask);
   });
 
-  it("rejects 0 and 51 messages, accepts 1", () => {
-    const req = (n: number) => ({ agentId: id, messages: Array.from({ length: n }, () => message) });
-    expect(StartRunRequestSchema.safeParse(req(0)).success).toBe(false);
-    expect(StartRunRequestSchema.safeParse(req(51)).success).toBe(false);
-    expect(StartRunRequestSchema.safeParse(req(1)).success).toBe(true);
+  it("rejects the earlier request, which sent the history", () => {
+    const earlier = { agentId: id, messages: [{ id: "m1", authorId: id, body: "hi", sentAt: "2026-12-11T10:00:00.000Z" }] };
+    expect(StartRunRequestSchema.safeParse(earlier).success).toBe(false);
   });
 });

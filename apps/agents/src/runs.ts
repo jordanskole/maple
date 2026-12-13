@@ -4,7 +4,6 @@ import { MaxTokensError, type AgentStreamEvent } from "@strands-agents/sdk";
 import { createEventMapper, errorFinalEvent, toFinalEvent, tokenLimitFinalEvent } from "./publicEvents.js";
 
 const BUFFER_SIZE = 500; // most recent events kept for replay
-const GRACE_MS = 30_000; // cancel when nobody has listened for this long
 const DEFAULT_TTL_MS = 300_000; // forget the run this long after it ends
 const DEFAULT_MAX_OPEN_RUNS = 4; // unfinished runs at once; each holds a model call
 const DEFAULT_RUN_TIMEOUT_MS = 120_000; // wall-clock limit per run, subscriber or not
@@ -35,13 +34,7 @@ export class AgentRun {
   private readonly listeners = new Set<Listener>();
   private readonly controller = new AbortController();
   private nextId = 1;
-  private graceTimer: NodeJS.Timeout | undefined;
   private ended = false;
-
-  /** `keepGoing`: the answer is saved, so it is wanted even with nobody listening. */
-  constructor(private readonly keepGoing = false) {
-    this.startGraceTimer();
-  }
 
   get signal(): AbortSignal {
     return this.controller.signal;
@@ -57,7 +50,6 @@ export class AgentRun {
     if (this.buffer.length > BUFFER_SIZE) this.buffer.shift();
     if (envelope.type === "final") {
       this.ended = true;
-      clearTimeout(this.graceTimer);
     }
     for (const listener of this.listeners) {
       try {
@@ -68,9 +60,8 @@ export class AgentRun {
     }
   }
 
-  /** Replays buffered events newer than `after`, then delivers live events. */
+  /** Replays buffered events newer than `after`, then delivers live events. A run goes on with nobody listening: its answer is saved. */
   subscribe(after: number, listener: Listener): () => void {
-    clearTimeout(this.graceTimer);
     for (const event of this.buffer) {
       if (event.id <= after) continue;
       try {
@@ -82,22 +73,11 @@ export class AgentRun {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0 && !this.ended) this.startGraceTimer();
     };
   }
 
   cancel(): void {
     this.controller.abort();
-  }
-
-  private startGraceTimer(): void {
-    clearTimeout(this.graceTimer);
-    if (this.keepGoing) return;
-    this.graceTimer = setTimeout(() => {
-      console.warn(`run_id=${this.id} | agent run cancelled: no subscriber`);
-      this.cancel();
-    }, GRACE_MS);
-    this.graceTimer.unref();
   }
 }
 
@@ -125,14 +105,14 @@ export class RunRegistry {
     return this.openRuns >= this.maxOpenRuns;
   }
 
-  /** With a `save`, the run is not cancelled for having no listener, and its final names the saved message. */
+  /** The run's final names the message `save` made, if any. */
   start(
     produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>,
     agentVersionId: string,
-    save?: SaveAnswer,
+    save: SaveAnswer,
   ): AgentRun {
     if (this.full) throw new TooManyRunsError(this.maxOpenRuns);
-    const run = new AgentRun(save !== undefined);
+    const run = new AgentRun();
     this.runs.set(run.id, run);
     void this.execute(run, produce, agentVersionId, save).finally(() => {
       setTimeout(() => this.runs.delete(run.id), this.ttlMs).unref();
@@ -148,7 +128,7 @@ export class RunRegistry {
     run: AgentRun,
     produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>,
     agentVersionId: string,
-    save: SaveAnswer | undefined,
+    save: SaveAnswer,
   ): Promise<void> {
     const toPublicEvent = createEventMapper();
     let final = errorFinalEvent(agentVersionId);
@@ -210,14 +190,12 @@ export class RunRegistry {
     }
 
     // The deadline is cleared by now: it limits the model, not the save.
-    if (save) {
-      try {
-        const messageId = await save(final, streamed, run.id);
-        if (messageId !== null) final = { ...final, messageId };
-      } catch (error) {
-        console.error(`run_id=${run.id} | saving the answer failed`, error);
-        final = errorFinalEvent(agentVersionId);
-      }
+    try {
+      const messageId = await save(final, streamed, run.id);
+      if (messageId !== null) final = { ...final, messageId };
+    } catch (error) {
+      console.error(`run_id=${run.id} | saving the answer failed`, error);
+      final = errorFinalEvent(agentVersionId);
     }
     // Exactly one final event per run: on success, cancellation, timeout and error.
     run.push(final);

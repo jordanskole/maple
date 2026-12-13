@@ -1,4 +1,4 @@
-import { RunEventSchema, StartRunResponseSchema, type RunEvent, type StartAnswerRequest } from "@maple/schema";
+import { RunEventSchema, StartRunResponseSchema, type RunEvent, type StartRunRequest } from "@maple/schema";
 
 /** As long as the API client waits. */
 const START_LIMIT_MS = 35_000;
@@ -7,7 +7,7 @@ const START_LIMIT_MS = 35_000;
 export class RunRefusedError extends Error {}
 
 /** Asks an agent to answer a stored message, and returns the run's id. */
-export async function startRun(request: StartAnswerRequest): Promise<string> {
+export async function startRun(request: StartRunRequest): Promise<string> {
   const response = await fetch("/api/runs", {
     method: "POST",
     headers: { "content-type": "application/json" },
