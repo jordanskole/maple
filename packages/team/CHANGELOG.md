@@ -1,5 +1,12 @@
 # @maple/team
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [041d8c6]
+  - @maple/schema@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

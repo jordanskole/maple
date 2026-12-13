@@ -1,5 +1,15 @@
 # @maple/durable-functions
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [041d8c6]
+  - @maple/schema@0.8.0
+  - @maple/prisma@0.8.0
+  - @maple/datasets@0.8.0
+  - @maple/library@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes
