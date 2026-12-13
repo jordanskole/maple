@@ -24,8 +24,9 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: read
+# Nothing by default: the callers grant only pull-requests: write, and GitHub refuses a
+# call to a workflow that asks for more than its caller grants.
+permissions: {}
 
 jobs:
   publish:
