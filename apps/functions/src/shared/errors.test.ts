@@ -1,3 +1,4 @@
+import { ChatRefusal } from "@maple/chat";
 import { AccountError } from "@maple/identity/aws";
 import { Prisma } from "@maple/prisma";
 import { ApiErrorBodySchema } from "@maple/schema";
@@ -102,5 +103,16 @@ describe("toErrorResponse", () => {
     const logged = log.mock.calls.flat().map((part) => (part instanceof Error ? part.message : String(part))).join(" ");
     expect(logged).toContain("POST /v1/boom");
     for (const marker of ["query-marker", "header-marker", "body-marker"]) expect(logged).not.toContain(marker);
+  });
+
+  it("maps what @maple/chat refuses, though errors.ts imports it by the subpath without DuckDB", () => {
+    expect(toErrorResponse(new ChatRefusal("not-found"))).toEqual({
+      status: 404,
+      body: { error: { code: "NOT_FOUND", message: "There is no such room or message." } },
+    });
+    expect(toErrorResponse(new ChatRefusal("not-joined"))).toEqual({
+      status: 403,
+      body: { error: { code: "FORBIDDEN", message: "Join this room first." } },
+    });
   });
 });
