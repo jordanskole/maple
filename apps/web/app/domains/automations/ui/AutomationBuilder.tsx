@@ -48,11 +48,11 @@ function Builder() {
           <Link to="/automations">Cancel</Link>
         </Button>
         <Button onClick={save} loading={saving.isPending} disabled={!draft.canSave}>
-          {saving.unsure ? "Save again" : "Save"}
+          {saving.maybeSaved ? "Save again" : "Save"}
         </Button>
       </Stack>
-      {saving.unsure && (
-        <ErrorAlert message={saving.unsure} detail="It may have been saved. Check the list before you save again, or you may get two.">
+      {saving.maybeSaved && (
+        <ErrorAlert message={saving.maybeSaved.message} detail="It may have been saved. Check the list before you save again, or you may get two.">
           {/* A new tab, because leaving this page loses the draft. */}
           <Button asChild size="sm" variant="outline">
             <Link to="/automations" target="_blank">

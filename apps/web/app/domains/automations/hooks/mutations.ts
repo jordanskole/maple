@@ -1,6 +1,6 @@
 import type { AutomationDetail, SaveAutomationRequest } from "@maple/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { mayHaveWorked, readError } from "~/lib/readError";
 import { toaster } from "~/lib/toaster";
 import { useAutomationsApi } from "./automationsContext";
@@ -8,14 +8,14 @@ import { automationKey, AUTOMATIONS_KEY } from "./queries";
 
 /**
  * A change to automations. `send` ignores a second click while the first is on its way (`isPending` alone is a render
- * late), and until `onSuccess` has finished. A failure is shown as a toast, unless the page shows it itself
- * (`shownOnPage`), and everything is refetched either way.
+ * late), and until `onSuccess` has finished. A failure is shown as a toast, and everything is refetched either way.
+ * With `onUnclear`, a failure after which the change may have been made goes there instead.
  */
 function useChange<V, R>(
   title: string,
   change: (variables: V) => Promise<R>,
   onSuccess?: (result: R) => unknown,
-  shownOnPage: (error: Error) => boolean = () => false,
+  onUnclear?: (message: string) => void,
 ) {
   const queryClient = useQueryClient();
   const busy = useRef(false);
@@ -26,8 +26,8 @@ function useChange<V, R>(
     networkMode: "always",
     onSuccess,
     onError: (error) => {
-      if (shownOnPage(error)) return;
       const { message } = readError(error);
+      if (onUnclear && mayHaveWorked(error)) return onUnclear(message ?? "Something went wrong.");
       if (message) toaster.create({ type: "error", title, description: message });
     },
     onSettled: () => {
@@ -40,7 +40,7 @@ function useChange<V, R>(
     busy.current = true;
     mutation.mutate(variables);
   };
-  return { send, isPending: mutation.isPending, error: mutation.error };
+  return { send, isPending: mutation.isPending };
 }
 
 export function useSetEnabled(id: string) {
@@ -59,12 +59,13 @@ export function useRunNow(id: string, onStarted: () => void) {
 }
 
 /**
- * `unsure` is the message of a failure after which the automation may have been saved all the same. The page has to show
- * it: saving again could make a second one.
+ * `maybeSaved` is set once a save failed but may have worked all the same. The page has to show it, because saving again
+ * could make a second automation. It stays set when a later try is refused: the first may still have been saved.
  */
 export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Promise<void>) {
   const api = useAutomationsApi();
-  const { send, isPending, error } = useChange(
+  const [maybeSaved, setMaybeSaved] = useState<{ message: string } | null>(null);
+  const { send, isPending } = useChange(
     "Couldn't save the automation",
     (request: SaveAutomationRequest) => api.save(request),
     ({ automation, switchOnError }) => {
@@ -74,7 +75,7 @@ export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Pro
         toaster.create({ type: "warning", title: automation.name, description: "Saved, but its page didn't open. You'll find it under Automations." });
       });
     },
-    mayHaveWorked,
+    (message) => setMaybeSaved({ message }),
   );
-  return { send, isPending, unsure: mayHaveWorked(error) ? readError(error).message : null };
+  return { send, isPending, maybeSaved };
 }

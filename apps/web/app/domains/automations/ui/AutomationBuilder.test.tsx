@@ -199,6 +199,17 @@ describe("the builder", () => {
     toast.mockRestore();
   });
 
+  it("keeps warning when a second try is refused, because the first may still have been saved", async () => {
+    const answers = [refuse(500, "INTERNAL_ERROR", "Something went wrong."), refuse(403, "FORBIDDEN", "You can't do that.")];
+    setup(({ method }) => (method === "POST" ? answers.shift() : undefined));
+    await fillIn();
+    fireEvent.click(saveButton());
+    await click("Save again");
+    expect(await screen.findByText("You can't do that.")).toBeTruthy();
+    expect(screen.getByText(/It may have been saved/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the list", hidden: true }).getAttribute("target")).toBe("_blank");
+  });
+
   it("just says no when the save was refused", async () => {
     setup(({ method }) => (method === "POST" ? refuse(403, "FORBIDDEN", "You can't do that.") : undefined));
     await fillIn();
