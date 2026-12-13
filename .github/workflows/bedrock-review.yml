@@ -1,0 +1,95 @@
+# One review of a pull request by a model on Amazon Bedrock, posted as a new pull
+# request review. The script is packages/reviewer: it sends the model one request,
+# with no tools, so text in a PR can change what the review says and nothing else.
+#
+# Two jobs, so the one that can reach AWS cannot write to the PR:
+#   review   runs the script from main, never from the PR. It signs in to AWS as a role
+#            that can only call one model (MapleGitHubDeploy in packages/infra);
+#   publish  posts the report, through publish-review.yml.
+#
+# Repository variable: AWS_REVIEW_ROLE_ARN (required). Callers grant contents: read,
+# id-token: write and pull-requests: write.
+name: Bedrock review
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The reviewer's name, shown at the top of its review.
+        type: string
+        required: true
+      reviewer:
+        description: The reviewer's id, in the hidden marker that pr-shepherd reads.
+        type: string
+        required: true
+      model:
+        description: The model's inference profile id on Bedrock. The AWS role must allow it.
+        type: string
+        required: true
+      model-name:
+        description: The model's name, shown after the title.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      report: ${{ steps.review.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # No cache: this job gets AWS credentials, so it takes nothing another run stored.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Use the npm version in package.json
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      # After the install, so no package's install code runs while it could read these.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_REVIEW_ROLE_ARN }}
+          aws-region: us-east-2
+          mask-aws-account-id: true
+
+      - name: Review
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          # A variable first: inside echo, a failure of the script would go unnoticed.
+          report=$(npm run -s review --workspace=@maple/reviewer)
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: publish
+    needs: review
+    permissions:
+      pull-requests: write
+    uses: ./.github/workflows/publish-review.yml
+    with:
+      title: ${{ inputs.title }}
+      reviewer: ${{ inputs.reviewer }}
+      by: ${{ inputs.model-name }} on Bedrock
+      output: ${{ needs.review.outputs.report }}
