@@ -52,8 +52,11 @@ const agentB = parentAgent("Parent B", "Agent B", "agent-b", "01a26a1f-d201-78ef
 /** A personal agent for each placeholder parent, for development: real ones wait for agent management. */
 export const PLACEHOLDER_PARENT_AGENTS: readonly { agent: Agent; config: AgentConfig }[] = [agentA, agentB];
 
+/** What a private room is seeded from. */
+export type PrivateRoomSeed = { id: string; householdId: string; name: string; memberIds: readonly string[] };
+
 /** A private room for each parent and their agent, for development. */
-export const PLACEHOLDER_PRIVATE_ROOMS: readonly { id: string; householdId: string; name: string; memberIds: readonly string[] }[] = [
+export const PLACEHOLDER_PRIVATE_ROOMS: readonly PrivateRoomSeed[] = [
   {
     id: "01a26a1f-d202-786a-a789-dc01e0f76ff4",
     householdId: PLACEHOLDER_HOUSEHOLD.id,
