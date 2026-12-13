@@ -15,13 +15,21 @@ export type GitHubDeployStackProps = StackProps & {
 
 const GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
 
+/** The model that gives a second opinion on pull requests (`@maple/reviewer`). bedrock-review.yml's caller names its profile. */
+const REVIEW_MODEL = "moonshotai.kimi-k3.1";
+/** Where its US inference profile may send a request: `aws bedrock get-inference-profile`. */
+const REVIEW_MODEL_REGIONS = ["us-east-1", "us-east-2", "us-west-2"];
+
 /**
  * Lets GitHub Actions deploy the other stacks from a `v*` tag of one repository,
  * with no stored AWS keys. Deployed by hand once (`-c githubSubject=<sub_claim_prefix>`),
  * never by the deploy workflow, so CI can never widen its own trust.
  *
- * The role can only assume the CDK bootstrap roles (which do the actual deploy)
+ * The deploy role can only assume the CDK bootstrap roles (which do the actual deploy)
  * and read the direct database URL that migrations need.
+ *
+ * A second role, for reviews, can be assumed by the repository's pull request runs and can
+ * only call one model. Anyone who can push a branch can use it for that, and for nothing else.
  */
 export class GitHubDeployStack extends Stack {
   constructor(scope: Construct, id: string, props: GitHubDeployStackProps) {
@@ -59,6 +67,33 @@ export class GitHubDeployStack extends Stack {
     new CfnOutput(this, "DeployRoleArn", {
       value: role.roleArn,
       description: "Set as the repository variable AWS_DEPLOY_ROLE_ARN",
+    });
+
+    const reviewRole = new iam.Role(this, "ReviewRole", {
+      description: `Calls one model from pull request runs of ${props.githubSubject} (GitHub Actions)`,
+      maxSessionDuration: Duration.hours(1),
+      assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
+        StringEquals: {
+          [`${GITHUB_OIDC_HOST}:aud`]: "sts.amazonaws.com",
+          [`${GITHUB_OIDC_HOST}:sub`]: `${props.githubSubject}:pull_request`,
+        },
+      }),
+    });
+    const profileArn = `arn:${this.partition}:bedrock:${this.region}:${this.account}:inference-profile/us.${REVIEW_MODEL}`;
+    reviewRole.addToPolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [profileArn] }));
+    // Calling through a profile also needs the model itself, in each Region the profile uses.
+    reviewRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["bedrock:InvokeModel"],
+        resources: REVIEW_MODEL_REGIONS.map(
+          (region) => `arn:${this.partition}:bedrock:${region}::foundation-model/${REVIEW_MODEL}`,
+        ),
+        conditions: { StringEquals: { "bedrock:InferenceProfileArn": profileArn } },
+      }),
+    );
+    new CfnOutput(this, "ReviewRoleArn", {
+      value: reviewRole.roleArn,
+      description: "Set as the repository variable AWS_REVIEW_ROLE_ARN",
     });
   }
 }
