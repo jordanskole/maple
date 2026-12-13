@@ -47,7 +47,7 @@ opened: 2026-12-07
 - ~~Neon free plan or paid no-minimum plan once real mail goes in.~~ Decided 2026-12-07: paid (see decisions.md).
 - Does the third bucket, operational state in the database, fit Jordan's storage rule?
 - Do hearth's appointments, tasks and people stay in SQL as the source with a nightly copy to Parquet, or live in Parquet first? Staying in SQL is the default path now that hearth keeps Prisma and Postgres; it should be decided before real records accumulate.
-- Where chat messages live (waits on the chat platform).
+- ~~Where chat messages live.~~ Decided 2026-12-12: events in a Parquet dataset; rooms and read markers in Postgres (see decisions.md).
 
 **Options so far (earlier, kept for the record):**
 - SQLite on the Orin (chat spec).
