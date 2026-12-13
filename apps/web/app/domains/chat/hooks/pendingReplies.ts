@@ -1,37 +1,24 @@
-import { findMentions, type RunEvent } from "@maple/schema";
-import type { AgentListStatus } from "../api/agents";
+import type { ChatMessage, RunEvent } from "@maple/schema";
 
-/** An agent's answer that is still streaming in, or that failed. */
+/** An agent's answer that isn't in the room yet: on its way, or failed. */
 export type PendingReply = {
-  runId: string;
+  id: string;
+  /** Missing until the runner has answered, and for good if it never did. */
+  runId?: string;
   agentId: string;
+  roomId: string;
+  /** The thread it was asked in, which is where the answer is saved too. */
+  parentId: string | null;
+  /** The message it answers. */
+  askedId: string;
   text: string;
   tool?: string;
-  failed?: boolean;
-  /** Shown in place of the agent's name and answer, for a failure no agent owns (`agentId` is empty). */
-  notice?: string;
+  /**
+   * `answered`: saved, and shown until that message is here. `failed`: there is no run, or it said
+   * that it saved nothing. `lost`: the runner couldn't be reached, so an answer may still have been saved.
+   */
+  status: "answering" | "answered" | "failed" | "lost";
 };
-
-export const AGENTS_UNAVAILABLE = "Agents are unavailable right now, so no one answered.";
-
-// Anything shaped like an agent handle (see AgentHandleSchema) after an @.
-const HANDLE_CANDIDATE = /@([a-z][a-z0-9-]{1,31})/gi;
-
-/**
- * True when the body mentions something that could be an agent but the agent
- * list hasn't loaded, so nobody can tell whether an agent should answer. Once
- * the list is ready, a mention that isn't an agent is a person or plain text.
- */
-export function needsAgentsUnavailableNotice(body: string, status: AgentListStatus): boolean {
-  if (status === "ready") return false;
-  const candidates = [...body.matchAll(HANDLE_CANDIDATE)].map((match) => (match[1] ?? "").toLowerCase());
-  return findMentions(body, candidates).length > 0;
-}
-
-/** A failed pending entry carrying the agents-unavailable notice; cleared like any failed reply. */
-export function agentsUnavailableReply(runId: string): PendingReply {
-  return { runId, agentId: "", text: "", failed: true, notice: AGENTS_UNAVAILABLE };
-}
 
 export function applyRunEvent(reply: PendingReply, event: RunEvent): PendingReply {
   switch (event.type) {
@@ -41,32 +28,25 @@ export function applyRunEvent(reply: PendingReply, event: RunEvent): PendingRepl
       return { ...reply, text: event.text };
     case "tool": {
       if (event.status === "started") return { ...reply, tool: event.name };
-      const { tool: _tool, ...rest } = reply;
-      return rest;
+      return withoutTool(reply);
     }
-    case "final":
-      return event.status === "complete" ? reply : { ...reply, failed: true };
+    case "final": {
+      if (event.messageId === undefined) return { ...withoutTool(reply), status: "failed" };
+      return { ...withoutTool(reply), text: event.text.trim() || reply.text, status: "answered" };
+    }
   }
 }
 
-type FinalRunEvent = Extract<RunEvent, { type: "final" }>;
-
-/** What a run's final event turns its pending reply into. */
-export type ReplyOutcome = { kind: "message"; body: string; cutOff: boolean } | { kind: "failed" };
+function withoutTool({ tool: _tool, ...reply }: PendingReply): PendingReply {
+  return reply;
+}
 
 /**
- * A `complete` final with text becomes the agent's message. An `incomplete`
- * one (it stopped early, e.g. at the token limit) keeps what it said, using
- * the streamed text when the final carries none, and is marked cut off.
- * Anything else, or no text at all, fails.
+ * Whether a stored message is this answer: the runner saves it with the run's id as its `clientId`. Without one, `lost`
+ * means that a run may have begun and nobody can say which, so the agent's next message there is taken for it.
  */
-export function settleReply(reply: PendingReply, event: FinalRunEvent): ReplyOutcome {
-  if (event.status === "complete") {
-    return event.text.trim() === "" ? { kind: "failed" } : { kind: "message", body: event.text, cutOff: false };
-  }
-  if (event.status === "incomplete") {
-    const body = event.text.trim() !== "" ? event.text : reply.text;
-    return body.trim() === "" ? { kind: "failed" } : { kind: "message", body, cutOff: true };
-  }
-  return { kind: "failed" };
+export function isSavedAs(reply: PendingReply, message: ChatMessage): boolean {
+  if (message.authorId !== reply.agentId) return false;
+  if (reply.runId !== undefined) return message.clientId === reply.runId;
+  return reply.status === "lost" && message.parentId === reply.parentId && message.id > reply.askedId;
 }

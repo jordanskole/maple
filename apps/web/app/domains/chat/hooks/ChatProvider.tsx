@@ -4,6 +4,7 @@ import { useSession } from "~/domains/identity";
 import type { ChatStore } from "../store/chatStore";
 import { openChatStore } from "../store/openChatStore";
 import { ChatContext, type Drafts } from "./chatContext";
+import { createAnswers } from "./useAnswers";
 
 /**
  * The signed-in member's chat, above the pages so it lasts while they move between them. Each member has a store of
@@ -23,13 +24,17 @@ export default function ChatProvider({
     const store = open(memberId, client);
     const texts = new Map<string, string>();
     const drafts: Drafts = { get: (place) => texts.get(place), set: (place, text) => void texts.set(place, text) };
-    return { store, drafts };
+    return { store, answers: createAnswers(store, memberId), drafts };
   }, [open, memberId, client]);
 
   // Strict mode runs this twice: both can start again after a stop.
   useEffect(() => {
+    chat.answers.start();
     void chat.store.start();
-    return () => chat.store.stop();
+    return () => {
+      chat.answers.stop();
+      chat.store.stop();
+    };
   }, [chat]);
 
   return <ChatContext.Provider value={chat}>{children}</ChatContext.Provider>;

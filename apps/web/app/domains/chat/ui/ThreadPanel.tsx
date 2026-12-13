@@ -4,6 +4,7 @@ import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { nameOf } from "../hooks/names";
+import { useAnswers } from "../hooks/useAnswers";
 import { useAttempt } from "../hooks/useAttempt";
 import { useChat, useChatStore } from "../hooks/useChat";
 import { useShownItems } from "../hooks/useShownItems";
@@ -11,6 +12,7 @@ import { useStickyScroll } from "../hooks/useStickyScroll";
 import type { RoomView } from "../store/chatStore";
 import BackLink from "./BackLink";
 import MessageItem from "./MessageItem";
+import PendingAnswer from "./PendingAnswer";
 import SendingMessage from "./SendingMessage";
 
 const CLOCKS_DIFFER_MS = 60_000;
@@ -34,6 +36,7 @@ export default function ThreadPanel({
   const store = useChatStore();
   const { sending: allSending, caughtUp, offline } = useChat();
   const sending = allSending.filter(({ roomId, parentId }) => roomId === room.id && parentId === threadId);
+  const answers = useAnswers(room.id, threadId);
   // Its first message, then the replies: ids sort by time, so it is never after one.
   const messages = useMemo(
     () => room.messages.filter(({ id, parentId }) => (parentId === null ? id : parentId) === threadId),
@@ -122,6 +125,9 @@ export default function ThreadPanel({
           ))}
           {sending.map((message) => (
             <SendingMessage key={message.clientId} message={message} />
+          ))}
+          {answers.map((answer) => (
+            <PendingAnswer key={answer.id} answer={answer} members={room.members} />
           ))}
         </Stack>
       </Box>
