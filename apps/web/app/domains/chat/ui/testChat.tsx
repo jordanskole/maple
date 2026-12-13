@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { createApiClient, type ApiClient, type IdentityProvider } from "@maple/identity";
 import { eventIdAt, unreadMessages, type ChatMessage, type Room, type RoomMember } from "@maple/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams, useSearch } from "@tanstack/react-router";
 import { act, render } from "@testing-library/react";
 import { vi } from "vitest";
 import { SessionProvider } from "~/domains/identity";
@@ -154,11 +154,13 @@ export function renderChat(
   const room = createRoute({
     getParentRoute: () => chat,
     path: "/$roomId",
+    validateSearch: (search: { thread?: string }) => ({ thread: search.thread }),
     component: OneRoom,
   });
   function OneRoom() {
     const { roomId } = useParams({ strict: false }) as { roomId: string };
-    return <RoomPage roomId={roomId} />;
+    const { thread } = useSearch({ strict: false }) as { thread?: string };
+    return <RoomPage roomId={roomId} thread={thread} />;
   }
   const router = createRouter({
     routeTree: root.addChildren([chat.addChildren([room])]),

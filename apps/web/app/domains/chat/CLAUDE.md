@@ -12,8 +12,7 @@ The household's rooms: messages, threads, reactions and read markers.
 - **A message's menus** exist only while they are open (`MessageMenu`). A Chakra `Menu.Root` on every message made long rooms slow.
 - **Scrolling** is `useStickyScroll`: at the bottom it stays there, otherwise what is being read stays put: the first item that was in view and is still there, because the "New" line and an old thread's row can go when older messages load. A new message of mine goes to the bottom, once for each `clientId`. The browser's own scroll anchoring is off, because they differ. Anything that briefly changes the size of the list, as Chakra's `autoresize` did, breaks this.
 - **The marker** (`useReadMarker`) moves only with the tab visible and the room uncovered and at its bottom, once for each newest message. A failure is tried again after 30 seconds.
-- **Threads and reactions aren't here yet**: the next layer adds them, `ThreadLink` and the `?thread=` address included, and until then a room leaves replies out.
-- **Agents don't answer here yet**: a later layer starts their runs. `api/runs.ts`, `api/agents.ts` and `pendingReplies.ts` are left from the in-memory chat until then.
+- **Agents don't answer here yet**: the next layer starts their runs. `api/runs.ts`, `api/agents.ts` and `pendingReplies.ts` are left from the in-memory chat until then.
 - **What a person does can fail** (`useAttempt`): it is said where they did it, and the button works again.
 - Names come from the room's members (`nameOf`): with Cognito the session knows only the signed-in person.
 - **Message text** goes through `MessageText` everywhere.
