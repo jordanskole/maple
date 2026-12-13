@@ -33,13 +33,13 @@ export function buildRequest(pr: PullRequest, rules: string, maxBytes = MAX_REQU
   const render = () => {
     const unread = [...unshown, ...tooBig].map((file) => file.path);
     if (pr.truncated) unread.push("(files after the first 300)");
-    const diffOnly = [...diffs].filter((file) => file.text !== undefined && !texts.has(file));
+    const diffOnly = [...diffs].filter((file) => file.status !== "removed" && !texts.has(file));
     const content = [
       `<${tag}>`,
       ...[...diffs].map((file) => `# Diff of ${file.path} (${file.status})\n${file.patch}`),
       ...[...texts].map((file) => `# Full text of ${file.path} after the change\n${file.text}`),
       ...list("Changed with no lines to show", noLines.map((file) => `${file.path} (${file.status})`)),
-      ...list("Too large to send in full, diff only", diffOnly.map((file) => file.path)),
+      ...list("Full text not sent, diff only", diffOnly.map((file) => file.path)),
       ...list("Changed but not shown to you", unread),
       `</${tag}>`,
     ].join("\n\n");
