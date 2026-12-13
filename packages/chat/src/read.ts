@@ -3,6 +3,7 @@ import {
   chatEventsAfter,
   chatEventsBefore,
   findChatEvent,
+  thatFit,
   type FileStore,
   type RoomRef,
 } from "@maple/datasets";
@@ -41,7 +42,10 @@ async function findThreadStart(store: FileStore, ref: RoomRef, messageId: string
   }
 }
 
-/** The first message of each thread that has a reply in `events`, if it isn't there itself. */
+/**
+ * The first message of each thread that has a reply in `events`, if it isn't there itself.
+ * When they don't all fit in an answer, those of the newest replies: a thread without one still opens.
+ */
 async function threadStarts(store: FileStore, ref: RoomRef, events: readonly CloudEvent[]): Promise<CloudEvent[]> {
   const here = new Set(events.map((event) => event.id));
   const missing = new Set<string>();
@@ -51,7 +55,7 @@ async function threadStarts(store: FileStore, ref: RoomRef, events: readonly Clo
     if (parentId && !here.has(parentId)) missing.add(parentId);
   }
   const found = await Promise.all([...missing].map((id) => findThreadStart(store, ref, id)));
-  return found.filter((event) => event !== null);
+  return thatFit(found.filter((event) => event !== null).reverse());
 }
 
 async function pageBefore(store: FileStore, { ref, createdAt }: ReadableRoom, range: { before: Date; to?: Date }): Promise<ChatPage> {

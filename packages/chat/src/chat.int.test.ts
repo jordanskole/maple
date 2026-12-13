@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { appendChatEvent, chatEventKey, localFileStore } from "@maple/datasets";
+import { MAX_BYTES, appendChatEvent, chatEventKey, localFileStore } from "@maple/datasets";
 import { createPrismaClient } from "@maple/prisma";
 import { SyncResponseSchema, createMessagePosted, eventIdAt, foldChatEvents, timeOfEventId, type CloudEvent } from "@maple/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -333,6 +333,19 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
 
       await prisma.roomMember.delete({ where: { roomId_principalId: { roomId: ours, principalId: b.id } } });
       expect(ids((await syncRooms(deps, b, { [ours]: held.id })).rooms)).toEqual([family]);
+    });
+
+    it("leaves out the first messages that an answer has no room for, not the newest", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const roomId = await home.room("Family", "public", [a], ago(400 * DAY));
+      const starts = await Promise.all(Array.from({ length: 12 }, (_, i) => past(roomId, a, ago((300 - i) * DAY), { body: "字".repeat(16_000) })));
+      const held = await past(roomId, a, ago(5 * DAY));
+      for (const start of starts) await past(roomId, a, ago(DAY - starts.indexOf(start) * MINUTE), { parentId: start.id });
+      const { events, threadStarts } = (await syncRooms(deps, a, { [roomId]: held.id })).rooms[0]!;
+      expect(events.filter((event) => event.id > held.id)).toHaveLength(12);
+      expect(Buffer.byteLength(JSON.stringify(threadStarts))).toBeLessThan(MAX_BYTES + 1000);
+      expect(ids(threadStarts)).toEqual(ids(starts.slice(-threadStarts.length).reverse()));
     });
 
     it("sends the first message of an old thread with a new reply", async () => {
