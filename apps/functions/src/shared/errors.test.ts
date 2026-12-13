@@ -112,7 +112,7 @@ describe("toErrorResponse", () => {
     });
     expect(toErrorResponse(new ChatRefusal("not-joined"))).toEqual({
       status: 403,
-      body: { error: { code: "FORBIDDEN", message: "Join this room to post in it." } },
+      body: { error: { code: "FORBIDDEN", message: "Join this room first." } },
     });
   });
 });

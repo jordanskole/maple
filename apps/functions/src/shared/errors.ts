@@ -53,7 +53,7 @@ export function toErrorResponse(error: unknown, where?: { method: string; path: 
   if (error instanceof ChatRefusal) {
     return error.reason === "not-found"
       ? respond("NOT_FOUND", "There is no such room or message.")
-      : respond("FORBIDDEN", "Join this room to post in it.");
+      : respond("FORBIDDEN", "Join this room first.");
   }
   // A unique constraint, such as two members racing for one name. Prisma's message names columns, so it is not echoed.
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
