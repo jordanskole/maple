@@ -42,6 +42,13 @@ describe("foldChatEvents", () => {
     ]);
   });
 
+  it("ignores a reaction filed in another room than its message", () => {
+    const message = post(parentA, 0, 1);
+    const stray = { ...react(parentB, 1, message, true), roomid: "0190a000-0000-7000-8000-000000000008" };
+    const { roomid: _roomid, ...nowhere } = react(parentB, 2, message, true, "🎉");
+    expect(foldChatEvents([message, stray, nowhere])[0]!.reactions).toEqual([]);
+  });
+
   it("shows a message once when its clientId was sent twice, keeping the earlier", () => {
     const first = post(parentA, 0, 1);
     const retry = post(parentA, 3, 1);

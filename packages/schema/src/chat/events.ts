@@ -10,6 +10,7 @@ export const REACTION_REMOVED = "Chat.Reaction.Removed";
 /** What the picker offers. */
 export const REACTION_EMOJI = ["👍", "❤️", "😂", "🎉", "😮", "😢"] as const;
 
+/** It may only grow: stored messages are read with it too, and a longer one would vanish from its room. */
 export const MAX_BODY_LENGTH = 16_000;
 
 /** Markdown source as typed, trimmed. Length is counted in string length (UTF-16 units). */
@@ -34,7 +35,9 @@ export type ReactionData = z.infer<typeof ReactionDataSchema>;
 /** Where and by whom an event happened. `at` is the one instant the id and `time` both come from. */
 export type ChatEventRef = { householdId: string; roomId: string; principalId: string; at: Date };
 
-function chatEvent(ref: ChatEventRef, type: string, subject: string | undefined, data: MessagePostedData | ReactionData): CloudEvent {
+type ChatEventType = typeof MESSAGE_POSTED | typeof REACTION_ADDED | typeof REACTION_REMOVED;
+
+function chatEvent(ref: ChatEventRef, type: ChatEventType, subject: string | undefined, data: MessagePostedData | ReactionData): CloudEvent {
   const id = eventIdAt(ref.at);
   return createEvent({
     id,

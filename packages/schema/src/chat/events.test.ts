@@ -65,6 +65,10 @@ describe("the data schemas", () => {
     expect(MessageBodySchema.safeParse("").success).toBe(false);
   });
 
+  it.each(["parentId", "clientId", "agentVersionId"])("refuses a %s that is not an id", (field) => {
+    expect(MessagePostedDataSchema.safeParse({ ...data, [field]: "x" }).success).toBe(false);
+  });
+
   it("allows only cutOff: true", () => {
     expect(MessagePostedDataSchema.safeParse({ ...data, cutOff: true }).success).toBe(true);
     expect(MessagePostedDataSchema.safeParse({ ...data, cutOff: false }).success).toBe(false);

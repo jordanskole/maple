@@ -36,7 +36,11 @@ function withoutSpans(paragraph: string): string {
   let from = 0;
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i]!;
-    if (run.index < from || paragraph[run.index - 1] === "\\") continue;
+    if (run.index < from) continue;
+    // An even number of backslashes escape each other, and leave the run alone.
+    let backslashes = 0;
+    while (paragraph[run.index - 1 - backslashes] === "\\") backslashes++;
+    if (backslashes % 2 === 1) continue;
     const close = runs.slice(i + 1).find((r) => r[0].length === run[0].length);
     if (!close) continue;
     text += `${paragraph.slice(from, run.index)} `;

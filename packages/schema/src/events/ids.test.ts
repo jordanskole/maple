@@ -31,6 +31,11 @@ describe("event ids", () => {
   });
 });
 
+it.each([new Date(-1), new Date(Number.NaN)])("refuses a time that an id can't hold: %s", (time) => {
+  expect(() => eventIdAt(time)).toThrow(RangeError);
+  expect(() => eventIdFloor(time)).toThrow(RangeError);
+});
+
 describe("EventIdSchema", () => {
   it("accepts what eventIdAt and eventIdFloor make", () => {
     expect(EventIdSchema.safeParse(eventIdAt(at)).success).toBe(true);

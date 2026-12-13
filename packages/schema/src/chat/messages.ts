@@ -1,19 +1,14 @@
 import type { CloudEvent } from "../events/cloud-event.js";
-import { MESSAGE_POSTED, MessagePostedDataSchema, REACTION_ADDED, REACTION_REMOVED, ReactionDataSchema } from "./events.js";
+import { MESSAGE_POSTED, MessagePostedDataSchema, REACTION_ADDED, REACTION_REMOVED, ReactionDataSchema, type MessagePostedData } from "./events.js";
 
 /** A message as the screen uses it, built from events. */
-export type ChatMessage = {
+export type ChatMessage = MessagePostedData & {
   /** The id of the event that posted it. */
   id: string;
   roomId: string;
   authorId: string;
-  parentId: string | null;
-  clientId: string;
-  body: string;
   /** When it was posted, from the event's `time`. */
   sentAt: string;
-  agentVersionId?: string;
-  cutOff?: true;
   /** Who holds each emoji now, in the order the emoji and people first reacted. An emoji nobody holds is left out. */
   reactions: { emoji: string; principalIds: string[] }[];
 };
@@ -23,7 +18,8 @@ export type ChatMessage = {
  * sorted by id first. An event that can't be read is skipped. A message sent twice
  * (same room, author and `clientId`) is kept once, the earliest, and what pointed
  * at the discarded copy (replies, reactions) points at the kept one. A reply whose
- * parent isn't among the events is kept; a reaction to a message that isn't is dropped.
+ * parent isn't among the events is kept; a reaction to a message that isn't, or that is
+ * in another room, is dropped.
  */
 export function foldChatEvents(events: readonly CloudEvent[]): ChatMessage[] {
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -74,7 +70,8 @@ export function foldChatEvents(events: readonly CloudEvent[]): ChatMessage[] {
     const data = ReactionDataSchema.safeParse(event.data);
     if (!data.success || event.subject === undefined) continue;
     const subject = keptAs.get(event.subject) ?? event.subject;
-    if (!messages.has(subject)) continue;
+    const message = messages.get(subject);
+    if (message === undefined || message.roomId !== event.roomid) continue;
     const byEmoji = held.get(subject) ?? new Map<string, Map<string, boolean>>();
     const byPerson = byEmoji.get(data.data.emoji) ?? new Map<string, boolean>();
     byPerson.set(principalId, event.type === REACTION_ADDED);

@@ -1,6 +1,5 @@
 /** The Markdown elements a message may show. Anything else appears as the plain text that was typed. */
 export const MARKDOWN_ELEMENTS = ["p", "br", "strong", "em", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote"] as const;
-export type MarkdownElement = (typeof MARKDOWN_ELEMENTS)[number];
 
 /** A link opens only an address with one of these protocols. */
 export const LINK_PROTOCOLS = ["http:", "https:", "mailto:"] as const;

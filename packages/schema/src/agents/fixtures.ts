@@ -46,13 +46,11 @@ function parentAgent(
   };
 }
 
-/** A personal agent for each placeholder parent, for development: real ones wait for agent management. */
-export const PLACEHOLDER_PARENT_AGENTS: readonly { agent: Agent; config: AgentConfig }[] = [
-  parentAgent("Parent A", "Agent A", "agent-a", "01a26a1f-d200-705d-a312-77dfeed89e9f"),
-  parentAgent("Parent B", "Agent B", "agent-b", "01a26a1f-d201-78ef-be94-dd204ed3027d"),
-];
+const agentA = parentAgent("Parent A", "Agent A", "agent-a", "01a26a1f-d200-705d-a312-77dfeed89e9f");
+const agentB = parentAgent("Parent B", "Agent B", "agent-b", "01a26a1f-d201-78ef-be94-dd204ed3027d");
 
-const [agentA, agentB] = PLACEHOLDER_PARENT_AGENTS.map((a) => a.agent.id) as [string, string];
+/** A personal agent for each placeholder parent, for development: real ones wait for agent management. */
+export const PLACEHOLDER_PARENT_AGENTS: readonly { agent: Agent; config: AgentConfig }[] = [agentA, agentB];
 
 /** A private room for each parent and their agent, for development. */
 export const PLACEHOLDER_PRIVATE_ROOMS: readonly { id: string; householdId: string; name: string; memberIds: readonly string[] }[] = [
@@ -60,12 +58,12 @@ export const PLACEHOLDER_PRIVATE_ROOMS: readonly { id: string; householdId: stri
     id: "01a26a1f-d202-786a-a789-dc01e0f76ff4",
     householdId: PLACEHOLDER_HOUSEHOLD.id,
     name: "Parent A & Agent A",
-    memberIds: [placeholderMember("Parent A").id, agentA],
+    memberIds: [placeholderMember("Parent A").id, agentA.agent.id],
   },
   {
     id: "01a26a1f-d203-7256-969e-6865a2693ce1",
     householdId: PLACEHOLDER_HOUSEHOLD.id,
     name: "Parent B & Agent B",
-    memberIds: [placeholderMember("Parent B").id, agentB],
+    memberIds: [placeholderMember("Parent B").id, agentB.agent.id],
   },
 ];

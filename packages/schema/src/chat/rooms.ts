@@ -15,6 +15,7 @@ export const RoomMemberSchema = z.object({
   displayName: z.string(),
   /** An agent's handle; null for a person. */
   handle: AgentHandleSchema.nullable(),
+  /** Removed from the household. Leaving a room deletes the row, so it never shows here. */
   removed: z.boolean(),
   joinedAt: z.iso.datetime(),
   /** The read marker; null until they have read something. */

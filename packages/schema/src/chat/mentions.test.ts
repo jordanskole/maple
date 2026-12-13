@@ -27,6 +27,7 @@ describe("findMentions and code", () => {
     ["fence with an info string and a little indent", "  ```js\n@maple\n  ```"],
     ["fence not closed by a shorter run", "````\n@maple\n```"],
     ["fence not closed by the other character", "```\n@maple\n~~~"],
+    ["a span after an escaped backslash", "\\\\`@maple`"],
   ])("ignores a mention inside code: %s", (_name, body) => {
     expect(findMentions(body, ["maple"])).toEqual([]);
   });
@@ -42,6 +43,8 @@ describe("findMentions and code", () => {
     ["after a span cut by a blank line", "`a\n\n@maple`"],
     ["after a backtick fence whose info string has a backtick", "```a`b\n@maple"],
     ["after an escaped backtick", "\\`@maple"],
+    ["between escaped backticks", "\\`@maple\\`"],
+    ["after an escaped backslash and an escaped backtick", "\\\\\\`@maple`"],
     ["after text that only looks like a fence mid-line", "a ```\n\n@maple"],
   ])("finds a mention that is not in code: %s", (_name, body) => {
     expect(findMentions(body, ["maple"])).toEqual(["maple"]);

@@ -148,14 +148,25 @@ describe("seenBy", () => {
 });
 
 describe("RoomSchema", () => {
+  const person = member("0190a000-0000-7000-8000-0000000000a1", "member");
+  const value = {
+    id: "0190a000-0000-7000-8000-000000000009",
+    name: "Family",
+    visibility: "public",
+    createdAt: "2026-12-12T10:00:00.000Z",
+    members: [person],
+  };
+
   it("parses a room with its members", () => {
-    const value = {
-      id: "0190a000-0000-7000-8000-000000000009",
-      name: "Family",
-      visibility: "public",
-      createdAt: "2026-12-12T10:00:00.000Z",
-      members: [member("0190a000-0000-7000-8000-0000000000a1", "member")],
-    };
     expect(RoomSchema.parse(value)).toEqual(value);
+  });
+
+  it.each([
+    ["an unknown visibility", { ...value, visibility: "secret" }],
+    ["an empty name", { ...value, name: "" }],
+    ["an unknown kind of member", { ...value, members: [{ ...person, kind: "guest" }] }],
+    ["a handle no agent can have", { ...value, members: [{ ...person, kind: "agent", handle: "Not a handle" }] }],
+  ])("refuses %s", (_name, room) => {
+    expect(RoomSchema.safeParse(room).success).toBe(false);
   });
 });
