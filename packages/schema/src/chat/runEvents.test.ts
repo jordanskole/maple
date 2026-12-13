@@ -11,12 +11,17 @@ describe("RunEventSchema", () => {
     { v: 1, type: "redact", text: "[removed]" },
     { v: 1, type: "final", status: "complete", text: "done", agentVersionId: id },
     { v: 1, type: "final", status: "cancelled", text: "" },
+    { v: 1, type: "final", status: "complete", text: "done", agentVersionId: id, messageId: id },
   ])("parses %j", (event) => {
-    expect(RunEventSchema.safeParse(event).success).toBe(true);
+    expect(RunEventSchema.parse(event)).toEqual(event);
   });
 
   it("rejects v 2", () => {
     expect(RunEventSchema.safeParse({ v: 2, type: "text", text: "hi" }).success).toBe(false);
+  });
+
+  it("rejects a messageId that is not an id", () => {
+    expect(RunEventSchema.safeParse({ v: 1, type: "final", status: "complete", text: "done", messageId: "m1" }).success).toBe(false);
   });
 
   it("rejects an unknown final status", () => {
@@ -25,6 +30,20 @@ describe("RunEventSchema", () => {
 });
 
 describe("StartRunRequestSchema", () => {
+  it("accepts which message to answer, and nothing that isn't an id", () => {
+    const ask = { agentId: id, roomId: id, messageId: id };
+    expect(StartRunRequestSchema.parse(ask)).toEqual(ask);
+    for (const key of ["agentId", "roomId", "messageId"]) {
+      expect(StartRunRequestSchema.safeParse({ ...ask, [key]: "m1" }).success, key).toBe(false);
+      expect(StartRunRequestSchema.safeParse({ ...ask, [key]: undefined }).success, key).toBe(false);
+    }
+  });
+
+  it("drops a history sent along with a stored message", () => {
+    const ask = { agentId: id, roomId: id, messageId: id };
+    expect(StartRunRequestSchema.parse({ ...ask, messages: [message] })).toEqual(ask);
+  });
+
   it("rejects 0 and 51 messages, accepts 1", () => {
     const req = (n: number) => ({ agentId: id, messages: Array.from({ length: n }, () => message) });
     expect(StartRunRequestSchema.safeParse(req(0)).success).toBe(false);

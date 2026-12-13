@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { localFileStore } from "@maple/datasets";
 import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember, type PrismaClient } from "@maple/prisma";
 import {
   HOUSE_AGENT,
@@ -31,6 +32,9 @@ async function* stubStream(): AsyncGenerator<AgentStreamEvent> {
   yield textEvent("there");
   yield resultEvent("Hi there");
 }
+
+/** The earlier request shape never touches the store, so this folder is never made. */
+const unusedStore = localFileStore("/nonexistent/chat-store");
 
 /** Parse the `id:`/`data:` lines of an SSE body. */
 function parseSse(body: string): { id: number; event: Record<string, unknown> }[] {
@@ -82,7 +86,7 @@ describe("agents HTTP app: open run cap", () => {
     });
 
   beforeAll(async () => {
-    const app = createApp({ prisma: fakePrisma, registry, streamFor });
+    const app = createApp({ prisma: fakePrisma, store: unusedStore, registry, streamFor });
     server = await new Promise<Server>((resolve) => {
       const s = app.listen(0, () => resolve(s));
     });
@@ -182,7 +186,7 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
       data: HOUSE_AGENT.ownerIds.map((ownerId) => ({ agentId: noVersionAgentId, ownerId })),
     });
 
-    const app = createApp({ prisma, registry: new RunRegistry(), streamFor: () => stubStream() });
+    const app = createApp({ prisma, store: unusedStore, registry: new RunRegistry(), streamFor: () => stubStream() });
     server = await new Promise<Server>((resolve) => {
       const s = app.listen(0, () => resolve(s));
     });
@@ -282,6 +286,7 @@ describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", (
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = createApp({
       prisma,
+      store: unusedStore,
       registry: new RunRegistry(),
       // eslint-disable-next-line require-yield
       streamFor: async function* () {

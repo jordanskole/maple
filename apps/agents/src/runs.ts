@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { RunEvent } from "@maple/schema";
-import type { AgentStreamEvent } from "@strands-agents/sdk";
-import { createEventMapper, errorFinalEvent, toFinalEvent } from "./publicEvents.js";
+import type { FinalRunEvent, RunEvent } from "@maple/schema";
+import { MaxTokensError, type AgentStreamEvent } from "@strands-agents/sdk";
+import { createEventMapper, errorFinalEvent, toFinalEvent, tokenLimitFinalEvent } from "./publicEvents.js";
 
 const BUFFER_SIZE = 500; // most recent events kept for replay
 const GRACE_MS = 30_000; // cancel when nobody has listened for this long
@@ -21,6 +21,13 @@ export class TooManyRunsError extends Error {
 export type Envelope = RunEvent & { id: number };
 type Listener = (event: Envelope) => void;
 
+/**
+ * Keeps what a run said. `streamed` is the text as the reader saw it, redactions applied.
+ * `runId` is the id the browser got when it started the run. Returns the saved message's id,
+ * or null when there was nothing to save.
+ */
+export type SaveAnswer = (final: FinalRunEvent, streamed: string, runId: string) => Promise<string | null>;
+
 /** One agent run, decoupled from any single HTTP request so a browser can reconnect to it. */
 export class AgentRun {
   readonly id = randomUUID();
@@ -31,7 +38,8 @@ export class AgentRun {
   private graceTimer: NodeJS.Timeout | undefined;
   private ended = false;
 
-  constructor() {
+  /** `keepGoing`: the answer is saved, so it is wanted even with nobody listening. */
+  constructor(private readonly keepGoing = false) {
     this.startGraceTimer();
   }
 
@@ -84,6 +92,7 @@ export class AgentRun {
 
   private startGraceTimer(): void {
     clearTimeout(this.graceTimer);
+    if (this.keepGoing) return;
     this.graceTimer = setTimeout(() => {
       console.warn(`run_id=${this.id} | agent run cancelled: no subscriber`);
       this.cancel();
@@ -116,11 +125,16 @@ export class RunRegistry {
     return this.openRuns >= this.maxOpenRuns;
   }
 
-  start(produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>, agentVersionId: string): AgentRun {
+  /** With a `save`, the run is not cancelled for having no listener, and its final names the saved message. */
+  start(
+    produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>,
+    agentVersionId: string,
+    save?: SaveAnswer,
+  ): AgentRun {
     if (this.full) throw new TooManyRunsError(this.maxOpenRuns);
-    const run = new AgentRun();
+    const run = new AgentRun(save !== undefined);
     this.runs.set(run.id, run);
-    void this.execute(run, produce, agentVersionId).finally(() => {
+    void this.execute(run, produce, agentVersionId, save).finally(() => {
       setTimeout(() => this.runs.delete(run.id), this.ttlMs).unref();
     });
     return run;
@@ -134,9 +148,11 @@ export class RunRegistry {
     run: AgentRun,
     produce: (signal: AbortSignal) => AsyncIterable<AgentStreamEvent>,
     agentVersionId: string,
+    save: SaveAnswer | undefined,
   ): Promise<void> {
     const toPublicEvent = createEventMapper();
     let final = errorFinalEvent(agentVersionId);
+    let streamed = "";
 
     // Past the deadline the run is cancelled like any other cancel. If the stream
     // ignores the abort (a hung model call), stop waiting for it after a short grace
@@ -173,15 +189,35 @@ export class RunRegistry {
           continue;
         }
         const publicEvent = toPublicEvent(event);
-        if (publicEvent) run.push(publicEvent);
+        if (!publicEvent) continue;
+        if (publicEvent.type === "text") streamed += publicEvent.text;
+        if (publicEvent.type === "redact") streamed = publicEvent.text; // as the screen does
+        run.push(publicEvent);
       }
     } catch (error) {
-      // The full error stays in the server log for the operator; the browser only gets the bare error final.
-      console.error(`run_id=${run.id} | agent run failed`, error);
-      final = errorFinalEvent(agentVersionId);
+      if (error instanceof MaxTokensError) {
+        // Not the error itself: it holds the partial answer, and no message body is logged.
+        console.warn(`run_id=${run.id} | agent run stopped at the model's token limit`);
+        final = tokenLimitFinalEvent(agentVersionId);
+      } else {
+        // The full error stays in the server log for the operator; the browser only gets the bare error final.
+        console.error(`run_id=${run.id} | agent run failed`, error);
+        final = errorFinalEvent(agentVersionId);
+      }
     } finally {
       clearTimeout(deadline);
       clearTimeout(graceTimer);
+    }
+
+    // The deadline is cleared by now: it limits the model, not the save.
+    if (save) {
+      try {
+        const messageId = await save(final, streamed, run.id);
+        if (messageId !== null) final = { ...final, messageId };
+      } catch (error) {
+        console.error(`run_id=${run.id} | saving the answer failed`, error);
+        final = errorFinalEvent(agentVersionId);
+      }
     }
     // Exactly one final event per run: on success, cancellation, timeout and error.
     run.push(final);

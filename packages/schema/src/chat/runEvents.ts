@@ -23,16 +23,30 @@ export const RunEventSchema = z.discriminatedUnion("type", [
     status: z.enum(["complete", "incomplete", "blocked", "cancelled", "error"]),
     text: z.string(),
     agentVersionId: z.uuid().optional(),
+    /** The message the answer was saved as; absent when nothing was saved. */
+    messageId: z.uuid().optional(),
   }),
 ]);
 
 export type RunEvent = z.infer<typeof RunEventSchema>;
 export type FinalRunEvent = Extract<RunEvent, { type: "final" }>;
 
-export const StartRunRequestSchema = z.object({
+/** Ask an agent to answer a stored message. The runner reads the room itself. */
+export const StartAnswerRequestSchema = z.object({
   agentId: PrincipalIdSchema,
-  messages: z.array(MessageSchema).min(1).max(50),
+  roomId: z.uuid(),
+  messageId: z.uuid(),
 });
+export type StartAnswerRequest = z.infer<typeof StartAnswerRequestSchema>;
+
+export const StartRunRequestSchema = z.union([
+  StartAnswerRequestSchema,
+  // The earlier shape, where the browser sends the history: until the chat screen asks by message.
+  z.object({
+    agentId: PrincipalIdSchema,
+    messages: z.array(MessageSchema).min(1).max(50),
+  }),
+]);
 export type StartRunRequest = z.infer<typeof StartRunRequestSchema>;
 
 export const StartRunResponseSchema = z.object({ runId: z.string().min(1) });

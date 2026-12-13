@@ -1,13 +1,21 @@
-import { type PrismaClient } from "@maple/prisma";
-import { PrincipalIdSchema, StartRunRequestSchema, hasPermission, type StartRunResponse } from "@maple/schema";
+import { ChatRefusal, answerContext, postMessage, type Actor, type ChatDeps } from "@maple/chat";
+import { PrincipalIdSchema, StartRunRequestSchema, agentsToAnswer, hasPermission, type StartRunResponse } from "@maple/schema";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { AgentDefinitionError, AgentNotFoundError, listAgents, loadAgent, principalNames, type LoadedAgent } from "./load.js";
-import { TooManyRunsError, type RunRegistry } from "./runs.js";
+import { answerToSave } from "./answer.js";
+import {
+  AgentDefinitionError,
+  AgentNotFoundError,
+  listAgents,
+  loadAgent,
+  memberNames,
+  principalNames,
+  type LoadedAgent,
+} from "./load.js";
+import { TooManyRunsError, type RunRegistry, type SaveAnswer } from "./runs.js";
 import { buildTranscript } from "./transcript.js";
 
-export type AppDeps = {
-  prisma: PrismaClient;
+export type AppDeps = ChatDeps & {
   registry: RunRegistry;
   streamFor: (loaded: LoadedAgent, prompt: string, signal: AbortSignal) => AsyncIterable<AgentStreamEvent>;
 };
@@ -21,7 +29,7 @@ function lastSeenId(req: Request): number {
   return Number.isInteger(id) && id > 0 ? id : 0;
 }
 
-export function createApp({ prisma, registry, streamFor }: AppDeps): express.Express {
+export function createApp({ prisma, store, registry, streamFor }: AppDeps): express.Express {
   const app = express();
   app.use(express.json({ limit: "256kb" }));
 
@@ -40,7 +48,8 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
       res.status(400).json({ error: "invalid run request" });
       return;
     }
-    const { agentId, messages } = body.data;
+    const request = body.data;
+    const { agentId } = request;
     // Checked up front to skip the database work; `start` checks again, since the awaits below can let others in.
     if (registry.full) {
       res.status(429).json({ error: "too_many_runs" });
@@ -63,16 +72,54 @@ export function createApp({ prisma, registry, streamFor }: AppDeps): express.Exp
       throw error;
     }
 
-    if (!hasPermission(loaded.agent.permissions, "create:message@self")) {
-      res.status(403).json({ error: "agent may not post messages" });
-      return;
-    }
+    const mayPost = hasPermission(loaded.agent.permissions, "create:message@self");
+    const refusePosting = () => res.status(403).json({ error: "agent may not post messages" });
 
-    const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
-    const prompt = buildTranscript(messages, names, loaded.agent.displayName);
+    let prompt: string;
+    let save: SaveAnswer | undefined;
+    if ("roomId" in request) {
+      // Who is asking comes from the stored agent, never from the request.
+      const actor: Actor = { id: loaded.agent.id, kind: "agent", householdId: loaded.agent.householdId };
+      let asked: Awaited<ReturnType<typeof answerContext>>;
+      try {
+        asked = await answerContext({ prisma, store }, actor, request.roomId, request.messageId);
+      } catch (error) {
+        if (error instanceof ChatRefusal) {
+          // One answer for every reason, so nobody learns that a room or message exists.
+          res.status(404).json({ error: "message not found" });
+          return;
+        }
+        throw error;
+      }
+      const { message, history, room } = asked;
+      if (!agentsToAnswer(message, room.members).includes(actor.id)) {
+        res.status(409).json({ error: "agent does not answer this message" });
+        return;
+      }
+      if (!mayPost) {
+        refusePosting();
+        return;
+      }
+      prompt = buildTranscript(history, memberNames(room.members), loaded.agent.displayName, "last message");
+      save = async (final, streamed, runId) => {
+        const answer = answerToSave(final, streamed);
+        if (!answer) return null;
+        // The run's id, so a browser that lost the stream can tell which message answers its run.
+        const data = { ...answer, parentId: message.parentId, clientId: runId, agentVersionId: loaded.versionId };
+        return (await postMessage({ prisma, store }, actor, room.id, data)).id;
+      };
+    } else {
+      if (!mayPost) {
+        refusePosting();
+        return;
+      }
+      const { messages } = request;
+      const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
+      prompt = buildTranscript(messages, names, loaded.agent.displayName);
+    }
     let run;
     try {
-      run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId);
+      run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId, save);
     } catch (error) {
       if (error instanceof TooManyRunsError) {
         res.status(429).json({ error: "too_many_runs" });

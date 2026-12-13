@@ -75,6 +75,14 @@ export function toFinalEvent(result: AgentResult, agentVersionId: string): Final
   return { v: 1, type: "final", status, text, agentVersionId };
 }
 
+/**
+ * Sent when the model hits its token limit, which Strands throws instead of returning a
+ * result. No text: the reader, and the save, keep what was streamed.
+ */
+export function tokenLimitFinalEvent(agentVersionId: string): FinalRunEvent {
+  return { v: 1, type: "final", status: "incomplete", text: "", agentVersionId };
+}
+
 /** Sent when the run throws. The error itself stays in the server log. */
 export function errorFinalEvent(agentVersionId: string): FinalRunEvent {
   return { v: 1, type: "final", status: "error", text: "", agentVersionId };
