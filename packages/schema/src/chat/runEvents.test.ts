@@ -20,6 +20,10 @@ describe("RunEventSchema", () => {
     expect(RunEventSchema.safeParse({ v: 2, type: "text", text: "hi" }).success).toBe(false);
   });
 
+  it("rejects a messageId that is not an id", () => {
+    expect(RunEventSchema.safeParse({ v: 1, type: "final", status: "complete", text: "done", messageId: "m1" }).success).toBe(false);
+  });
+
   it("rejects an unknown final status", () => {
     expect(RunEventSchema.safeParse({ v: 1, type: "final", status: "weird", text: "" }).success).toBe(false);
   });

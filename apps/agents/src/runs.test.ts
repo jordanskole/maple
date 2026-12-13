@@ -355,6 +355,12 @@ describe("RunRegistry on a real Strands agent", () => {
     expect(saved).toEqual([expect.objectContaining({ status: "incomplete", text: "" }), "[removed]", expect.any(String)]);
   });
 
+  it.each(["endTurn", "pauseTurn"] as const)("never lets redacted text back in with the result of a model that stops for %s", async (stopReason) => {
+    const { final, saved } = await finish(scriptedRun(["The secret"], stopReason, "[removed]"));
+    expect(final).toMatchObject({ text: "[removed]", messageId: MESSAGE_ID });
+    expect(saved).toEqual([expect.objectContaining({ text: "[removed]" }), "[removed]", expect.any(String)]);
+  });
+
   it("ends the earlier request shape's run as incomplete at the token limit too", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const events = await collect(new RunRegistry().start(scriptedRun(["A long ", "answer"], "maxTokens"), VERSION_ID));

@@ -85,6 +85,7 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
         asked = await answerContext({ prisma, store }, actor, request.roomId, request.messageId);
       } catch (error) {
         if (error instanceof ChatRefusal) {
+          // One answer for every reason, so nobody learns that a room or message exists.
           res.status(404).json({ error: "message not found" });
           return;
         }
