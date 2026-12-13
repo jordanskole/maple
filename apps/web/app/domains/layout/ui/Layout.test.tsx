@@ -6,6 +6,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import Layout from "./Layout";
 
 vi.mock("~/domains/identity", () => ({ useSession: () => ({ can: () => true }), SignedInAs: () => null }));
+const unread = vi.hoisted(() => ({ count: 0 }));
+vi.mock("~/domains/chat", () => ({ useUnread: () => unread.count }));
 vi.mock("~/lib/colorMode", () => ({ ColorModeButton: () => null }));
 
 afterEach(() => {
@@ -44,4 +46,11 @@ it("on a wider screen, keeps the sidebar open when a link is chosen", async () =
   fireEvent.click(screen.getByRole("link", { name: "Team" }));
   await screen.findByText("Page /team");
   expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
+});
+
+it("counts the unread messages beside Chat", async () => {
+  unread.count = 3;
+  await open("desktop");
+  expect(screen.getByRole("link", { name: "Chat 3 unread" })).toBeTruthy();
+  unread.count = 0;
 });

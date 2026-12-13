@@ -1,6 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { ChatPage } from "~/domains/chat";
 
 export const Route = createFileRoute("/_layout/chat")({
-  component: ChatPage,
+  component: ChatRoute,
 });
+
+function ChatRoute() {
+  return (
+    <ChatPage>
+      <Outlet />
+    </ChatPage>
+  );
+}
