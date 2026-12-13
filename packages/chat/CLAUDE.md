@@ -14,5 +14,6 @@ The server side of chat, shared by the HTTP API and the agent runner: who may re
 - **A reply to a reply is allowed**, because the data allows deeper threads, but the screen never sends one. An agent asked in one is given only its parent and the replies beside it.
 - **The first messages of threads** that a read sends along are limited to 500 KB too, the newest replies' first, so any of them can be missing.
 - **A damaged file of a thread's first message** is left out of a sync with a warning. **A room none of whose files in range can be read** has no news in it, with a warning, and the other rooms are complete; to someone with no cursor it says that there is older history, never that the room is empty. A store that fails still fails the sync.
+- **A reply or a reaction to a message whose file is damaged** throws the store's error, not a `ChatRefusal`: the message is there, so "not found" would be wrong.
 - It brings DuckDB, through `@maple/datasets`: never import it from anything the main API's Lambda reaches.
 - **Tests** use local Postgres (`npm run db:up`, `npm run db:migrate`) and a temporary folder as the store; each makes its own household with `src/test-household.ts`.
