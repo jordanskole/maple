@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.7.0
+
+### Minor Changes
+
+- 4906edb: A role that lets pull request reviews call one model on Bedrock.
+
 ## 0.6.1
 
 No changes in this release.

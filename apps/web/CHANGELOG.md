@@ -1,5 +1,16 @@
 # @maple/web
 
+## 0.7.0
+
+### Patch Changes
+
+- 78fe351: The builder warns when an automation may have been saved despite an error, and its Save button shows when it is saving.
+- Updated dependencies [477e330]
+  - @maple/identity@0.7.0
+  - @maple/library@0.7.0
+  - @maple/schema@0.7.0
+  - @maple/team@0.7.0
+
 ## 0.6.1
 
 ### Patch Changes
