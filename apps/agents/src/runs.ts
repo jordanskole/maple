@@ -48,9 +48,7 @@ export class AgentRun {
     const envelope: Envelope = { id: this.nextId++, ...event };
     this.buffer.push(envelope);
     if (this.buffer.length > BUFFER_SIZE) this.buffer.shift();
-    if (envelope.type === "final") {
-      this.ended = true;
-    }
+    if (envelope.type === "final") this.ended = true;
     for (const listener of this.listeners) {
       try {
         listener(envelope);

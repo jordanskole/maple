@@ -138,15 +138,11 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
     return foldChatEvents((await olderEvents(deps, reader, roomId, { before: new Date(Date.now() + 1_000) })).events);
   }
 
-  async function expectRefused(res: Response, status: number, error: string): Promise<void> {
+  /** The refusal, and that the model was called only for the `calls` runs already started. */
+  async function expectRefused(res: Response, status: number, error: string, calls = 0): Promise<void> {
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ error });
-    expect(streamFor).not.toHaveBeenCalled();
-  }
-
-  async function expectRefused429(res: Response): Promise<void> {
-    expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ error: "too_many_runs" });
+    expect(streamFor).toHaveBeenCalledTimes(calls);
   }
 
   it("saves the answer as the agent, in the room, and names it in the final event", async () => {
@@ -300,8 +296,7 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
     expect(registry.full).toBe(true);
     expect(streamFor).toHaveBeenCalledTimes(4);
 
-    await expectRefused429(await ask(helper.id, roomId, question.id));
-    expect(streamFor).toHaveBeenCalledTimes(4);
+    await expectRefused(await ask(helper.id, roomId, question.id), 429, "too_many_runs", 4);
 
     const first = registry.get(runs[0] ?? "");
     first?.cancel();

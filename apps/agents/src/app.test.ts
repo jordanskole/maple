@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { postMessage, type Actor, type ChatDeps } from "@maple/chat";
 import { localFileStore } from "@maple/datasets";
-import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember } from "@maple/prisma";
+import { createPrismaClient, ensureStarterRoles, upsertAgent, upsertMember, type PrismaClient } from "@maple/prisma";
 import {
   HOUSE_AGENT,
   HOUSE_AGENT_CONFIG,
@@ -48,6 +48,38 @@ function parseSse(body: string): { id: number; event: Record<string, unknown> }[
       event: JSON.parse(lines.find((l) => l.startsWith("data: "))?.slice(6) ?? "null") as Record<string, unknown>,
     }));
 }
+
+describe("agents HTTP app: open run cap", () => {
+  it("429s a full registry before loading any agent or calling the model", async () => {
+    // A registry that allows no runs is always full; a database that is touched fails the request.
+    const untouched = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("the database was used");
+        },
+      },
+    ) as PrismaClient;
+    const streamFor = vi.fn(() => stubStream());
+    const registry = new RunRegistry({ maxOpenRuns: 0 });
+    const app = createApp({ prisma: untouched, store: localFileStore("/nonexistent/chat-store"), registry, streamFor });
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    try {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/runs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ agentId: HOUSE_AGENT.id, roomId: randomUUID(), messageId: randomUUID() }),
+      });
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "too_many_runs" });
+      expect(streamFor).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
 
 describe.skipIf(!process.env.DATABASE_URL)("agents HTTP app (local Postgres)", () => {
   const prisma = createPrismaClient();

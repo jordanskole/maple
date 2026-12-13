@@ -33,7 +33,7 @@ npm run dev -w @maple/web         # the app, http://localhost:3000
 
 Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations and Team; kids don't.
 
-**Chat.** Sign in and open Chat: the seeded Family room holds everyone and the house agent. Messages are saved in `.data/datasets/chat-events/` (gitignored), so they are still there after a restart; the API and the agent runner must both run from this checkout, because both read that folder. Sign in as another member in another window to see a message arrive, and "Seen by" follow, within a few seconds. To see an agent answer, start the agent runner (see "Agents in the chat"), then write `@maple` in Family, or write in a private room that holds only you and one agent.
+**Chat.** Sign in and open Chat: the seeded Family room holds everyone, the house agent and each parent's own agent. Messages are saved in `.data/datasets/chat-events/` (gitignored), so they are still there after a restart; the API and the agent runner must both run from this checkout, because both read that folder. Sign in as another member in another window to see a message arrive, and "Seen by" follow, within a few seconds. To see an agent answer, start the agent runner (see "Agents in the chat"), then write `@maple` in Family, or write in a private room that holds only you and one agent.
 
 Schedules don't fire locally: open an automation and press **Run now**. Its run records are Parquet files in `.data/` (gitignored), which DuckDB can query: `select * from read_parquet('.data/datasets/automation-run-events/**/*.parquet')`.
 
