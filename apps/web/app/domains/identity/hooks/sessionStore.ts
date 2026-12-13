@@ -1,5 +1,6 @@
 import { ApiRequestError, ApiUnreachableError, type ApiClient, type IdentityProvider, type SignInChoice } from "@maple/identity";
 import { SessionSchema, type Session } from "@maple/schema";
+import { within } from "~/lib/within";
 
 export type SessionState =
   | { status: "loading" }
@@ -18,11 +19,27 @@ export type SessionBackend = {
   closeApi(): void;
 };
 
+/** How long a screen waits for `onMember`. Browser storage that is stuck must not keep anyone from signing in or out. */
+const ON_MEMBER_LIMIT_MS = 5_000;
+
 /**
  * Who is signed in and what they may do: the identity from the provider, then the permissions from `GET /v1/me`.
  * Kept out of React so the order of events can be tested.
  */
-export function createSessionStore({ connect, clearCache }: { connect: () => SessionBackend; clearCache: () => void }) {
+export function createSessionStore({
+  connect,
+  clearCache,
+  onMember,
+}: {
+  connect: () => SessionBackend;
+  clearCache: () => void;
+  /**
+   * Who this device is used by now, for what is kept on it between visits: a member once their session has loaded, or
+   * null once the provider says nobody is signed in. Waited for, up to 5 seconds, so the last person's files are gone
+   * before the next screen shows. Not called while loading or when something can't be reached.
+   */
+  onMember: (memberId: string | null) => void | Promise<void>;
+}) {
   let state: SessionState = { status: "loading" };
   let backend: SessionBackend | undefined;
   // Every start, sign-in, switch, retry and sign-out takes the next number. Anything that comes back to an older one,
@@ -38,6 +55,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
     state = next;
     for (const listener of listeners) listener();
   }
+
+  const tell = (member: string | null) => within(ON_MEMBER_LIMIT_MS, (async () => onMember(member))(), undefined);
 
   /** The API's word on the signed-in person, over what the provider knows of them. */
   function signedIn(session: Session, members: SignInChoice[]): SessionState {
@@ -60,6 +79,10 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
       memberId = identity?.memberId;
       closeApi();
       if (!identity) {
+        // Takes the last person's screens down first.
+        set({ status: "loading" });
+        await tell(null);
+        if (isStale()) return;
         clearCache();
         set({ status: "signed-out", choices });
         return;
@@ -74,6 +97,8 @@ export function createSessionStore({ connect, clearCache }: { connect: () => Ses
         onSessionChanged: ifCurrent(() => begin()),
       });
       const session = await api.request("GET", "/v1/me", { schema: SessionSchema });
+      if (isStale()) return;
+      await tell(identity.memberId);
       if (isStale()) return;
       clearCache();
       set(signedIn(session, choices));

@@ -1,6 +1,7 @@
 import { createApiClient, SessionChangedError, type IdentityProvider } from "@maple/identity";
 import { SessionSchema } from "@maple/schema";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeFolder, filesIn, navigatorWith, type FakeFolder } from "~/lib/fakeStorage";
 import { createSessionStore, type SessionBackend } from "./sessionStore";
 
 const HOUSEHOLD = "0190a000-0000-7000-8000-0000000000ff";
@@ -37,13 +38,14 @@ const answerMe: typeof fetch = async (_url, init) => {
   return json(200, { ...identityOf(memberId), roleNames: ["any"], permissions: [`only:${NAMES[memberId]}@self`] });
 };
 
-function setup(signedInAs: string | null, options: { fetch?: typeof fetch } = {}) {
+function setup(signedInAs: string | null, options: { fetch?: typeof fetch; onMember?: (memberId: string | null) => Promise<void> } = {}) {
   const provider = fakeProvider(signedInAs);
   const fetch = vi.fn(options.fetch ?? answerMe);
   const clients: ReturnType<SessionBackend["openApi"]>[] = [];
   const clearCache = vi.fn(() => void log.push("clear"));
   const log: string[] = [];
   const api = { open: false };
+  const onMember = vi.fn(options.onMember ?? (async () => {}));
   const store = createSessionStore({
     connect: () => ({
       provider,
@@ -56,10 +58,11 @@ function setup(signedInAs: string | null, options: { fetch?: typeof fetch } = {}
       closeApi: () => void (api.open = false),
     }),
     clearCache,
+    onMember,
   });
   store.subscribe(() => log.push(store.getState().status));
   const reached = (status: string) => vi.waitFor(() => expect(store.getState().status).toBe(status));
-  return { store, provider, fetch, clients, api, clearCache, log, reached };
+  return { store, provider, fetch, clients, api, clearCache, onMember, log, reached };
 }
 
 describe("createSessionStore", () => {
@@ -98,7 +101,7 @@ describe("createSessionStore", () => {
     log.length = 0;
 
     await store.signOut();
-    expect(log).toEqual(["clear", "signed-out"]);
+    expect(log).toEqual(["loading", "clear", "signed-out"]);
   });
 
   it("signs out on a 401 from /v1/me", async () => {
@@ -174,6 +177,7 @@ describe("createSessionStore", () => {
         throw new Error("VITE_API_URL is not set");
       },
       clearCache: () => {},
+      onMember: () => {},
     });
     await store.start();
     expect(store.getState()).toEqual({ status: "failed", message: "VITE_API_URL is not set" });
@@ -240,6 +244,133 @@ describe("createSessionStore", () => {
     answers[0]!();
     await first;
     expect(store.getState()).toMatchObject({ status: "signed-in", session: { memberId: KID, permissions: ["only:Kid 1@self"] } });
+  });
+});
+
+describe("the files kept for a member", () => {
+  let root: FakeFolder;
+  let files: typeof import("~/lib/privateCache");
+  beforeEach(async () => {
+    root = fakeFolder();
+    vi.stubGlobal("navigator", navigatorWith(root));
+    vi.resetModules();
+    files = await import("~/lib/privateCache");
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Parent A has signed in and has a file. */
+  async function withFile(options: { fetch?: typeof fetch } = {}) {
+    const page = setup(PARENT, { ...options, onMember: files.keepOnly });
+    await page.store.start();
+    await files.writePrivate(PARENT, "chat.json", "mine");
+    expect(Object.values(filesIn(root))).toEqual(["mine"]);
+    page.onMember.mockClear();
+    return page;
+  }
+
+  it("a reload of the same person keeps their files; sign-out and a switch delete them", async () => {
+    await withFile();
+    const reloaded = setup(PARENT, { onMember: files.keepOnly });
+    await reloaded.store.start();
+    expect(reloaded.onMember.mock.calls).toEqual([[PARENT]]);
+    expect(await files.readPrivate(PARENT, "chat.json")).toBe("mine");
+
+    await reloaded.store.signIn(KID);
+    expect(filesIn(root)).toEqual({});
+
+    await files.writePrivate(KID, "chat.json", "the kid's");
+    await reloaded.store.signOut();
+    expect(reloaded.onMember).toHaveBeenLastCalledWith(null);
+    expect(filesIn(root)).toEqual({});
+  });
+
+  it("the last person's files are gone before the next one's session, or the sign-in page, shows", async () => {
+    const { store } = await withFile();
+    const left: [string, number][] = [];
+    store.subscribe(() => left.push([store.getState().status, Object.keys(filesIn(root)).length]));
+    await store.signIn(KID);
+    await files.writePrivate(KID, "chat.json", "the kid's");
+    await store.signOut();
+    expect(left).toEqual([
+      ["loading", 1],
+      ["signed-in", 0],
+      ["loading", 1],
+      ["signed-out", 0],
+    ]);
+  });
+
+  it("leaves them alone while loading and when the API or the provider can't be reached", async () => {
+    const { store, fetch, provider, onMember } = await withFile();
+    fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.retry();
+    expect(store.getState().status).toBe("unavailable");
+    provider.getIdentity.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.retry();
+    expect(store.getState().status).toBe("failed");
+    fetch.mockImplementationOnce(() => new Promise(() => {}));
+    void store.retry();
+    await vi.waitFor(() => expect(store.getState().status).toBe("loading"));
+    expect(onMember).not.toHaveBeenCalled();
+    expect(await files.readPrivate(PARENT, "chat.json")).toBe("mine");
+  });
+
+  it("an answer for someone who was switched away from names nobody", async () => {
+    const { store, fetch, onMember } = setup(null);
+    await store.start();
+    onMember.mockClear();
+    let answer!: () => void;
+    fetch.mockImplementationOnce((url, init) => new Promise((resolve) => (answer = () => resolve(answerMe(url, init)))));
+    const first = store.signIn(PARENT);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await store.signIn(KID);
+    answer();
+    await first;
+    expect(onMember.mock.calls).toEqual([[KID]]);
+  });
+
+  it("a sign-out while the files are being deleted isn't overtaken by the session that was starting", async () => {
+    const releases: (() => void)[] = [];
+    const { store, log } = setup(PARENT, { onMember: () => new Promise((resolve) => releases.push(resolve)) });
+    const started = store.start();
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    const left = store.signOut();
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    releases.forEach((release) => release());
+    await Promise.all([started, left]);
+    expect(log).not.toContain("signed-in");
+    expect(store.getState().status).toBe("signed-out");
+  });
+});
+
+describe("a deletion that doesn't end", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("holds up sign-in, a switch and sign-out for 5 seconds at most, with nobody's screens up", async () => {
+    const { store, onMember } = setup(PARENT, { onMember: () => new Promise(() => {}) });
+    const steps: [() => Promise<void>, string | null, object][] = [
+      [store.start, PARENT, { status: "signed-in", session: { memberId: PARENT } }],
+      [() => store.signIn(KID), KID, { status: "signed-in", session: { memberId: KID } }],
+      [store.signOut, null, { status: "signed-out" }],
+    ];
+    for (const [step, named, end] of steps) {
+      const done = step();
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(store.getState().status).toBe("loading");
+      expect(onMember).toHaveBeenLastCalledWith(named);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(store.getState()).toMatchObject(end);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a deletion that fails holds up nobody", async () => {
+    const { store } = setup(PARENT, { onMember: () => Promise.reject(new Error("no")) });
+    await store.start();
+    expect(store.getState().status).toBe("signed-in");
+    await store.signOut();
+    expect(store.getState().status).toBe("signed-out");
   });
 });
 
