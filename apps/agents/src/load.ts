@@ -4,7 +4,6 @@ import {
   AgentSchema,
   type Agent,
   type AgentConfig,
-  type AgentSummary,
   type RoomMember,
 } from "@maple/schema";
 
@@ -57,31 +56,7 @@ export async function loadAgent(prisma: PrismaClient, agentId: string): Promise<
   return { agent: agent.data, versionId: latest.id, version: latest.version, config: config.data };
 }
 
-export async function listAgents(prisma: PrismaClient, householdId: string): Promise<AgentSummary[]> {
-  return prisma.agent.findMany({
-    where: { householdId },
-    select: { id: true, handle: true, displayName: true },
-    orderBy: { displayName: "asc" },
-  });
-}
-
 export type PrincipalName = { name: string; kind: "member" | "agent" };
-
-/** Display names and kinds of the members and agents with these ids. */
-export async function principalNames(
-  prisma: PrismaClient,
-  ids: readonly string[],
-): Promise<Map<string, PrincipalName>> {
-  const where = { id: { in: [...ids] } };
-  const [members, agents] = await Promise.all([
-    prisma.member.findMany({ where, select: { id: true, displayName: true } }),
-    prisma.agent.findMany({ where, select: { id: true, displayName: true } }),
-  ]);
-  return new Map<string, PrincipalName>([
-    ...members.map((m) => [m.id, { name: m.displayName, kind: "member" }] as const),
-    ...agents.map((a) => [a.id, { name: a.displayName, kind: "agent" }] as const),
-  ]);
-}
 
 /** The same, for a stored room: from its own members, so nothing is looked up across households. */
 export function memberNames(members: readonly RoomMember[]): Map<string, PrincipalName> {

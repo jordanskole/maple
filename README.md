@@ -2,7 +2,7 @@
 
 A household assistant platform: a family chat with agents in it, and automations that run when things happen in the house. It is meant to run on an always-on home device plus AWS, and to be clonable by another household. See `docs/strategy/vision.md` for the vision.
 
-This is the project skeleton. The web app runs locally with a chat (agents answer when mentioned), a Team screen for managing the household's people, and an automations screen: build one (for now a schedule, a weather forecast and a wait), switch it on, run it, and read what each run did.
+This is the project skeleton. The web app runs locally with a chat that lasts (rooms, threads, reactions, who has read what, and agents that answer), a Team screen for managing the household's people, and an automations screen: build one (for now a schedule, a weather forecast and a wait), switch it on, run it, and read what each run did.
 
 ## Requirements
 
@@ -32,6 +32,8 @@ npm run dev -w @maple/web         # the app, http://localhost:3000
 ```
 
 Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations and Team; kids don't.
+
+**Chat.** Sign in and open Chat: the seeded Family room holds everyone, the house agent and each parent's own agent. Messages are saved in `.data/datasets/chat-events/` (gitignored), so they are still there after a restart; the API and the agent runner must both run from this checkout, because both read that folder. Sign in as another member in another window to see a message arrive, and "Seen by" follow, within a few seconds. To see an agent answer, start the agent runner (see "Agents in the chat"), then write `@maple` in Family, or write in a private room that holds only you and one agent.
 
 Schedules don't fire locally: open an automation and press **Run now**. Its run records are Parquet files in `.data/` (gitignored), which DuckDB can query: `select * from read_parquet('.data/datasets/automation-run-events/**/*.parquet')`.
 
@@ -69,7 +71,7 @@ The comments in `apps/web/.env.example` say which stack output each value is.
 
 ### Agents in the chat
 
-Optional; the rest of the app works without it, though the browser console then shows a failed request to `/api/agents`. The agent runner (port 3100) calls a model on AWS, so start it in its own terminal with your profile: `AWS_PROFILE=<profile> AWS_REGION=<region> npm run dev -w @maple/agents`. Under the root `npm run dev` it starts, but Turborepo doesn't pass `AWS_PROFILE` on.
+Optional; the rest of the app works without it, but nobody answers in the chat: a message that should get an answer says the agent couldn't. The agent runner (port 3100) calls a model on AWS, so start it in its own terminal with your profile: `AWS_PROFILE=<profile> AWS_REGION=<region> npm run dev -w @maple/agents`. Under the root `npm run dev` it starts, but Turborepo doesn't pass `AWS_PROFILE` on.
 
 ## Workspace commands
 
@@ -92,7 +94,8 @@ npm run test
 | `apps/agents` | `@maple/agents` | The agent runner: runs stored agents with Strands, locally for now |
 | `packages/schema` | `@maple/schema` | The source of truth: permissions, automations, chat and API shapes |
 | `packages/library` | `@maple/library` | The triggers and actions automations are built from, in libraries |
-| `packages/datasets` | `@maple/datasets` | What happened, as Parquet files read with DuckDB: the automation run log |
+| `packages/datasets` | `@maple/datasets` | What happened, as Parquet files read with DuckDB: the automation run log and the chat's events |
+| `packages/chat` | `@maple/chat` | The server side of chat, shared by the API and the agent runner: who may read a room, saving and reading messages |
 | `packages/team` | `@maple/team` | React hooks for managing the household's people through the API |
 | `packages/identity` | `@maple/identity` | The identity-provider interface, Cognito and a local dev stand-in, the API client and the account logic |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |

@@ -31,6 +31,9 @@ async function* stream(...events: AgentStreamEvent[]): AsyncGenerator<AgentStrea
   }
 }
 
+/** For runs whose answer is not the point. */
+const nothing: SaveAnswer = async () => null;
+
 /** A stream that runs until it is cancelled. */
 function hang(signal: AbortSignal): AsyncGenerator<AgentStreamEvent> {
   // eslint-disable-next-line require-yield
@@ -57,7 +60,7 @@ describe("RunRegistry", () => {
 
   it("numbers events from 1 and ends with one final", async () => {
     const registry = new RunRegistry();
-    const run = registry.start(() => stream(textEvent("Hel"), textEvent("lo"), resultEvent("Hello")), VERSION_ID);
+    const run = registry.start(() => stream(textEvent("Hel"), textEvent("lo"), resultEvent("Hello")), VERSION_ID, nothing);
     const events = await collect(run);
     expect(events.map((e) => e.id)).toEqual([1, 2, 3]);
     expect(events.map((e) => e.type)).toEqual(["text", "text", "final"]);
@@ -68,7 +71,7 @@ describe("RunRegistry", () => {
 
   it("replays from the event after `after`", async () => {
     const registry = new RunRegistry();
-    const run = registry.start(() => stream(textEvent("a"), textEvent("b"), textEvent("c"), resultEvent("abc")), VERSION_ID);
+    const run = registry.start(() => stream(textEvent("a"), textEvent("b"), textEvent("c"), resultEvent("abc")), VERSION_ID, nothing);
     await collect(run);
     const replay = await collect(run, 2);
     expect(replay.map((e) => e.id)).toEqual([3, 4]);
@@ -76,7 +79,7 @@ describe("RunRegistry", () => {
 
   it("still delivers the final to a subscriber that arrives after the run finished", async () => {
     const registry = new RunRegistry();
-    const run = registry.start(() => stream(resultEvent("done")), VERSION_ID);
+    const run = registry.start(() => stream(resultEvent("done")), VERSION_ID, nothing);
     await collect(run);
     const late = await collect(run);
     expect(late).toHaveLength(1);
@@ -90,7 +93,7 @@ describe("RunRegistry", () => {
     async function* boom(): AsyncGenerator<AgentStreamEvent> {
       throw new Error("account 123456789012 denied");
     }
-    const run = registry.start(() => boom(), VERSION_ID);
+    const run = registry.start(() => boom(), VERSION_ID, nothing);
     const events = await collect(run);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "final", status: "error", text: "", agentVersionId: VERSION_ID });
@@ -102,7 +105,7 @@ describe("RunRegistry", () => {
   it("forgets a run ttlMs after it ends", async () => {
     vi.useFakeTimers();
     const registry = new RunRegistry({ ttlMs: 1000 });
-    const run = registry.start(() => stream(resultEvent("x")), VERSION_ID);
+    const run = registry.start(() => stream(resultEvent("x")), VERSION_ID, nothing);
     await vi.advanceTimersByTimeAsync(10);
     expect(run.finished).toBe(true);
     expect(registry.get(run.id)).toBe(run);
@@ -113,7 +116,7 @@ describe("RunRegistry", () => {
   it("keeps a run going when a subscriber throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const registry = new RunRegistry();
-    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID);
+    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID, nothing);
     run.subscribe(0, () => {
       throw new Error("bad subscriber");
     });
@@ -125,7 +128,7 @@ describe("RunRegistry", () => {
   it("isolates a listener that throws during replay", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const registry = new RunRegistry();
-    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID);
+    const run = registry.start(() => stream(textEvent("a"), resultEvent("a")), VERSION_ID, nothing);
     await collect(run);
     const seen: number[] = [];
     run.subscribe(0, (event) => {
@@ -136,33 +139,13 @@ describe("RunRegistry", () => {
     expect(log).toHaveBeenCalledTimes(2);
   });
 
-  it("aborts the run after 30s with no subscriber", async () => {
-    vi.useFakeTimers();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const registry = new RunRegistry();
-    let signal: AbortSignal | undefined;
-    const run = registry.start((s) => {
-      signal = s;
-      // eslint-disable-next-line require-yield
-      return (async function* () {
-        await new Promise<void>((resolve) => s.addEventListener("abort", () => resolve()));
-      })();
-    }, VERSION_ID);
-    await vi.advanceTimersByTimeAsync(29_000);
-    expect(signal?.aborted).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_500);
-    expect(signal?.aborted).toBe(true);
-    expect(run.signal.aborted).toBe(true);
-    expect(String(warn.mock.calls[0]?.[0])).toContain("no subscriber");
-  });
-
   it("refuses a run past maxOpenRuns and accepts again once one finishes", async () => {
     const registry = new RunRegistry({ maxOpenRuns: 2 });
-    const first = registry.start(hang, VERSION_ID);
-    registry.start(hang, VERSION_ID);
+    const first = registry.start(hang, VERSION_ID, nothing);
+    registry.start(hang, VERSION_ID, nothing);
     expect(registry.full).toBe(true);
     const produce = vi.fn(hang);
-    expect(() => registry.start(produce, VERSION_ID)).toThrow(TooManyRunsError);
+    expect(() => registry.start(produce, VERSION_ID, nothing)).toThrow(TooManyRunsError);
     expect(produce).not.toHaveBeenCalled();
 
     const done = collect(first);
@@ -173,20 +156,20 @@ describe("RunRegistry", () => {
     expect(registry.get(first.id)).toBe(first);
     expect(registry.openRuns).toBe(1);
     expect(registry.full).toBe(false);
-    expect(() => registry.start(hang, VERSION_ID)).not.toThrow();
+    expect(() => registry.start(hang, VERSION_ID, nothing)).not.toThrow();
   });
 
   it("allows 4 open runs by default", () => {
     const registry = new RunRegistry();
-    for (let i = 0; i < 4; i++) registry.start(hang, VERSION_ID);
-    expect(() => registry.start(hang, VERSION_ID)).toThrow(TooManyRunsError);
+    for (let i = 0; i < 4; i++) registry.start(hang, VERSION_ID, nothing);
+    expect(() => registry.start(hang, VERSION_ID, nothing)).toThrow(TooManyRunsError);
   });
 
   it("cancels a run that has a subscriber once runTimeoutMs passes, with one final, and frees its slot", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const registry = new RunRegistry({ maxOpenRuns: 1, runTimeoutMs: 1000 });
-    const run = registry.start(hang, VERSION_ID);
+    const run = registry.start(hang, VERSION_ID, nothing);
     const seen: Envelope[] = [];
     run.subscribe(0, (event) => seen.push(event));
     await vi.advanceTimersByTimeAsync(999);
@@ -212,6 +195,7 @@ describe("RunRegistry", () => {
           yield resultEvent("too late");
         })(),
       VERSION_ID,
+      nothing,
     );
     const seen: Envelope[] = [];
     run.subscribe(0, (event) => seen.push(event));
@@ -229,7 +213,7 @@ describe("RunRegistry", () => {
   it("clears the deadline when a run finishes", async () => {
     vi.useFakeTimers();
     const registry = new RunRegistry({ runTimeoutMs: 1000, ttlMs: 60_000 });
-    const run = registry.start(() => stream(resultEvent("x")), VERSION_ID);
+    const run = registry.start(() => stream(resultEvent("x")), VERSION_ID, nothing);
     run.subscribe(0, () => {});
     await vi.advanceTimersByTimeAsync(10);
     expect(run.finished).toBe(true);
@@ -359,13 +343,6 @@ describe("RunRegistry on a real Strands agent", () => {
     const { final, saved } = await finish(scriptedRun(["The secret"], stopReason, "[removed]"));
     expect(final).toMatchObject({ text: "[removed]", messageId: MESSAGE_ID });
     expect(saved).toEqual([expect.objectContaining({ text: "[removed]" }), "[removed]", expect.any(String)]);
-  });
-
-  it("ends the earlier request shape's run as incomplete at the token limit too", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const events = await collect(new RunRegistry().start(scriptedRun(["A long ", "answer"], "maxTokens"), VERSION_ID));
-    expect(events.map((e) => e.type)).toEqual(["text", "text", "final"]);
-    expect(events.at(-1)).toMatchObject({ status: "incomplete", text: "" });
   });
 
   // How each reason really arrives: as a result, so `toFinalEvent` maps it.

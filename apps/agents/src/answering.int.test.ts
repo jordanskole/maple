@@ -138,10 +138,11 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
     return foldChatEvents((await olderEvents(deps, reader, roomId, { before: new Date(Date.now() + 1_000) })).events);
   }
 
-  async function expectRefused(res: Response, status: number, error: string): Promise<void> {
+  /** The refusal, and that the model was called only for the `calls` runs already started. */
+  async function expectRefused(res: Response, status: number, error: string, calls = 0): Promise<void> {
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ error });
-    expect(streamFor).not.toHaveBeenCalled();
+    expect(streamFor).toHaveBeenCalledTimes(calls);
   }
 
   it("saves the answer as the agent, in the room, and names it in the final event", async () => {
@@ -282,6 +283,33 @@ describe.skipIf(!process.env.DATABASE_URL)("answering from the room (local Postg
     const silent = "agent does not answer this message";
     await expectRefused(await ask(helper.id, roomId, chatter.id), 409, silent);
     await expectRefused(await ask(helper.id, roomId, byAgent.id), 409, silent);
+  });
+
+  it("429s without calling the model while full, and accepts again once a run finishes", async () => {
+    // eslint-disable-next-line require-yield
+    streamFor.mockImplementation((_loaded, _prompt, signal) => (async function* () {
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    })());
+    const { a, helper, roomId } = await pair();
+    const question = await postMessage(deps, a, roomId, say("Hello"));
+    const runs = await Promise.all([1, 2, 3, 4].map(() => start(helper.id, roomId, question.id)));
+    expect(registry.full).toBe(true);
+    expect(streamFor).toHaveBeenCalledTimes(4);
+
+    await expectRefused(await ask(helper.id, roomId, question.id), 429, "too_many_runs", 4);
+
+    const first = registry.get(runs[0] ?? "");
+    first?.cancel();
+    await vi.waitFor(() => expect(first?.finished).toBe(true));
+    await start(helper.id, roomId, question.id);
+    expect(streamFor).toHaveBeenCalledTimes(5);
+    for (const id of runs) registry.get(id)?.cancel();
+  });
+
+  it("404s a run for an unknown agent", async () => {
+    const { a, roomId } = await pair();
+    const question = await postMessage(deps, a, roomId, say("Hello"));
+    await expectRefused(await ask(randomUUID(), roomId, question.id), 404, "agent not found");
   });
 
   it("404s for an agent of another household", async () => {

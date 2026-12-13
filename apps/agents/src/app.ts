@@ -1,15 +1,13 @@
 import { ChatRefusal, answerContext, postMessage, type Actor, type ChatDeps } from "@maple/chat";
-import { PrincipalIdSchema, StartRunRequestSchema, agentsToAnswer, hasPermission, type StartRunResponse } from "@maple/schema";
+import { StartRunRequestSchema, agentsToAnswer, hasPermission, type StartRunResponse } from "@maple/schema";
 import type { AgentStreamEvent } from "@strands-agents/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { answerToSave } from "./answer.js";
 import {
   AgentDefinitionError,
   AgentNotFoundError,
-  listAgents,
   loadAgent,
   memberNames,
-  principalNames,
   type LoadedAgent,
 } from "./load.js";
 import { TooManyRunsError, type RunRegistry, type SaveAnswer } from "./runs.js";
@@ -32,15 +30,6 @@ function lastSeenId(req: Request): number {
 export function createApp({ prisma, store, registry, streamFor }: AppDeps): express.Express {
   const app = express();
   app.use(express.json({ limit: "256kb" }));
-
-  app.get("/api/agents", async (req, res) => {
-    const householdId = PrincipalIdSchema.safeParse(req.query.householdId);
-    if (!householdId.success) {
-      res.status(400).json({ error: "householdId must be a valid id" });
-      return;
-    }
-    res.json(await listAgents(prisma, householdId.data));
-  });
 
   app.post("/api/runs", async (req, res) => {
     const body = StartRunRequestSchema.safeParse(req.body);
@@ -72,51 +61,36 @@ export function createApp({ prisma, store, registry, streamFor }: AppDeps): expr
       throw error;
     }
 
-    const mayPost = hasPermission(loaded.agent.permissions, "create:message@self");
-    const refusePosting = () => res.status(403).json({ error: "agent may not post messages" });
-
-    let prompt: string;
-    let save: SaveAnswer | undefined;
-    if ("roomId" in request) {
-      // Who is asking comes from the stored agent, never from the request.
-      const actor: Actor = { id: loaded.agent.id, kind: "agent", householdId: loaded.agent.householdId };
-      let asked: Awaited<ReturnType<typeof answerContext>>;
-      try {
-        asked = await answerContext({ prisma, store }, actor, request.roomId, request.messageId);
-      } catch (error) {
-        if (error instanceof ChatRefusal) {
-          // One answer for every reason, so nobody learns that a room or message exists.
-          res.status(404).json({ error: "message not found" });
-          return;
-        }
-        throw error;
-      }
-      const { message, history, room } = asked;
-      if (!agentsToAnswer(message, room.members).includes(actor.id)) {
-        res.status(409).json({ error: "agent does not answer this message" });
+    // Who is asking comes from the stored agent, never from the request.
+    const actor: Actor = { id: loaded.agent.id, kind: "agent", householdId: loaded.agent.householdId };
+    let asked: Awaited<ReturnType<typeof answerContext>>;
+    try {
+      asked = await answerContext({ prisma, store }, actor, request.roomId, request.messageId);
+    } catch (error) {
+      if (error instanceof ChatRefusal) {
+        // One answer for every reason, so nobody learns that a room or message exists.
+        res.status(404).json({ error: "message not found" });
         return;
       }
-      if (!mayPost) {
-        refusePosting();
-        return;
-      }
-      prompt = buildTranscript(history, memberNames(room.members), loaded.agent.displayName, "last message");
-      save = async (final, streamed, runId) => {
-        const answer = answerToSave(final, streamed);
-        if (!answer) return null;
-        // The run's id, so a browser that lost the stream can tell which message answers its run.
-        const data = { ...answer, parentId: message.parentId, clientId: runId, agentVersionId: loaded.versionId };
-        return (await postMessage({ prisma, store }, actor, room.id, data)).id;
-      };
-    } else {
-      if (!mayPost) {
-        refusePosting();
-        return;
-      }
-      const { messages } = request;
-      const names = await principalNames(prisma, [...new Set(messages.map((m) => m.authorId)), loaded.agent.id]);
-      prompt = buildTranscript(messages, names, loaded.agent.displayName);
+      throw error;
     }
+    const { message, history, room } = asked;
+    if (!agentsToAnswer(message, room.members).includes(actor.id)) {
+      res.status(409).json({ error: "agent does not answer this message" });
+      return;
+    }
+    if (!hasPermission(loaded.agent.permissions, "create:message@self")) {
+      res.status(403).json({ error: "agent may not post messages" });
+      return;
+    }
+    const prompt = buildTranscript(history, memberNames(room.members), loaded.agent.displayName);
+    const save: SaveAnswer = async (final, streamed, runId) => {
+      const answer = answerToSave(final, streamed);
+      if (!answer) return null;
+      // The run's id, so a browser that lost the stream can tell which message answers its run.
+      const data = { ...answer, parentId: message.parentId, clientId: runId, agentVersionId: loaded.versionId };
+      return (await postMessage({ prisma, store }, actor, room.id, data)).id;
+    };
     let run;
     try {
       run = registry.start((signal) => streamFor(loaded, prompt, signal), loaded.versionId, save);

@@ -12,8 +12,8 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
 | `automations/`: the library format, `AutomationConfigSchema`, the XState factory | `@maple/library`; the builder canvas's pickers, forms and Save check; the API's check; the runner (`apps/durable-functions`) |
 | `events/`: the CloudEvents envelope and the run log's records | Every event we store: the runner, the starter, `@maple/datasets` |
-| `chat/`: the message shape | The chat screen |
-| `api/`: the team and automations APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
+| `chat/`: rooms and who may read them, the chat events and their fold into messages, the Markdown, the run stream | `@maple/chat`, the chat API (`apps/functions`), the chat screen, the agent runner |
+| `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
 
 ## Rules that are hard to change later
 
@@ -21,7 +21,7 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 - **Event types** are `Product.Subject.Verb` in PascalCase (`Mail.Dates.Extracted`). **Action types** are lowerCamelCase.
 - **Every event is a CloudEvent 1.0**, whether it triggers an automation or records a run. Make one with `createEvent`.
 - **Triggers and actions come in libraries** (`{ name, events, actions }`). Add one by adding it to `libraries` in `packages/library/src/index.ts`; the builder, the API and the runner pick it up.
-- **What happened is a dataset, not a table**: Parquet files read with DuckDB (`@maple/datasets`). Columns and fields are only ever added.
+- **What happened is a dataset, not a table**: Parquet files read with DuckDB (`@maple/datasets`). Columns and fields are only ever added. The run log and the chat are datasets: a chat message is a `Chat.Message.Posted` event, and there is no message table. Rooms, who is in them and who has read how far are config, so they are rows in Postgres.
 - **An automation** is `{ trigger: { eventType, ...settings }, actions: [{ order, action: { type, ...params } }] }`. Planned await, condition and retry steps extend it rather than replace it.
 - **Access is checked by permission, never by role.** Permissions are defined in the code's catalog. Roles, and who holds them, are rows in Postgres; a person can hold several. `parent` and `kid` are only the starter roles (`STARTER_ROLES`) a new household is seeded with.
 - **Member ids** are database-generated UUID v7s. Never key anything on an identity provider's user id; providers map to members through `IdentityLink`.
@@ -31,11 +31,12 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 ```
 apps/web            @maple/web       TanStack Start (SPA), Chakra UI v3, domain-driven folders
 apps/durable-functions @maple/durable-functions  the automation runner (Lambda durable functions behind RunContext/RunControl)
-apps/agents         @maple/agents    the generic agent runner (Strands)
+apps/agents         @maple/agents    the generic agent runner (Strands): answers a stored chat message and saves the answer
 apps/functions      @maple/functions the household app's HTTP API (Hono on two Lambdas; the `MapleApi` stack)
 packages/schema     @maple/schema    the source of truth (above)
 packages/library    @maple/library   the triggers and actions automations are built from
-packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log)
+packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log and the chat's events)
+packages/chat       @maple/chat      the server side of chat: who may read a room, saving and reading messages (private; the API and the runner share it)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/reviewer   @maple/reviewer  a second opinion on pull requests, from a model on Bedrock (run by CI only)
