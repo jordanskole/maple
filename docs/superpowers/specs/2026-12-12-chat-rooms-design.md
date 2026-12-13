@@ -194,7 +194,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 Prior Art's approach, reimplemented: a local DuckDB, filled from a cached file first and refreshed behind it.
 
 1. `apps/web` starts DuckDB-WASM in the background once someone is signed in, from files on our own site.
-2. It loads that person's cached chat events from the browser's private file storage (OPFS) and shows them.
+2. It loads that person's cached chat events from the browser's private file storage (OPFS) and shows the newest. Scrolling up shows more of what is loaded, then asks the server.
 3. It calls sync, merges what comes back by event id, and updates the cache.
 4. While chat is open and the tab is visible, it syncs every 5 seconds, and at once when the tab becomes visible or after posting. Elsewhere in the app it syncs once on load, so the sidebar has an unread count **(my call)**.
 

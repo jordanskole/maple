@@ -455,7 +455,7 @@ createChatStore(deps: { memberId; api: ChatApi; openTable: () => Promise<EventTa
 - The table's columns come from `Object.keys(CloudEventSchema.shape)`, all `VARCHAR`, `id` the primary key, `data` as JSON text. Merge is `INSERT OR IGNORE` in one transaction. No foreign key.
 - **One way in:** a single private `receive(events)` merges, refolds the rooms touched, notifies, and schedules a cache write a second later. Cache, sync, older pages and the answers to post and react all go through it. `threadStarts` do too, but they never move a room's `from`.
 - **The sync cursor** of a room is the newest event id that a **page or a sync** brought, kept beside `from`. Never take it from the table: posting while behind puts your own newer event there, and a cursor past it would skip everyone else's messages from before it for good.
-- **The cache** is one JSON file, `chat.json`: `{ v: 1, rooms: { [id]: { from, atStart, cursor } }, events }`, parsed with Zod, the newest 2,000 events a room. Anything that doesn't parse is ignored.
+- **The cache** is one JSON file, `chat.json`: `{ v: 1, rooms: { [id]: { from, atStart, cursor } }, events }`, parsed with Zod, the newest 300 events a room. Anything that doesn't parse is ignored.
 - Each failed sync doubles the wait, up to 60 seconds, and sets `offline`; a success resets both. Only one sync runs at a time.
 - A room no longer in a sync leaves the table, the state and the cache.
 - `sessionStore` gains `onMember: (memberId: string | null) => void`, called with the id once a session is signed in and with null when signed out. `SessionProvider` passes `keepOnly`. It must **not** go through `clearCache`, which also runs on an ordinary page load.
