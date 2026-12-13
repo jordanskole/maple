@@ -236,7 +236,7 @@ chatEventsBefore(store: FileStore, room: RoomRef, range: { before: Date; roomCre
   Promise<{ events: CloudEvent[]; from: Date; atStart: boolean }>
 ```
 
-Values: a read returns at most **500** events. `chatEventsAfter` starts **60 seconds** before the given id and returns the oldest 500. `chatEventsBefore` opens a **14-day** window and doubles it until it holds **50** events, passes `to` if given, or reaches `roomCreatedAt`; it returns the newest 500, with `from` one millisecond after the oldest one returned when it had to cut, so the next read (which stops before `before`) takes in any other event of that millisecond.
+Values: a read returns at most **500** events and 500 KB (the spec's limit by size, added in review). `chatEventsAfter` starts **60 seconds** before the given id and returns the oldest 500. `chatEventsBefore` opens a **14-day** window and doubles it until it holds **50** events, passes `to` if given, or reaches `roomCreatedAt`; it returns the newest 500, with `from` one millisecond after the oldest one returned when it had to cut, so the next read (which stops before `before`) takes in any other event of that millisecond.
 
 `exists` on S3 is a `ListObjectsV2` with `Prefix: key, MaxKeys: 1`, not a `HeadObject`: the function may list only under its prefix, and without a general list permission S3 answers 403, not 404, for a missing file.
 

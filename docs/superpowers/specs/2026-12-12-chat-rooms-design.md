@@ -133,7 +133,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 - `scope` stays `household` **(my call)**: a room can hold several people, so `roomid` is the fence, not a member scope.
 - `body` is trimmed, 1 to 16,000 characters **(my call)**, and is Markdown source: see "Message text".
 - `cutOff: true` marks an agent's answer that stopped early. Today that is lost on reload.
-- A new `ChatMessage` is the shape the screen uses, built from events, and the in-memory chat's `MessageSchema` goes: `id`, `roomId`, `authorId`, `parentId`, `agentVersionId`, `cutOff`, `body`, `sentAt`, and its reactions. `packages/schema/src/chat/` holds the event data schemas and the function that folds events into messages.
+- A new `ChatMessage` is the shape the screen uses, built from events, and the in-memory chat's `MessageSchema` goes: `id`, `clientId`, `roomId`, `authorId`, `parentId`, `agentVersionId`, `cutOff`, `body`, `sentAt`, and its reactions. `packages/schema/src/chat/` holds the event data schemas and the function that folds events into messages.
 
 **Message text is a limited set of Markdown** (Jordan), the same for people and agents, from the first stored message on. The details are **(my call)**:
 
