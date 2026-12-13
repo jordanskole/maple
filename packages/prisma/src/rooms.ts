@@ -1,3 +1,4 @@
+import type { PrivateRoomSeed } from "@maple/schema";
 import type { Prisma, PrismaClient } from "./generated/client.js";
 import { serializable } from "./transactions.js";
 
@@ -42,7 +43,7 @@ export async function ensureFamilyRoom(db: Db, householdId: string): Promise<voi
  */
 export async function upsertPrivateRoom(
   prisma: PrismaClient,
-  room: { id: string; householdId: string; name: string; memberIds: readonly string[] },
+  room: PrivateRoomSeed,
 ): Promise<void> {
   const { id, householdId, name } = room;
   const memberIds = [...new Set(room.memberIds)];
