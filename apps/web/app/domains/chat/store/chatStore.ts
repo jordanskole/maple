@@ -35,6 +35,11 @@ export type ChatState = {
   status: "opening" | "ready" | "failed";
   /** The last sync failed. What is shown may be behind. */
   offline: boolean;
+  /**
+   * A sync asked since `start`, and since watching last began, has brought everything there was. Before that a room may
+   * be missing only because the cache doesn't have it, and a message that comes may have been waiting.
+   */
+  caughtUp: boolean;
   rooms: RoomView[];
   sending: SendingMessage[];
 };
@@ -81,7 +86,7 @@ export function createChatStore({
   openTable: () => Promise<EventTable>;
   cache: ChatCache;
 }) {
-  let state: ChatState = { status: "opening", offline: false, rooms: [], sending: [] };
+  let state: ChatState = { status: "opening", offline: false, caughtUp: false, rooms: [], sending: [] };
   const listeners = new Set<() => void>();
 
   // Every start and stop takes the next number. Whatever comes back to an older one is ignored.
@@ -104,6 +109,8 @@ export function createChatStore({
   const inTurn = createQueue();
 
   let watching = false;
+  /** Goes up each time watching begins: a sync asked before that doesn't catch up. */
+  let watchings = 0;
   let failures = 0;
   let syncing: Promise<void> | null = null;
   let syncAgain = false;
@@ -121,7 +128,8 @@ export function createChatStore({
 
   function set(change: Partial<ChatState>) {
     const next = { ...state, ...change };
-    if (next.status === state.status && next.offline === state.offline && next.rooms === state.rooms && next.sending === state.sending) return;
+    const keys = ["status", "offline", "caughtUp", "rooms", "sending"] as const;
+    if (keys.every((key) => next[key] === state[key])) return;
     state = next;
     for (const listener of listeners) listener();
   }
@@ -168,9 +176,9 @@ export function createChatStore({
   /**
    * The one way in for events, whatever brought them. Call it in turn. `settle` says what they mean for the rooms, such
    * as a new cursor. It runs once they are safely in the table and folded, so a failure before that changes nothing and
-   * the same events are asked for again.
+   * the same events are asked for again. What it returns goes into the state with them.
    */
-  async function receive(events: readonly CloudEvent[], settle: () => void, change?: Partial<ChatState>): Promise<void> {
+  async function receive(events: readonly CloudEvent[], settle: () => Partial<ChatState> | void): Promise<void> {
     const isStale = sinceNow();
     if (!table) return;
     const here = table;
@@ -184,13 +192,13 @@ export function createChatStore({
     if (isStale()) return;
     const before = rooms;
     rooms = new Map(rooms);
-    settle();
+    const change = settle();
     for (const [roomId, contents] of folded) {
       const held = rooms.get(roomId);
       if (held) rooms.set(roomId, { ...held, ...contents });
     }
     const changed = rooms.size !== before.size || [...rooms].some(([id, held]) => before.get(id) !== held);
-    show(change);
+    show(change ?? {});
     if (changed) scheduleCacheWrite();
   }
 
@@ -226,8 +234,8 @@ export function createChatStore({
     isWriting = false;
   }
 
-  /** Takes in a sync's answer. True when there is more to ask for now. */
-  async function receiveSync(answer: SyncResponse): Promise<boolean> {
+  /** Takes in a sync's answer. `isCurrent`: it was asked since watching began. True when there is more to ask for now. */
+  async function receiveSync(answer: SyncResponse, isCurrent: () => boolean): Promise<boolean> {
     const isStale = sinceNow();
     return inTurn(async () => {
       if (isStale() || !table) return false;
@@ -276,8 +284,9 @@ export function createChatStore({
             messages: held?.messages ?? [],
           });
         }
+        return { status: "ready", offline: false, caughtUp: state.caughtUp || (!more && isCurrent()) } as const;
       };
-      await receive(events, settle, { status: "ready", offline: false });
+      await receive(events, settle);
       return more;
     });
   }
@@ -326,9 +335,10 @@ export function createChatStore({
       more = false;
       try {
         const after = [...rooms].flatMap(([id, { cursor }]) => (cursor === null ? [] : [[id, cursor] as const]));
+        const asked = watchings;
         const answer = await api.sync(Object.fromEntries(after));
         if (isStale()) return;
-        more = await receiveSync(answer);
+        more = await receiveSync(answer, () => asked === watchings);
         if (isStale()) return;
         failures = 0;
       } catch (error) {
@@ -471,7 +481,7 @@ export function createChatStore({
       cancel();
       const isStale = sinceNow();
       rooms = new Map();
-      set({ status: "opening", offline: false, rooms: [], sending: unsent() });
+      set({ status: "opening", offline: false, caughtUp: false, rooms: [], sending: unsent() });
       try {
         const opened = await openTable();
         if (isStale()) return;
@@ -487,9 +497,10 @@ export function createChatStore({
           isOpen = true;
           for (const { from, atStart, cursor, ...room } of cached.rooms)
             rooms.set(room.id, { room, from, atStart, cursor, ids: new Set(), messages: [] });
+          return { status: "ready" } as const;
         };
         // A cache that can't be used is the same as none.
-        await inTurn(() => receive(cached.events, settle, { status: "ready" })).catch(() => {});
+        await inTurn(() => receive(cached.events, settle)).catch(() => {});
         if (isStale()) return;
       }
       isOpen = true;
@@ -505,8 +516,11 @@ export function createChatStore({
     setWatching(on: boolean): void {
       if (on === watching) return;
       watching = on;
-      if (on) void syncNow();
-      else clearTimeout(syncTimer);
+      if (on) {
+        watchings++;
+        set({ caughtUp: false });
+        void syncNow();
+      } else clearTimeout(syncTimer);
     },
     /** Shows the message as sending at once, and sends it after those before it in the room. Null when it failed; it is then kept in `sending` for `retry` or `discard`. */
     async post(roomId: string, body: string, parentId: string | null): Promise<ChatMessage | null> {
