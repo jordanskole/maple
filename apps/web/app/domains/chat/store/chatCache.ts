@@ -28,7 +28,8 @@ export type ChatCache = {
 };
 
 const FILE = "chat.json";
-const EVENTS_PER_ROOM = 2000;
+/** Enough for a first screen and some scrolling. A visit starts with all of them in memory. */
+const EVENTS_PER_ROOM = 300;
 
 /** One member's chat as last seen on this device. A file that can't be read, or isn't what we write, is no cache. */
 export function createChatCache(memberId: string): ChatCache {
@@ -58,7 +59,7 @@ export function createChatCache(memberId: string): ChatCache {
 const timeOf = (event: CloudEvent) => timeOfEventId(event.id).getTime();
 
 /**
- * The newest 2,000 events of a room's history, with `from` moved up to what is kept: the rest would otherwise be a gap
+ * The newest 300 events of a room's history, with `from` moved up to what is kept: the rest would otherwise be a gap
  * nobody asks for again. `events` are oldest first. A thread's first message from before `from` is not history, so it
  * stays only for a reply that does.
  */

@@ -57,8 +57,8 @@ it("ignores a file that is damaged, cut short, or of another version", async () 
   }
 });
 
-it("keeps the newest 2,000 events of a room, and moves `from` up to match", async () => {
-  const events = Array.from({ length: 2003 }, (_, i) => post(i));
+it("keeps the newest 300 events of a room, and moves `from` up to match", async () => {
+  const events = Array.from({ length: 303 }, (_, i) => post(i));
   await createChatCache(ME).write({ rooms: [room({ atStart: true })], events });
   const cached = (await createChatCache(ME).read())!;
   expect(cached.events).toEqual(events.slice(3));
@@ -66,8 +66,8 @@ it("keeps the newest 2,000 events of a room, and moves `from` up to match", asyn
   expect(cached.rooms[0]).toMatchObject({ from: new Date(at(3).getTime() + 1).toISOString(), atStart: false });
 });
 
-it("keeps all of 2,000, with `from` as it was", async () => {
-  const events = Array.from({ length: 2000 }, (_, i) => post(i));
+it("keeps all of 300, with `from` as it was", async () => {
+  const events = Array.from({ length: 300 }, (_, i) => post(i));
   await createChatCache(ME).write({ rooms: [room({ atStart: true })], events });
   expect(await createChatCache(ME).read()).toEqual({ rooms: [room({ atStart: true })], events });
 });
@@ -77,7 +77,7 @@ it("a thread's first message from before `from` is kept only for a reply that is
   const dropped = post(-400);
   const cutOffStart = post(0);
   const cutOffReply = post(1, dropped.id);
-  const rest = Array.from({ length: 1998 }, (_, i) => post(10 + i));
+  const rest = Array.from({ length: 298 }, (_, i) => post(10 + i));
   const replies = [post(5000, wanted.id), post(5001, cutOffStart.id)];
   const oldReaction = createReaction({ householdId, roomId: ROOM, principalId: ME, at: at(-450) }, wanted.id, true, "👍");
   await createChatCache(ME).write({ rooms: [room()], events: [wanted, oldReaction, dropped, cutOffStart, cutOffReply, ...rest, ...replies] });

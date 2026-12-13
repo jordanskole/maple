@@ -1109,7 +1109,7 @@ describe("history", () => {
   });
 
   it("a reload after the cache was trimmed still reaches what was trimmed", async () => {
-    const events = Array.from({ length: 2005 }, (_, i) => post(i - 3000, String(i)));
+    const events = Array.from({ length: 305 }, (_, i) => post(i - 3000, String(i)));
     const { store, server, api, find } = setup(events);
     server.limit = 3000;
     await store.start();
@@ -1119,7 +1119,7 @@ describe("history", () => {
 
     const later = open(api);
     await later.store.start();
-    expect(later.find().messages).toHaveLength(2000);
+    expect(later.find().messages).toHaveLength(300);
     expect(later.find().atStart).toBe(false);
     await later.store.loadOlder(FAMILY);
     expect(later.bodies()).toEqual(events.map((_, i) => String(i)));
