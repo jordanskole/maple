@@ -8,13 +8,14 @@ import { findMemberBySub } from "./pre-token-generation.js";
 describe.skipIf(!process.env.DATABASE_URL)("identity links (local Postgres)", () => {
   const prisma = createPrismaClient();
   const links = prismaLinkStore(prisma);
-  let householdId: string;
+  // Chosen here, not read back: Prisma takes an undefined id as "any", so a failed setup would have afterAll delete every row.
+  const householdId = randomUUID();
   let roleId: string;
 
   const newMember = async () => (await createMember(prisma, { householdId, displayName: randomUUID(), roleIds: [roleId] })).id;
 
   beforeAll(async () => {
-    householdId = (await prisma.household.create({ data: { name: `Test household ${randomUUID()}` } })).id;
+    await prisma.household.create({ data: { id: householdId, name: `Test household ${householdId}` } });
     await ensureStarterRoles(prisma, householdId);
     roleId = (await prisma.role.findFirstOrThrow({ where: { householdId, name: "kid" } })).id;
   });
