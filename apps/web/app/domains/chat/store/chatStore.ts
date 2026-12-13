@@ -113,6 +113,11 @@ export function createChatStore({
   /** The newest snapshot for the cache, waiting for the write under way. It takes the place of an older one. */
   let nextWrite: CachedChat | null = null;
   const loadingOlder = new Map<string, Promise<void>>();
+  /**
+   * One for each room. The server orders messages by when each reaches it, and a later request can overtake an earlier
+   * one, so a message is sent once the one before it is stored or has failed.
+   */
+  let sendQueues = new Map<string, ReturnType<typeof createQueue>>();
 
   function set(change: Partial<ChatState>) {
     const next = { ...state, ...change };
@@ -357,9 +362,21 @@ export function createChatStore({
     });
   }
 
-  function mark(clientId: string, failed: boolean) {
+  function markFailed(clientId: string) {
     if (state.sending.some((message) => message.clientId === clientId))
-      set({ sending: state.sending.map((message) => (message.clientId === clientId ? { ...message, failed } : message)) });
+      set({ sending: state.sending.map((message) => (message.clientId === clientId ? { ...message, failed: true } : message)) });
+  }
+
+  /** Sends a message of `sending` when its turn comes, unless it was discarded, or a sync brought it, meanwhile. */
+  function sendInOrder(message: SendingMessage): Promise<ChatMessage | null> {
+    const { clientId, roomId } = message;
+    const isStale = sinceNow();
+    const inOrder = sendQueues.get(roomId) ?? createQueue();
+    sendQueues.set(roomId, inOrder);
+    return inOrder(async () => {
+      if (isStale()) return null;
+      return state.sending.some((each) => each.clientId === clientId) ? send(message) : messageOf(roomId, clientId);
+    });
   }
 
   async function send({ clientId, roomId, parentId, body }: SendingMessage): Promise<ChatMessage | null> {
@@ -373,7 +390,7 @@ export function createChatStore({
     } catch {
       if (isStale()) return null;
       // A sync may have brought it while its answer was lost, and then it isn't there to mark.
-      mark(clientId, true);
+      markFailed(clientId);
     }
     return messageOf(roomId, clientId);
   }
@@ -409,6 +426,8 @@ export function createChatStore({
     syncAgain = false;
     failures = 0;
     loadingOlder.clear();
+    // New ones: a request that never ends would hold up what is sent after the next start.
+    sendQueues = new Map();
     table = null;
     isOpen = false;
     hasLostEvents = false;
@@ -489,20 +508,25 @@ export function createChatStore({
       if (on) void syncNow();
       else clearTimeout(syncTimer);
     },
-    /** Shows the message as sending at once. Null when it failed; it is then kept in `sending` for `retry` or `discard`. */
+    /** Shows the message as sending at once, and sends it after those before it in the room. Null when it failed; it is then kept in `sending` for `retry` or `discard`. */
     async post(roomId: string, body: string, parentId: string | null): Promise<ChatMessage | null> {
       if (!canAsk(roomId)) return null;
       const message: SendingMessage = { clientId: crypto.randomUUID(), roomId, parentId, body, failed: false };
       set({ sending: [...state.sending, message] });
-      return send(message);
+      return sendInOrder(message);
     },
-    /** Sends a failed message again with the same `clientId`, so it shows once even if the first try was stored. */
+    /**
+     * Sends a failed message again, after those already waiting, with the same `clientId`, so it shows once even if the
+     * first try was stored.
+     */
     async retry(clientId: string): Promise<ChatMessage | null> {
       const message = state.sending.find((each) => each.clientId === clientId);
       if (!message?.failed || !canAsk(message.roomId)) return null;
-      mark(clientId, false);
-      return send(message);
+      const again = { ...message, failed: false };
+      set({ sending: [...state.sending.filter((each) => each !== message), again] });
+      return sendInOrder(again);
     },
+    /** Forgets a message. One that is still waiting for its turn is never sent. */
     discard(clientId: string): void {
       set({ sending: state.sending.filter((message) => message.clientId !== clientId) });
     },

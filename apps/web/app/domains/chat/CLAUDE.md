@@ -9,6 +9,7 @@ The family conversation.
   - Every event goes through `receive`, whatever brought it. Positions (`from`, `cursor`) move only once the events are in the table.
   - **A room's `cursor` comes only from a page or a sync**, never from the table: your own post can be newer than messages you haven't fetched, and a sync from there would skip them for good.
   - `from` and `atStart` claim history without gaps. A thread's first message from before `from` doesn't count, and trimming the cache to 2,000 events a room moves `from` up.
+  - **Messages are sent one at a time in each room** (`sendInOrder`): the server orders them by when each arrives, and requests overtake each other. One that fails lets the next go, and a retry joins the end.
   - Nothing syncs, posts or writes until the cache is in: a late cache would otherwise replace what a sync brought.
   - Work that takes turns (`inTurn`) waits only for the event table, never for the API or the device's storage, which can be stuck for good. Cache snapshots are taken in turn and written outside it.
   - If DuckDB stops, the store is `failed` until `start()`, which fills a new table.

@@ -733,6 +733,131 @@ describe("sending", () => {
   });
 });
 
+describe("sending several at once", () => {
+  const sendingBodies = (store: ReturnType<typeof open>["store"]) => store.getState().sending.map(({ body, failed }) => (failed ? `${body} (failed)` : body));
+  const posted = (api: ReturnType<typeof setup>["api"]) => api.post.mock.calls.map(([, { body }]) => body);
+
+  it("shows all of them at once, and sends each when the one before is stored, so they keep the order they were typed in", async () => {
+    const { store, api, bodies } = setup();
+    await store.start();
+    // Held before it reaches the server, where a second request could overtake it.
+    let release!: () => void;
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return answer(...args);
+    });
+    const sent = ["one", "two", "three"].map((body) => store.post(FAMILY, body, null));
+    expect(sendingBodies(store)).toEqual(["one", "two", "three"]);
+    await settle();
+    expect(posted(api)).toEqual(["one"]);
+    expect(sendingBodies(store)).toEqual(["one", "two", "three"]);
+    release();
+    expect((await Promise.all(sent)).map((message) => message?.body)).toEqual(["one", "two", "three"]);
+    expect(posted(api)).toEqual(["one", "two", "three"]);
+    expect(bodies()).toEqual(["one", "two", "three"]);
+    expect(store.getState().sending).toEqual([]);
+  });
+
+  it("goes on after one that fails, and a retry joins the end", async () => {
+    const { store, api, bodies } = setup();
+    await store.start();
+    // It never reaches the server.
+    let fail!: () => void;
+    api.post.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error("timed out")))));
+    const sent = ["one", "two", "three"].map((body) => store.post(FAMILY, body, null));
+    await settle();
+    const second = hold(api.post);
+    fail();
+    await settle();
+    expect(posted(api)).toEqual(["one", "two"]);
+    expect(sendingBodies(store)).toEqual(["one (failed)", "two", "three"]);
+    const retried = store.retry(store.getState().sending[0]!.clientId);
+    expect(sendingBodies(store)).toEqual(["two", "three", "one"]);
+    second.release();
+    await Promise.all([...sent, retried]);
+    expect(posted(api)).toEqual(["one", "two", "three", "one"]);
+    expect(bodies()).toEqual(["two", "three", "one"]);
+  });
+
+  it("never sends one that is discarded while it waits", async () => {
+    const { store, api, bodies } = setup();
+    await store.start();
+    const first = hold(api.post);
+    const sent = ["one", "two", "three"].map((body) => store.post(FAMILY, body, null));
+    await settle();
+    store.discard(store.getState().sending.find(({ body }) => body === "two")!.clientId);
+    first.release();
+    expect((await Promise.all(sent)).map((message) => message?.body)).toEqual(["one", undefined, "three"]);
+    expect(posted(api)).toEqual(["one", "three"]);
+    expect(bodies()).toEqual(["one", "three"]);
+  });
+
+  it("doesn't send a retry that turned out to be stored while it waited", async () => {
+    const { store, api, bodies } = setup();
+    await store.start();
+    const lost = hold(api.post);
+    const sent = store.post(FAMILY, "one", null);
+    await settle();
+    lost.fail();
+    await sent;
+    const second = hold(api.post);
+    const other = store.post(FAMILY, "two", null);
+    const retried = store.retry(store.getState().sending[0]!.clientId);
+    store.setWatching(true);
+    await settle();
+    second.release();
+    await other;
+    expect(await retried).toMatchObject({ body: "one" });
+    expect(posted(api)).toEqual(["one", "two"]);
+    expect(bodies()).toEqual(["one", "two"]);
+  });
+
+  it("one room doesn't wait for another", async () => {
+    const { store, api, bodies } = setup([], [room(FAMILY), room(PRIVATE)]);
+    await store.start();
+    const held = hold(api.post);
+    const slow = store.post(FAMILY, "slow", null);
+    await settle();
+    expect(await store.post(PRIVATE, "quick", null)).toMatchObject({ body: "quick" });
+    expect(bodies(PRIVATE)).toEqual(["quick"]);
+    expect(sendingBodies(store)).toEqual(["slow"]);
+    held.release();
+    await slow;
+  });
+
+  it("stop() and start() leave nothing waiting behind a request that never ends, and what waited can be retried", async () => {
+    const { store, api, bodies } = setup();
+    await store.start();
+    api.post.mockImplementationOnce(() => new Promise(() => {}));
+    void store.post(FAMILY, "stuck", null);
+    void store.post(FAMILY, "waiting", null);
+    await settle();
+    store.stop();
+    await store.start();
+    expect(sendingBodies(store)).toEqual(["stuck (failed)", "waiting (failed)"]);
+    expect(await store.post(FAMILY, "after", null)).toMatchObject({ body: "after" });
+    const { clientId } = store.getState().sending.find(({ body }) => body === "waiting")!;
+    expect(await store.retry(clientId)).toMatchObject({ body: "waiting" });
+    expect(posted(api)).toEqual(["stuck", "after", "waiting"]);
+    expect(bodies()).toEqual(["after", "waiting"]);
+  });
+
+  it("stop() sends nothing that was still waiting", async () => {
+    const { store, api } = setup();
+    await store.start();
+    const held = hold(api.post);
+    const sent = [store.post(FAMILY, "one", null), store.post(FAMILY, "two", null)];
+    await settle();
+    store.stop();
+    await store.start();
+    held.release();
+    expect(await Promise.all(sent)).toEqual([null, null]);
+    await settle();
+    expect(posted(api)).toEqual(["one"]);
+  });
+});
+
 describe("syncing", () => {
   it("syncs every 5 seconds only while watching", async () => {
     const { store, api } = setup();
