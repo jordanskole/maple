@@ -1,12 +1,14 @@
-import { Button, Stack } from "@chakra-ui/react";
+import { Badge, Button, Stack, VisuallyHidden } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
 import { IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
+import { useUnread } from "~/domains/chat";
 import { useSession } from "~/domains/identity";
 
 /** `onNavigate` runs when a link is chosen. */
 export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const { can } = useSession();
+  const unread = useUnread();
 
   return (
     <Stack as="nav" direction="column" gap="1" p="2" w="52" h="full" borderRightWidth="1px">
@@ -14,6 +16,12 @@ export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <Link to="/chat" onClick={onNavigate}>
           <IconMessage />
           Chat
+          {unread > 0 && (
+            <Badge ms="auto" colorPalette="blue" variant="solid" rounded="full">
+              {unread}
+              <VisuallyHidden> unread</VisuallyHidden>
+            </Badge>
+          )}
         </Link>
       </Button>
       {can("read:automation@household") && (

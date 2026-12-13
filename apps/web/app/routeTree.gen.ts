@@ -16,6 +16,8 @@ import { Route as LayoutTeamRouteImport } from './routes/_layout.team'
 import { Route as LayoutAutomationsIndexRouteImport } from './routes/_layout.automations.index'
 import { Route as LayoutAutomationsIdRouteImport } from './routes/_layout.automations.$id'
 import { Route as LayoutAutomationsNewRouteImport } from './routes/_layout.automations.new'
+import { Route as LayoutChatIndexRouteImport } from './routes/_layout.chat.index'
+import { Route as LayoutChatRoomIdRouteImport } from './routes/_layout.chat.$roomId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -51,32 +53,47 @@ const LayoutAutomationsNewRoute = LayoutAutomationsNewRouteImport.update({
   path: '/automations/new',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutChatIndexRoute = LayoutChatIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LayoutChatRoute,
+} as any)
+const LayoutChatRoomIdRoute = LayoutChatRoomIdRouteImport.update({
+  id: '/$roomId',
+  path: '/$roomId',
+  getParentRoute: () => LayoutChatRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
-  '/chat': typeof LayoutChatRoute
+  '/chat': typeof LayoutChatRouteWithChildren
   '/team': typeof LayoutTeamRoute
   '/automations/$id': typeof LayoutAutomationsIdRoute
   '/automations/new': typeof LayoutAutomationsNewRoute
+  '/chat/$roomId': typeof LayoutChatRoomIdRoute
   '/automations/': typeof LayoutAutomationsIndexRoute
+  '/chat/': typeof LayoutChatIndexRoute
 }
 export interface FileRoutesByTo {
-  '/chat': typeof LayoutChatRoute
   '/team': typeof LayoutTeamRoute
   '/': typeof LayoutIndexRoute
   '/automations/$id': typeof LayoutAutomationsIdRoute
   '/automations/new': typeof LayoutAutomationsNewRoute
+  '/chat/$roomId': typeof LayoutChatRoomIdRoute
   '/automations': typeof LayoutAutomationsIndexRoute
+  '/chat': typeof LayoutChatIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
-  '/_layout/chat': typeof LayoutChatRoute
+  '/_layout/chat': typeof LayoutChatRouteWithChildren
   '/_layout/team': typeof LayoutTeamRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/automations/$id': typeof LayoutAutomationsIdRoute
   '/_layout/automations/new': typeof LayoutAutomationsNewRoute
+  '/_layout/chat/$roomId': typeof LayoutChatRoomIdRoute
   '/_layout/automations/': typeof LayoutAutomationsIndexRoute
+  '/_layout/chat/': typeof LayoutChatIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -86,15 +103,18 @@ export interface FileRouteTypes {
     | '/team'
     | '/automations/$id'
     | '/automations/new'
+    | '/chat/$roomId'
     | '/automations/'
+    | '/chat/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/chat'
     | '/team'
     | '/'
     | '/automations/$id'
     | '/automations/new'
+    | '/chat/$roomId'
     | '/automations'
+    | '/chat'
   id:
     | '__root__'
     | '/_layout'
@@ -103,7 +123,9 @@ export interface FileRouteTypes {
     | '/_layout/'
     | '/_layout/automations/$id'
     | '/_layout/automations/new'
+    | '/_layout/chat/$roomId'
     | '/_layout/automations/'
+    | '/_layout/chat/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -161,11 +183,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAutomationsNewRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/chat/': {
+      id: '/_layout/chat/'
+      path: '/'
+      fullPath: '/chat/'
+      preLoaderRoute: typeof LayoutChatIndexRouteImport
+      parentRoute: typeof LayoutChatRoute
+    }
+    '/_layout/chat/$roomId': {
+      id: '/_layout/chat/$roomId'
+      path: '/$roomId'
+      fullPath: '/chat/$roomId'
+      preLoaderRoute: typeof LayoutChatRoomIdRouteImport
+      parentRoute: typeof LayoutChatRoute
+    }
   }
 }
 
+interface LayoutChatRouteChildren {
+  LayoutChatRoomIdRoute: typeof LayoutChatRoomIdRoute
+  LayoutChatIndexRoute: typeof LayoutChatIndexRoute
+}
+
+const LayoutChatRouteChildren: LayoutChatRouteChildren = {
+  LayoutChatRoomIdRoute: LayoutChatRoomIdRoute,
+  LayoutChatIndexRoute: LayoutChatIndexRoute,
+}
+
+const LayoutChatRouteWithChildren = LayoutChatRoute._addFileChildren(
+  LayoutChatRouteChildren,
+)
+
 interface LayoutRouteChildren {
-  LayoutChatRoute: typeof LayoutChatRoute
+  LayoutChatRoute: typeof LayoutChatRouteWithChildren
   LayoutTeamRoute: typeof LayoutTeamRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutAutomationsIdRoute: typeof LayoutAutomationsIdRoute
@@ -174,7 +224,7 @@ interface LayoutRouteChildren {
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
-  LayoutChatRoute: LayoutChatRoute,
+  LayoutChatRoute: LayoutChatRouteWithChildren,
   LayoutTeamRoute: LayoutTeamRoute,
   LayoutIndexRoute: LayoutIndexRoute,
   LayoutAutomationsIdRoute: LayoutAutomationsIdRoute,

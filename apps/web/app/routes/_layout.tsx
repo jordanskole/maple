@@ -1,7 +1,7 @@
 import { TeamProvider } from "@maple/team";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AutomationsProvider } from "~/domains/automations";
-import { ConversationProvider } from "~/domains/chat";
+import { ChatProvider } from "~/domains/chat";
 import { Layout } from "~/domains/layout";
 import { getApiClient } from "~/lib/api";
 
@@ -13,11 +13,11 @@ function LayoutRoute() {
   return (
     <TeamProvider client={getApiClient()}>
       <AutomationsProvider client={getApiClient()}>
-        <ConversationProvider>
+        <ChatProvider client={getApiClient()}>
           <Layout>
             <Outlet />
           </Layout>
-        </ConversationProvider>
+        </ChatProvider>
       </AutomationsProvider>
     </TeamProvider>
   );

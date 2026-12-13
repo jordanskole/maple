@@ -28,6 +28,6 @@ Add `hooks/`, `ui/` and `api/` only as a domain needs them.
 | `layout` | The app shell |
 | `menu` | Sidebar navigation |
 | `identity` | The signed-in member, sign-in picker, permission gating |
-| `chat` | The family conversation |
+| `chat` | Rooms, messages, threads, reactions and read markers |
 | `automations` | The automations list and the builder canvas |
 | `team` | The household's people: the list, and the dialogs that add and manage them |
