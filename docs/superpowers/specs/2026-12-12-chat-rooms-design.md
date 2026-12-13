@@ -113,7 +113,7 @@ model RoomMember {
 **Which rooms exist**
 
 - The migration creates one public room named "Family" in every existing household, and joins every current person and every agent in it.
-- `ensureFamilyRoom` does the same for a new household. It runs after the first people exist, not beside `ensureStarterRoles`, which runs before anyone does: otherwise Family would start empty. The seed and the `add-member` script's new-household path call it.
+- `ensureFamilyRoom` does the same for a new household: it joins the people and agents there at that moment, usually the first person, the owner, and does nothing once the household has any room. It runs after the first people exist, not beside `ensureStarterRoles`, which runs before anyone does: otherwise Family would start empty. The seed and the `add-member` script's new-household path call it.
 - **People added later press Join. Agents added later can't**, and need a row to read even a public room, so putting a new agent in a room belongs to the agent management pass.
 - The seed also adds a placeholder agent for each placeholder parent, owned by that parent, and a private room holding the two of them. These are development data only: real personal agents wait for the agent management pass.
 
@@ -176,7 +176,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 - A room you can't read answers 404, not 403, so its existence isn't given away.
 - **Names come from sync.** With Cognito the browser knows only the signed-in person, and kids don't hold `read:member@household`, so the room's member list is the only place to get them.
 - **Overlap.** Two events saved at nearly the same moment can become visible out of order. Sync reads from one minute before the id it is given; the merge drops repeats.
-- **A room with nothing cached:** sync goes back 14 days, and further if needed, until it has 50 events or reaches the room's creation **(my call)**. Scrolling back works the same way. A response is capped and says when there is more.
+- **A room with nothing cached:** sync goes back 14 days, and further if needed, until it has 50 events or reaches the room's creation **(my call)**. Scrolling back works the same way. A response is capped by its number of events and says when there is more. It isn't capped by size: a sync would need about 360 messages of the maximum length to pass Lambda's 6 MB, which one room without deployed agents won't reach. **Cap it by size before rooms can be created in the app or agents are deployed**, because a browser behind that point could never catch up.
 - **Own Lambda.** Reading and writing Parquet takes DuckDB, so chat gets a third function in `MapleApi`, on `/v1/chat/*`, allowed to list, read and write only `chat-events/`. It never joins the main API's bundle.
 - Message bodies are never logged.
 
@@ -187,7 +187,8 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 - **The stream is unchanged**, except that `final` carries the saved message's id, so the streaming reply is replaced by the real one without showing twice.
 - **An agent sees one room.** Its history is the room's last 50 messages outside threads. When asked inside a thread, it is that thread, and the answer goes in the same thread **(my call)**. It is never given anything from another room. If agents get memory later, it needs the same boundary.
 - **When an agent answers:** when a person mentions it and it is in the room; and, in a room with exactly one person and one agent, always. An agent's message never starts another agent. This rule is one function in `@maple/schema`.
-- The browser of the person who posted starts the run once the post is saved, as now. Others see the answer when it is finished. In the deployed app, where the runner doesn't exist, the message is kept and the screen says the agent couldn't answer.
+- The browser of the person who posted starts the run once the post is saved, as now. Others see the answer when it is finished. In the deployed app, where the runner doesn't exist, the message is kept and the screen says the agent couldn't answer. If that browser closes between the post and the start, nobody answers until the agent is asked again. Asking twice about one message saves two answers.
+- **Before the runner is deployed it must check who is calling**, and that they can read the room. Today it checks only the agent and the message, and replays a run's stream to anyone who has the run's id, which the whole room can see.
 
 ## The browser
 
@@ -240,7 +241,7 @@ One marker per person per room, `RoomMember.lastReadAt`. It is current state, so
 - **New thread replies are pointed out.** Because the room's marker passes them without the thread being opened, a thread with replies newer than the marker had when you opened the room shows "2 replies, 1 new" until you open it or leave the room. One marker per room was Jordan's choice; a marker per thread is one more table and can be added later.
 - **Unread** is any message after your marker that you didn't write, replies included. Reactions don't count. It is worked out in the browser. You have a marker only in rooms you've joined; with no marker yet, everything since you joined is unread.
 - **Seen by** (important to Jordan) lists the other people whose marker is at or past a message. It shows under the latest message in the room, and for your own older messages from their menu **(my call)**. Agents are left out.
-- **What it can't say:** when someone saw a message, or whether they opened a thread. So replies show no "Seen by" **(my call)**. If that matters later, reads can become events without changing this.
+- **What it can't say:** when someone saw a message, or whether they opened a thread. So replies show no "Seen by" **(my call)**. If that matters later, reads can become events without changing this. A message that is slow to save can also appear just behind a marker that has already passed it: it shows in the room, but counts as read and seen.
 
 ## Records to update
 
@@ -253,7 +254,7 @@ One marker per person per room, `RoomMember.lastReadAt`. It is current state, so
 - **Push**, as the next pass.
 - **Tool calls as events** (Jordan), in the same envelope, with `principalid` as the agent.
 - **Agents running automations** (Jordan): the agent publishes an event, and a setting on the automation says whether agents may invoke it. Running gets its own grant, apart from `create:automation`.
-- Merging each day's small files. Until then every event is one S3 read the first time a browser sees it.
+- Merging each day's small files. Until then every event is one S3 read the first time a browser sees it, and an open browser reads the last minute's events again at each sync. That is fine for a family.
 - Lurking, notifications, edits and deletes, managing rooms in the app.
 
 ## Left to the builder
