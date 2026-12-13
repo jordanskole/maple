@@ -4,8 +4,8 @@ import { useChat } from "../hooks/useChat";
 import LeaveRoom from "./LeaveRoom";
 import OpenRoom from "./OpenRoom";
 
-/** The room at an address, or the room list if I can't read it, or no longer can. */
-export default function RoomPage({ roomId }: { roomId: string }) {
+/** The room at an address, or the room list if I can't read it, or no longer can. `thread` is its open thread. */
+export default function RoomPage({ roomId, thread }: { roomId: string; thread?: string }) {
   const { session } = useSession();
   const { rooms, caughtUp, offline } = useChat();
   const room = rooms.find(({ id }) => id === roomId);
@@ -19,7 +19,7 @@ export default function RoomPage({ roomId }: { roomId: string }) {
       </Center>
     );
   }
-  if (!room) return <LeaveRoom />;
+  if (!room) return <LeaveRoom key={thread ?? ""} />;
   // Another room starts over: what was new when it opened, and where it was scrolled to.
-  return <OpenRoom key={`${session.memberId} ${roomId}`} room={room} />;
+  return <OpenRoom key={`${session.memberId} ${roomId}`} room={room} thread={thread} />;
 }

@@ -1,11 +1,12 @@
 import { Badge, Box, Button, Heading, Stack, Text, VisuallyHidden } from "@chakra-ui/react";
 import { IconLock } from "@tabler/icons-react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useChat } from "../hooks/useChat";
 
 export default function RoomList() {
   const { rooms, caughtUp } = useChat();
   const { roomId } = useParams({ strict: false });
+  const isInThread = useSearch({ strict: false, select: ({ thread }) => thread !== undefined });
 
   return (
     <Stack as="nav" aria-label="Rooms" direction="column" gap="1" p="2">
@@ -19,7 +20,7 @@ export default function RoomList() {
       )}
       {rooms.map((room) => {
         // A link to where I am already adds nothing to the history.
-        const isHere = room.id === roomId;
+        const isHere = room.id === roomId && !isInThread;
         return (
           <Button
             key={room.id}

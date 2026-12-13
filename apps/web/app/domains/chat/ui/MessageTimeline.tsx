@@ -12,26 +12,33 @@ import { useShownItems } from "../hooks/useShownItems";
 import { useStickyScroll } from "../hooks/useStickyScroll";
 import type { RoomView } from "../store/chatStore";
 import MessageItem from "./MessageItem";
+import OldThreadRow from "./OldThreadRow";
 import SendingMessage from "./SendingMessage";
 
-/** A room's messages. Replies are left out: they belong to threads, which come in the next layer. */
+/** A room's messages. `covered`: a thread is over it, so nobody is reading it. */
 export default function MessageTimeline({
   room,
   me,
   meAtOpen,
+  seenThreads,
+  openThread,
+  covered,
   today,
 }: {
   room: RoomView;
   me: RoomMember | undefined;
   meAtOpen: RoomMember | undefined;
+  seenThreads: Readonly<Record<string, string>>;
+  openThread: string | undefined;
+  covered: boolean;
   today: string;
 }) {
   const store = useChatStore();
   const sending = useChat().sending.filter(({ roomId, parentId }) => roomId === room.id && parentId === null);
   const [seenLive, setSeenLive] = useState<ReadonlySet<string>>(new Set());
   const { items, firstNew } = useMemo(
-    () => timelineOf(room, meAtOpen, {}, undefined, seenLive),
-    [room, meAtOpen, seenLive],
+    () => timelineOf(room, meAtOpen, seenThreads, openThread, seenLive),
+    [room, meAtOpen, seenThreads, openThread, seenLive],
   );
   const latest = items.flatMap((item) => (item.kind === "message" ? item.message : [])).at(-1);
 
@@ -52,7 +59,7 @@ export default function MessageTimeline({
   const checkRead = useReadMarker(
     room,
     me,
-    isAtBottom,
+    () => !covered && isAtBottom(),
     (ids) => setSeenLive((before) => new Set([...before, ...ids])),
   );
 
@@ -100,14 +107,18 @@ export default function MessageTimeline({
                     <Separator flex="1" borderColor="border.error" />
                   </Flex>
                 )}
-                {item.kind === "message" && (
+                {item.kind === "message" ? (
                   <MessageItem
                     message={item.message}
                     author={nameOf(room.members, item.message.authorId)}
                     myId={me?.principalId}
                     today={today}
+                    replies={item.replies}
+                    newReplies={item.newReplies}
                     isLatest={item.message === latest}
                   />
+                ) : (
+                  <OldThreadRow reply={item.reply} first={item.first} threadId={item.threadId} members={room.members} />
                 )}
               </Fragment>
             );
