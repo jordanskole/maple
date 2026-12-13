@@ -167,7 +167,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 | Route | Guard | Does |
 | --- | --- | --- |
 | `POST /v1/chat/sync` | signed in | Given the last event id held for each room, returns every readable room (name, visibility, members with name, kind, handle, removed flag and `lastReadAt`) and each room's newer events, plus the first message of any thread they belong to |
-| `GET /v1/chat/rooms/:id/events?before=<id>` | signed in | Older events, for scrolling back and for old threads |
+| `GET /v1/chat/rooms/:id/events?before=<time>&to=<time>` | signed in | Older events, for scrolling back and for old threads |
 | `POST /v1/chat/rooms/:id/messages` | `create:message@self` | Posts a message, returns its event |
 | `POST /v1/chat/rooms/:id/messages/:messageId/reactions` | `create:message@self` | Adds or removes a reaction, returns its event |
 | `PUT /v1/chat/rooms/:id/read` | signed in | Moves your read marker forward |
@@ -182,7 +182,7 @@ Every event is a CloudEvent made with `createEvent`. `CloudEventSchema` gains tw
 
 ## Agents
 
-- **The runner reads and writes the store itself.** Today the browser sends the history and keeps the answer. A browser must not be able to post as an agent, so `StartRunRequest` becomes `{ agentId, roomId, messageId }`. The runner loads the message and its history, checks that the agent is in the room and that a person in the room wrote the message, and saves the answer through `@maple/chat` as the agent.
+- **The runner reads and writes the store itself.** Today the browser sends the history and keeps the answer. A browser must not be able to post as an agent, so `StartRunRequest` becomes `{ agentId, roomId, messageId }`. The runner loads the message and its history, checks that the agent is in the room and that a person in the room wrote the message, and saves the answer through `@maple/chat` as the agent, with the run's id as the `clientId`. The browser got that id when it started the run, so it finds its answer even when the stream drops.
 - **An answer finishes even if the asker leaves (my call).** Today a run is cancelled after 30 seconds with nobody listening. Now that the answer belongs to the room, it runs to its end, within the existing 120-second limit. Only `complete` and `incomplete` answers with text are saved, the second with `cutOff`. Cancelled, blocked and failed runs save nothing.
 - **The stream is unchanged**, except that `final` carries the saved message's id, so the streaming reply is replaced by the real one without showing twice.
 - **An agent sees one room.** Its history is the room's last 50 messages outside threads. When asked inside a thread, it is that thread, and the answer goes in the same thread **(my call)**. It is never given anything from another room. If agents get memory later, it needs the same boundary.
