@@ -8,7 +8,8 @@
 #
 # Two jobs, so the agent never holds a token that can write:
 #   review   reads the PR and produces a report (read-only token);
-#   publish  posts that report as a review (can write to PRs, runs no PR code).
+#   publish  posts that report as a review, through publish-review.yml (can write to
+#            PRs, runs no PR code).
 name: AI review
 
 on:
@@ -186,56 +187,11 @@ jobs:
     name: publish
     needs: review
     if: ${{ needs.review.outputs.report != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       pull-requests: write
-    steps:
-      # The report is Claude-authored text about untrusted code: it reaches the
-      # shell only through an environment variable, never as part of the script,
-      # and it is not posted if it is empty or contains anything shaped like a token.
-      - name: Post the review
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          TITLE: ${{ inputs.title }}
-          SKILL: ${{ inputs.skill }}
-          OUTPUT: ${{ needs.review.outputs.report }}
-        run: |
-          body_file="$RUNNER_TEMP/body.md"
-          if [ -z "$(jq -r '.report // empty' <<<"$OUTPUT")" ]; then
-            echo "The review returned no report; nothing to post." >&2
-            exit 1
-          fi
-          if grep -qE 'sk-ant-[A-Za-z0-9_-]{20,}|gh[opsur]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' <<<"$OUTPUT"; then
-            echo "The report contains something shaped like a token; not posting it." >&2
-            exit 1
-          fi
-          # pr-shepherd reads the first line to find reviews and split requests. Only this
-          # script writes it, so nothing in a report can ask for a split.
-          # GitHub refuses a body over 65,536 characters, so a longer one is cut. (Over
-          # 128 KB, Linux cannot pass OUTPUT to this step at all, and the job fails.)
-          jq -r --arg title "$TITLE" --arg skill "$SKILL" --arg sha "${HEAD_SHA:0:12}" '
-            (.unreadFiles // [] | map(select(
-              test("(^|/)package-lock\\.json$|\\.gen\\.tsx?$|(^|/)src/generated/") | not))) as $unread
-            | ["<!-- ai-review:\($skill)\(if $unread == [] then "" else " split" end) -->",
-               "**\($title)** (\($skill) skill, Claude Code) of `\($sha)`. Advisory: it does not block merging.",
-               ""]
-              + (if $unread == [] then [] else
-                  ["## Split this PR", "",
-                   "This review did not read every changed line. Split this pull request into a stack along its seams (`.claude/rules/workflow.md`).",
-                   "", "Not fully read:", ""] + ($unread | map("- `\(gsub("[`\n\r]"; ""))`")) + [""]
-                end)
-              + [.report]
-            | join("\n")
-            | if length > 60000
-              then (.[0:60000] | sub("\n[^\n]*$"; ""))
-                # Close a code block the cut left open, or the note would land inside it.
-                | . + (if ([scan("(?:^|\n)```")] | length) % 2 == 1 then "\n```" else "" end)
-                  + "\n\nReport cut short: it was longer than GitHub allows."
-              else . end
-          ' <<<"$OUTPUT" > "$body_file"
-          gh api "repos/$REPO/pulls/$PR/reviews" --method POST \
-            -f event=COMMENT -f commit_id="$HEAD_SHA" -F body=@"$body_file" --jq .html_url
+    uses: ./.github/workflows/publish-review.yml
+    with:
+      title: ${{ inputs.title }}
+      reviewer: ${{ inputs.skill }}
+      by: ${{ inputs.skill }} skill, Claude Code
+      output: ${{ needs.review.outputs.report }}
