@@ -7,7 +7,7 @@ export type ChangedFile = {
   changes: number;
   /** Missing for a binary file, a pure rename, or a diff GitHub finds too big to show. */
   patch?: string;
-  /** The whole file at the PR's head. Missing when it was deleted or has no patch. */
+  /** The whole file at the PR's head. Missing when it was deleted, has no patch or could not be fetched. */
   text?: string;
 };
 
@@ -55,11 +55,13 @@ export async function readPullRequest(ref: PullRequestRef, fetcher: typeof fetch
     const file: ChangedFile = { path: filename, status, changes, patch };
     if (patch !== undefined && status !== "removed") {
       const encoded = filename.split("/").map(encodeURIComponent).join("/");
-      const contents = await get(
-        `/repos/${ref.repo}/contents/${encoded}?ref=${ref.head}`,
-        "application/vnd.github.raw+json",
-      );
-      file.text = await contents.text();
+      // The diff alone can still be reviewed, so one failed fetch does not cost the whole review.
+      file.text = await get(`/repos/${ref.repo}/contents/${encoded}?ref=${ref.head}`, "application/vnd.github.raw+json")
+        .then((contents) => contents.text())
+        .catch((error: unknown) => {
+          console.warn(`Only the diff is reviewed: ${String(error)}`);
+          return undefined;
+        });
     }
     files.push(file);
   }

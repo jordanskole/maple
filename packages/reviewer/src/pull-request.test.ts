@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readPullRequest } from "./pull-request.js";
 
 const ref = { repo: "o/r", base: "BASE", head: "HEAD", token: "TOKEN" };
@@ -54,6 +54,19 @@ describe("readPullRequest", () => {
     const { files } = await readPullRequest(ref, fetcher);
     expect(files).toHaveLength(1);
     expect(requests).toHaveLength(1);
+  });
+
+  it("keeps the diff of a file it cannot fetch, and says so in the log", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fetcher } = github([modified("src/a.ts"), modified("src/b.ts")]);
+    const { files } = await readPullRequest(ref, async (input, init) =>
+      String(input).includes("/contents/src/a.ts") ? new Response("no", { status: 403 }) : fetcher(input, init),
+    );
+    expect(files[0]).toMatchObject({ path: "src/a.ts", patch: "patch of src/a.ts" });
+    expect(files[0]?.text).toBeUndefined();
+    expect(files[1]?.text).toBe("text of /repos/o/r/contents/src/b.ts");
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/403.*src\/a\.ts/)]]);
+    warn.mockRestore();
   });
 
   it("leaves out lockfiles and generated files", async () => {
