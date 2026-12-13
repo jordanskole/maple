@@ -6,6 +6,8 @@
 #   review   runs the script from main, never from the PR. It signs in to AWS as a role
 #            that can only call one model (MapleGitHubDeploy in packages/infra);
 #   publish  posts the report, through publish-review.yml.
+# A branch of this repository can change this file in its own PR, so the real limit is
+# what that role allows.
 #
 # Repository variable: AWS_REVIEW_ROLE_ARN (required). Callers grant contents: read,
 # id-token: write and pull-requests: write.
