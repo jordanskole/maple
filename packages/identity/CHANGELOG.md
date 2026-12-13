@@ -1,5 +1,13 @@
 # @maple/identity
 
+## 0.7.0
+
+### Patch Changes
+
+- 477e330: Database tests no longer delete every row when their setup fails.
+- @maple/prisma@0.7.0
+  - @maple/schema@0.7.0
+
 ## 0.6.1
 
 ### Patch Changes
