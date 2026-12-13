@@ -39,7 +39,8 @@ export function addStacks(app: App): void {
   if (app.node.tryGetContext("web") === "on") {
     const certificateArn = String(app.node.tryGetContext("webCertificateArn") ?? "").trim();
     if (!webDomain || !certificateArn) throw new Error("web=on needs -c webDomain=<domain> and -c webCertificateArn=<arn>");
-    new WebStack(app, "MapleWeb", { env, domain: webDomain, certificateArn, siteDir: path.join(repoRoot, "apps/web/dist/client") });
+    const dist = path.join(repoRoot, "apps/web/dist");
+    new WebStack(app, "MapleWeb", { env, domain: webDomain, certificateArn, siteDir: path.join(dist, "client"), wasmDir: path.join(dist, "client-br") });
   }
 
   // Only for a clone that deploys from GitHub Actions (`-c githubSubject=<the repo's OIDC sub_claim_prefix>`).

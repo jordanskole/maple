@@ -10,6 +10,7 @@ import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import type { Construct } from "constructs";
 import {
+  CHAT_EVENTS_PREFIX,
   DATABASE_URL_PARAMETER,
   duckDbBundling,
   nodeFunctionDefaults,
@@ -21,6 +22,7 @@ import type { RunnerStack } from "./runner-stack.js";
 
 const teamEntry = path.join(repoRoot, "apps/functions/src/team/lambda.ts");
 const runsEntry = path.join(repoRoot, "apps/functions/src/automations/runs-lambda.ts");
+const chatEntry = path.join(repoRoot, "apps/functions/src/chat/lambda.ts");
 
 /**
  * `webUrls`: the web app's URLs, as `IdentityStack` takes them. Only their origins may call the API from a browser.
@@ -37,7 +39,7 @@ export type ApiStackProps = StackProps & {
 
 /**
  * The household app's HTTP API: API Gateway verifies the Cognito token, then a Lambda from `apps/functions` answers:
- * one for the run log, which needs DuckDB, and one for everything else.
+ * one for the run log and one for chat, which need DuckDB, and one for everything else.
  */
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
@@ -99,28 +101,35 @@ export class ApiStack extends Stack {
       }),
     );
 
-    const runs = new NodejsFunction(this, "Runs", {
-      entry: runsEntry,
-      handler: "handler",
-      ...nodeFunctionDefaults,
-      bundling: duckDbBundling,
-      memorySize: 1024,
-      timeout: Duration.seconds(25),
-      logGroup: new logs.LogGroup(this, "RunsLogs", {
-        retention: logs.RetentionDays.ONE_WEEK,
-        removalPolicy: RemovalPolicy.DESTROY,
-      }),
-      environment: { DATABASE_URL_PARAMETER, DATASETS_BUCKET: datasets.bucketName },
-    });
-    readDatabaseUrlStatements(this).forEach((statement) => runs.addToRolePolicy(statement));
-    runs.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ["s3:ListBucket"],
-        resources: [datasets.bucketArn],
-        conditions: { StringLike: { "s3:prefix": `${RUN_RECORDS_PREFIX}*` } },
-      }),
-    );
-    runs.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetObject"], resources: [datasets.arnForObjects(`${RUN_RECORDS_PREFIX}*`)] }));
+    // The two that read datasets: DuckDB, the database URL and the datasets bucket, limited to their own prefix.
+    const datasetsFunction = (id: string, entry: string, prefix: string, objectActions: string[]) => {
+      const fn = new NodejsFunction(this, id, {
+        entry,
+        handler: "handler",
+        ...nodeFunctionDefaults,
+        bundling: duckDbBundling,
+        memorySize: 1024,
+        timeout: Duration.seconds(25),
+        logGroup: new logs.LogGroup(this, `${id}Logs`, {
+          retention: logs.RetentionDays.ONE_WEEK,
+          removalPolicy: RemovalPolicy.DESTROY,
+        }),
+        environment: { DATABASE_URL_PARAMETER, DATASETS_BUCKET: datasets.bucketName },
+      });
+      readDatabaseUrlStatements(this).forEach((statement) => fn.addToRolePolicy(statement));
+      fn.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ["s3:ListBucket"],
+          resources: [datasets.bucketArn],
+          conditions: { StringLike: { "s3:prefix": `${prefix}*` } },
+        }),
+      );
+      fn.addToRolePolicy(new iam.PolicyStatement({ actions: objectActions, resources: [datasets.arnForObjects(`${prefix}*`)] }));
+      return fn;
+    };
+    const runs = datasetsFunction("Runs", runsEntry, RUN_RECORDS_PREFIX, ["s3:GetObject"]);
+    // Chat keeps its own events: it writes them too.
+    const chat = datasetsFunction("Chat", chatEntry, CHAT_EVENTS_PREFIX, ["s3:GetObject", "s3:PutObject"]);
 
     const { GET, POST, PUT, PATCH, DELETE } = apigateway.CorsHttpMethod;
     const api = new apigateway.HttpApi(this, "Api", {
@@ -160,6 +169,12 @@ export class ApiStack extends Stack {
       path: "/v1/automations/{id}/runs",
       methods: [HttpMethod.GET],
       integration: new HttpLambdaIntegration("RunsIntegration", runs),
+      authorizer,
+    });
+    api.addRoutes({
+      path: "/v1/chat/{proxy+}",
+      methods: [HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT],
+      integration: new HttpLambdaIntegration("ChatIntegration", chat),
       authorizer,
     });
 

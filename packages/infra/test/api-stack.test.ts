@@ -1,6 +1,8 @@
+import { CHAT_EVENTS_PREFIX } from "@maple/datasets";
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack.js";
+import { CHAT_EVENTS_PREFIX as INFRA_CHAT_EVENTS_PREFIX } from "../lib/node-function.js";
 import { IdentityStack } from "../lib/identity-stack.js";
 import { RunnerStack } from "../lib/runner-stack.js";
 import { statementsFor, unbundledApp } from "./helpers.js";
@@ -46,12 +48,20 @@ const readsTheDatabaseUrl = [
   { actions: ["kms:Decrypt"], resource: "*", condition: { StringEquals: { "kms:ViaService": "ssm.us-east-2.amazonaws.com" } } },
 ];
 
+it("keeps chat events where @maple/datasets does", () => {
+  expect(INFRA_CHAT_EVENTS_PREFIX).toBe(CHAT_EVENTS_PREFIX);
+});
+
 describe("ApiStack", () => {
   it("puts the JWT authorizer on every route", () => {
     const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).map((route) => route.Properties);
     // Exactly these: an OPTIONS, ANY or $default route would put preflight requests behind the authorizer.
     expect(routes.map((route) => route.RouteKey).sort()).toEqual(
-      [...["DELETE", "GET", "PATCH", "POST", "PUT"].map((method) => `${method} /v1/{proxy+}`), "GET /v1/automations/{id}/runs"].sort(),
+      [
+        ...["DELETE", "GET", "PATCH", "POST", "PUT"].map((method) => `${method} /v1/{proxy+}`),
+        "GET /v1/automations/{id}/runs",
+        ...["GET", "POST", "PUT"].map((method) => `${method} /v1/chat/{proxy+}`),
+      ].sort(),
     );
     const authorizerId = Object.keys(template.findResources("AWS::ApiGatewayV2::Authorizer"))[0];
     for (const route of routes) {
@@ -84,6 +94,15 @@ describe("ApiStack", () => {
     };
     expect(targetOf("GET /v1/automations/{id}/runs")).toMatch(/^Runs/);
     expect(targetOf("GET /v1/{proxy+}")).toMatch(/^Team/);
+  });
+
+  it("sends chat to its own function", () => {
+    const integrations = template.findResources("AWS::ApiGatewayV2::Integration");
+    for (const method of ["GET", "POST", "PUT"]) {
+      const route = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).find((r) => r.Properties.RouteKey === `${method} /v1/chat/{proxy+}`)!;
+      const id = route.Properties.Target["Fn::Join"][1][1].Ref;
+      expect(integrations[id]!.Properties.IntegrationUri["Fn::GetAtt"][0]).toMatch(/^Chat/);
+    }
   });
 
   describe("what the API's function may do", () => {
@@ -149,6 +168,21 @@ describe("ApiStack", () => {
     expect(suffix).toBe("/automation-run-events/*");
   });
 
+  it("lets the chat function only read the database URL and keep chat events", () => {
+    const statements = statementsFor(template, "Chat");
+    expect(statements).toHaveLength(4);
+    for (const statement of readsTheDatabaseUrl) expect(statements).toContainEqual(statement);
+    const datasets = { "Fn::GetAtt": [runnerId("AWS::S3::Bucket", "Datasets"), "Arn"] };
+    const list = statements.find(({ actions }) => actions.includes("s3:ListBucket"))!;
+    expect(list).toMatchObject({ actions: ["s3:ListBucket"], condition: { StringLike: { "s3:prefix": "chat-events/*" } } });
+    expect(imported(list.resource as never)).toEqual(datasets);
+    const objects = statements.find(({ actions }) => actions.includes("s3:GetObject"))!;
+    expect(objects.actions.sort()).toEqual(["s3:GetObject", "s3:PutObject"]);
+    const [, [bucket, suffix]] = (objects.resource as { "Fn::Join": [string, [never, string]] })["Fn::Join"];
+    expect(imported(bucket)).toEqual(datasets);
+    expect(suffix).toBe("/chat-events/*");
+  });
+
   it("allows CORS only from the web origins", () => {
     // Browsers send an Origin without the trailing slash Cognito's URLs carry.
     expect(only("AWS::ApiGatewayV2::Api").CorsConfiguration).toEqual({
@@ -180,9 +214,16 @@ describe("ApiStack", () => {
     expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 
+  it("runs the chat function like the run log's", () => {
+    const { DATASETS_BUCKET, ...others } = fn("Chat").Environment.Variables;
+    expect(fn("Chat")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
+    expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
+    expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
+  });
+
   it("keeps logs for one week", () => {
     const groups = Object.values(template.findResources("AWS::Logs::LogGroup"));
-    expect(groups.map((group) => group.Properties.RetentionInDays)).toEqual([7, 7]);
+    expect(groups.map((group) => group.Properties.RetentionInDays)).toEqual([7, 7, 7]);
   });
 
   it("outputs ApiUrl", () => {

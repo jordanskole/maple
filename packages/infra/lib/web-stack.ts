@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
@@ -13,6 +15,8 @@ export type WebStackProps = StackProps & {
   certificateArn: string;
   /** The built site: `apps/web/dist/client`. */
   siteDir: string;
+  /** Brotli copies of the site's `*.wasm` files, as `apps/web`'s build leaves them: `apps/web/dist/client-br`. */
+  wasmDir: string;
 };
 
 /** The page TanStack Start's SPA mode builds; the app's router takes over from there. */
@@ -46,6 +50,19 @@ export class WebStack extends Stack {
       throw new Error(`webCertificateArn must be a certificate in us-east-1, got "${props.certificateArn}"`);
     }
     super(scope, id, props);
+    // Better to fail here than to deploy a site that cannot load its wasm.
+    if (!fs.existsSync(props.wasmDir)) {
+      throw new Error(`${props.wasmDir} is missing: build the web app first (npm run build -w @maple/web, which runs scripts/compress-wasm.mjs)`);
+    }
+    // `Assets` drops every raw wasm, so one without its compressed copy would silently go missing from the site.
+    const siteAssets = path.join(props.siteDir, "assets");
+    if (fs.existsSync(siteAssets)) {
+      for (const name of fs.readdirSync(siteAssets).filter((file) => file.endsWith(".wasm"))) {
+        if (!fs.existsSync(path.join(props.wasmDir, "assets", name))) {
+          throw new Error(`${name} has no compressed copy in ${props.wasmDir}/assets: build the web app with npm run build -w @maple/web`);
+        }
+      }
+    }
 
     // Holds only build output, so it goes with the stack.
     const bucket = new s3.Bucket(this, "Site", {
@@ -81,10 +98,19 @@ export class WebStack extends Stack {
 
     // Asset names carry a content hash. Old ones stay, so a tab opened before a release can still load its chunks.
     const assets = new s3deploy.BucketDeployment(this, "Assets", {
-      sources: [s3deploy.Source.asset(props.siteDir, { exclude: ["*", "!assets", "!assets/**"] })],
+      sources: [s3deploy.Source.asset(props.siteDir, { exclude: ["*", "!assets", "!assets/**", "*.wasm"] })],
       destinationBucket: bucket,
       prune: false,
       cacheControl: [s3deploy.CacheControl.fromString("public, max-age=31536000, immutable")],
+    });
+    // The wasm, compressed by the build: CloudFront compresses only files up to 10 MB, and DuckDB's is 36 MB.
+    const wasm = new s3deploy.BucketDeployment(this, "Wasm", {
+      sources: [s3deploy.Source.asset(props.wasmDir)],
+      destinationBucket: bucket,
+      prune: false,
+      cacheControl: [s3deploy.CacheControl.fromString("public, max-age=31536000, immutable")],
+      contentEncoding: "br",
+      contentType: "application/wasm",
     });
     // Everything else, after the assets it names.
     const pages = new s3deploy.BucketDeployment(this, "Pages", {
@@ -96,6 +122,7 @@ export class WebStack extends Stack {
       distributionPaths: ["/*"],
     });
     pages.node.addDependency(assets);
+    pages.node.addDependency(wasm);
 
     // What the domain's ALIAS record, and www's CNAME, point at.
     new CfnOutput(this, "DistributionDomainName", { value: distribution.distributionDomainName });

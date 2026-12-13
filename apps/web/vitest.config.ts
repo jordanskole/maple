@@ -9,6 +9,6 @@ export default defineConfig({
   },
   test: {
     // Component tests (*.test.tsx) start with `// @vitest-environment jsdom`.
-    include: ["app/**/*.test.{ts,tsx}"],
+    include: ["app/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
   },
 });
