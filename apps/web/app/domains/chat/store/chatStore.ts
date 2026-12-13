@@ -178,7 +178,7 @@ export function createChatStore({
    * as a new cursor. It runs once they are safely in the table and folded, so a failure before that changes nothing and
    * the same events are asked for again. What it returns goes into the state with them.
    */
-  async function receive(events: readonly CloudEvent[], settle: () => Partial<ChatState> | void): Promise<void> {
+  async function receive(events: readonly CloudEvent[], settle: () => Partial<Omit<ChatState, "rooms" | "sending">> | void): Promise<void> {
     const isStale = sinceNow();
     if (!table) return;
     const here = table;
