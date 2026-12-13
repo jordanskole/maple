@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add an advisory Amazon Ergo review, through Bedrock, to every PR that changes TypeScript source or the schema.
+**Goal:** Add an advisory second-opinion review by Kimi K3.1, through Bedrock, to every PR that changes TypeScript source or the schema.
 
-**Architecture:** A small workspace, `packages/reviewer`, reads a PR through GitHub's API, sends Ergo one request and prints `{report, unreadFiles}`. A workflow runs it from `main` with a narrow AWS role, and hands the result to the posting job the Claude reviews already use.
+**Architecture:** A small workspace, `packages/reviewer`, reads a PR through GitHub's API, sends the model one request and prints `{report, unreadFiles}`. A workflow runs it from `main` with a narrow AWS role, and hands the result to the posting job the Claude reviews already use.
 
 **Tech Stack:** TypeScript, Zod 4, `@aws-sdk/client-bedrock-runtime`, Vitest, `aws-sdk-client-mock`, AWS CDK, GitHub Actions.
 
@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Model: `us.amazon.ergo-1.0` (never the base id), region `us-east-2`, through Converse.
-- At most 40,000 output tokens. Effort is `additionalModelRequestFields: { reasoning_config: "medium" }`, a plain string; one retry at `"low"`.
+- Model: `us.moonshotai.kimi-k3.1` (never the base id), region `us-east-2`, through Converse.
+- At most 30,000 output tokens. Effort is `additionalModelRequestFields: { reasoning_config: "medium" }`, a plain string; one retry at `"low"`.
 - The whole request is at most 600 KB (600,000 bytes of UTF-8).
 - The script never checks out or runs code from the PR. Tests never call the model.
 - No `unknown` and no `any`. Outside data goes through Zod in the expression that receives it.
@@ -41,7 +41,7 @@ Each line has a test in the task named.
 | Shared posting, Bedrock workflow | `ci/bedrock-review` | 6, 7 |
 | Later, on its own: switch it on | `ci/second-opinion` | 8 |
 
-Task 4, the quality check, runs after Task 3 and changes nothing but the checklist, if that.
+Task 4, the quality check, was run on Ergo after Task 3. Ergo did badly, Jordan chose Kimi K3.1 instead, and this plan was updated to match. The spec has the results.
 
 ---
 
@@ -185,7 +185,7 @@ export function ask(
 
 | Test | Asserts |
 | --- | --- |
-| `asks once at medium effort` | one `ConverseCommand` with the model id, `inferenceConfig: { maxTokens: 40000 }` and `additionalModelRequestFields: { reasoning_config: "medium" }`; the report is the text blocks joined, without the reasoning block |
+| `asks once at medium effort` | one `ConverseCommand` with the model id, `inferenceConfig: { maxTokens: 30000 }` and `additionalModelRequestFields: { reasoning_config: "medium" }`; the report is the text blocks joined, without the reasoning block |
 | `tries once more at low effort when it runs out of room` | `max_tokens` with only reasoning, then `end_turn` with text: two calls, the second `"low"`; `usage` has both |
 | `does not return a review that was cut off` | `max_tokens` with partial text, then a full answer: the report is the full answer only |
 | `tries again when the answer has no text` | `end_turn` with only reasoning counts as no answer |
@@ -193,10 +193,10 @@ export function ask(
 | `fails at once on any other ending` | `content_filtered`: rejects, naming the reason, one call |
 
 - [ ] **Step 2: Run** them. Expected: FAIL, `./ask.js` not found.
-- [ ] **Step 3: Implement** `ask` and `main.ts`. Count cache reads and writes in `inputTokens`: Ergo reports almost the whole prompt as a cache write.
+- [ ] **Step 3: Implement** `ask` and `main.ts`. Count cache reads and writes in `inputTokens`: some models report most of the prompt there.
 - [ ] **Step 4: Run** the workspace's tests, typecheck and lint, then `npm run lint`, `npm run typecheck` and `npm test` at the root. Expected: pass.
-- [ ] **Step 5: Try it once** on #32 (`BASE_SHA` and `HEAD_SHA` from `gh api repos/<owner>/<repo>/pulls/32`). Expected: one line of JSON that `jq -r .report` reads, with token counts on stderr. This costs about 10 cents.
-- [ ] **Step 6: Add the changeset** (`"@maple/reviewer": minor`) and commit: `feat(reviewer): ask Ergo for a review`.
+- [ ] **Step 5: Try it once** on #32 (`BASE_SHA` and `HEAD_SHA` from `gh api repos/<owner>/<repo>/pulls/32`). Expected: one line of JSON that `jq -r .report` reads, with token counts on stderr. This costs about 20 cents.
+- [ ] **Step 6: Add the changeset** (`"@maple/reviewer": minor`) and commit: `feat(reviewer): ask a model on Bedrock for a review`.
 
 ### Task 4: Quality check, with Jordan
 
@@ -204,7 +204,7 @@ Nothing is posted to GitHub. Expected cost: under $1.
 
 - [ ] **Step 1: Pick the versions.** For #27, #29, #30, #32 and #34, use the commit that the first review in the PR's outcome comment read, before its fixes. `HEAD_SHA` is that commit. `BASE_SHA` is the parent of the PR's first commit in that version, so lower layers stay out. If a version can no longer be fetched, use another code PR with a recorded fix, not #31, and say so.
 - [ ] **Step 2: Run the script once on each** and save the output in the scratchpad.
-- [ ] **Step 3: Check every finding against the code** at that commit. For each PR, record which findings that led to a fix Ergo also found, what it found that Claude did not, what was wrong, and the cost.
+- [ ] **Step 3: Check every finding against the code** at that commit. For each PR, record which findings that led to a fix the model also found, what it found that Claude did not, what was wrong, and the cost.
 - [ ] **Step 4: Show Jordan the table.** Jordan decides: go on, change the checklist, or stop. If the checklist changes, run all five again and report both rounds, because wording tuned on five PRs can flatter itself. Tasks 5 to 7 may go on meanwhile; Task 8 waits for the answer.
 
 ### Task 5: The AWS role
@@ -219,12 +219,12 @@ Nothing is posted to GitHub. Expected cost: under $1.
 
 - [ ] **Step 1: Write the failing tests.** The helpers `deployRole()` and `deployStatements()` now have to pick a role by its logical id's prefix (`DeployRole`, `ReviewRole`). The deploy role's assertions stay as they are. Add:
   - `lets only this repo's pull request runs assume the review role`: the condition is exactly `StringEquals` with `aud` = `sts.amazonaws.com` and `sub` = `repo:example@1234/maple@5678:pull_request`, with no `StringLike`.
-  - `lets the review role call Ergo and nothing else`: the only action is `bedrock:InvokeModel`. The resources are the profile `inference-profile/us.amazon.ergo-1.0` in the stack's account and region, and `foundation-model/amazon.ergo-1.0` in `us-east-1`, `us-east-2`, `us-west-1` and `us-west-2`. The second statement has the condition `StringEquals: { "bedrock:InferenceProfileArn": <the profile's ARN> }`. No resource is `*`.
+  - `lets the review role call one model and nothing else`: the only action is `bedrock:InvokeModel`. The resources are the profile `inference-profile/us.moonshotai.kimi-k3.1` in the stack's account and region, and `foundation-model/moonshotai.kimi-k3.1` in `us-east-1`, `us-east-2` and `us-west-2`. The second statement has the condition `StringEquals: { "bedrock:InferenceProfileArn": <the profile's ARN> }`. No resource is `*`.
   - `outputs the review role's ARN`.
 - [ ] **Step 2: Run** `npm test --workspace=@maple/infra -- github-deploy`. Expected: the three new tests FAIL, no `ReviewRole`.
-- [ ] **Step 3: Implement** the role: one-hour sessions and two policy statements. The four regions are where the US profile may send a request.
+- [ ] **Step 3: Implement** the role: one-hour sessions and two policy statements. These regions are where the US profile may send a request (`aws bedrock get-inference-profile`).
 - [ ] **Step 4: Run** the package's tests, typecheck and lint. Expected: pass.
-- [ ] **Step 5: Update `CLAUDE.md`, add the changeset and commit:** `feat(infra): add a role that lets PR reviews call Ergo`.
+- [ ] **Step 5: Update `CLAUDE.md`, add the changeset and commit:** `feat(infra): add a role that lets PR reviews call a model`.
 
 ### Task 6: Share the posting job
 
@@ -236,7 +236,7 @@ Nothing is posted to GitHub. Expected cost: under $1.
 **Interfaces:**
 - Produces: `publish-review.yml`, `on: workflow_call`, with required string inputs `title`, `reviewer` (the marker's id), `by` (who did it, for the title line) and `output` (the JSON). Callers grant `pull-requests: write`.
 
-- [ ] **Step 1: Change the test first.** Read the step from `publish-review.yml`, and pass `REVIEWER` and `BY` instead of `SKILL`. Keep every existing case. Add `title line names who reviewed`: with `BY="Amazon Ergo 1.0 on Bedrock"`, line 2 is ``**AI review** (Amazon Ergo 1.0 on Bedrock) of `abcdef012345`. Advisory: it does not block merging.``
+- [ ] **Step 1: Change the test first.** Read the step from `publish-review.yml`, and pass `REVIEWER` and `BY` instead of `SKILL`. Keep every existing case. Add `title line names who reviewed`: with `BY="Kimi K3.1 on Bedrock"`, line 2 is ``**AI review** (Kimi K3.1 on Bedrock) of `abcdef012345`. Advisory: it does not block merging.``
 - [ ] **Step 2: Run** `.github/tests/publish-review.test.sh`. Expected: FAIL, no such workflow file.
 - [ ] **Step 3: Move the job**, with its comments and its checks unchanged. `ai-review.yml` calls it, still only when there is a report, with `reviewer: ${{ inputs.skill }}` and `by: ${{ inputs.skill }} skill, Claude Code`, so Claude's reviews read exactly as before. Inputs reach the shell only through `env`.
 - [ ] **Step 4: Run** every `.github/tests/*.test.sh`. Expected: all `ok`, exit 0.
@@ -279,8 +279,8 @@ Starts only when the stack is on `main`, the role is deployed, the variable is s
 **Files:**
 - Modify: `.github/workflows/review.yml`, `.claude/rules/workflow.md` (one sentence under "pr-ping-pong": a review titled "Second opinion" comes from another model and is answered like the others)
 
-- [ ] **Step 1: Add the job** `second-opinion`, named `second opinion`. It needs `scope`, and runs when `schema` or `seams` is `'true'`. It calls `bedrock-review.yml` with `title: Second opinion`, `reviewer: second-opinion`, `model: us.amazon.ergo-1.0` and `model-name: Amazon Ergo 1.0`. Add it to the list in the header comment.
+- [ ] **Step 1: Add the job** `second-opinion`, named `second opinion`. It needs `scope`, and runs when `schema` or `seams` is `'true'`. It calls `bedrock-review.yml` with `title: Second opinion`, `reviewer: second-opinion`, `model: us.moonshotai.kimi-k3.1` and `model-name: Kimi K3.1`. Add it to the list in the header comment.
 - [ ] **Step 2: Run** every `.github/tests/*.test.sh` and actionlint. Expected: pass.
-- [ ] **Step 3: Commit:** `ci(review): add a second opinion from Ergo`, and open the PR. It changes no TypeScript, so it gets no Ergo review itself.
+- [ ] **Step 3: Commit:** `ci(review): add a second opinion from Kimi`, and open the PR. It changes no TypeScript, so it gets no second opinion itself.
 - [ ] **Step 4: Watch it live.** The next code PR gets one "Second opinion" review, its second push adds another, and a docs-only PR gets none. If a run fails, fix it or take the job out the same day.
 - [ ] **Step 5: Schedule the comparison** from the spec: after 15 reviewed PRs or two weeks, whichever is later.
