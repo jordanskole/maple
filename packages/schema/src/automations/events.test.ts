@@ -6,7 +6,7 @@ const data = z.object({});
 
 describe("defineEvent", () => {
   it("accepts Product.Subject.Verb names", () => {
-    expect(defineEvent({ type: "Mail.Dates.Extracted", description: "d", data }).type).toBe(
+    expect(defineEvent({ type: "Mail.Dates.Extracted", label: "Dates found", description: "d", data }).type).toBe(
       "Mail.Dates.Extracted",
     );
     expect(EVENT_TYPE_PATTERN.test("Mail.Dates.Extracted")).toBe(true);
@@ -15,7 +15,7 @@ describe("defineEvent", () => {
   it.each(["mail.dates.extracted", "Mail.Dates", "Mail.Dates.Extracted.Again"])(
     "rejects %s",
     (type) => {
-      expect(() => defineEvent({ type, description: "d", data })).toThrow();
+      expect(() => defineEvent({ type, label: "Dates found", description: "d", data })).toThrow();
     },
   );
 });

@@ -6,8 +6,14 @@ describe("the libraries Maple ships", () => {
   it("have no test entries", () => {
     const entries = [...registries.events.values(), ...registries.actions.values()];
     expect(entries.length).toBeGreaterThan(0);
-    for (const entry of entries) expect(`${entry.type} ${entry.description}`).not.toMatch(/test/i);
+    for (const entry of entries) expect(`${entry.type} ${entry.label} ${entry.description}`).not.toMatch(/test/i);
     expect(registries.actions.has("logNote")).toBe(false);
+  });
+
+  it("give each trigger and action a label", () => {
+    expect(registries.events.get("Core.Schedule.Fired")?.label).toBe("On a schedule");
+    expect(registries.actions.get("getForecast")?.label).toBe("Get the forecast");
+    expect(registries.actions.get("wait")?.label).toBe("Wait");
   });
 
   it("include core, with the schedule trigger and wait", () => {

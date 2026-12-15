@@ -5,9 +5,9 @@ import { defineEvent } from "./events.js";
 import { createRegistries, type Library } from "./library.js";
 
 const permission = "create:automation@household" as const;
-const event = (type: string) => defineEvent({ type, description: "d", data: z.object({}) });
+const event = (type: string) => defineEvent({ type, label: "Thing", description: "d", data: z.object({}) });
 const action = (over: Partial<ActionDef> = {}): ActionDef =>
-  defineAction({ type: "noteIt", description: "d", params: z.object({}), permission, output: z.object({}), run: async () => ({}), ...over });
+  defineAction({ type: "noteIt", label: "Note it", description: "d", params: z.object({}), permission, output: z.object({}), run: async () => ({}), ...over });
 const library = (name: string, parts: Partial<Library>): Library => ({ name, events: [], actions: [], ...parts });
 
 describe("createRegistries", () => {
@@ -40,6 +40,11 @@ describe("createRegistries", () => {
 
   it("throws on an action that runs but does not describe its output", () => {
     expect(() => createRegistries([library("x", { actions: [action({ output: undefined })] })])).toThrow(/noteIt.*output/);
+  });
+
+  it("refuses a trigger or action with a blank label", () => {
+    expect(() => createRegistries([library("x", { events: [{ ...event("A.B.C"), label: "  " }] })])).toThrow('Event "A.B.C" needs a label');
+    expect(() => createRegistries([library("x", { actions: [action({ label: "" })] })])).toThrow('Action "noteIt" needs a label');
   });
 
   it("accepts an action the runner handles itself", () => {

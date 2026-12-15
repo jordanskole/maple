@@ -15,6 +15,8 @@ export type ActionContext = { event: CloudEvent; idempotencyKey: string };
 
 export type ActionDef<P extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> = {
   type: string;
+  /** What people see: short and in sentence case. An action's starts with a verb ("Get the forecast"). */
+  label: string;
   description: string;
   params: P;
   /** The catalog permission the automation's author needs to use this action. */
