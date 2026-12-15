@@ -1,11 +1,11 @@
 import {
   AppointmentContentSchema,
-  CalendarEventSchema,
+  AppointmentSchema,
   timingDates,
   toUtcRange,
   type AppointmentContent,
   type AppointmentStatus,
-  type CalendarEvent,
+  type Appointment,
 } from "@maple/schema";
 import { Prisma, type PrismaClient } from "./generated/client.js";
 
@@ -39,8 +39,8 @@ const withMembers = { members: { select: { memberId: true } } } as const;
 type VersionRow = Prisma.AppointmentVersionGetPayload<{ include: typeof withMembers }>;
 
 /** A stored version, read back through the schema. Throws if it does not parse. */
-function toCalendarEvent(row: VersionRow): CalendarEvent {
-  return CalendarEventSchema.parse({
+function toAppointment(row: VersionRow): Appointment {
+  return AppointmentSchema.parse({
     id: row.appointmentId,
     version: row.version,
     title: row.title,
@@ -69,7 +69,7 @@ const asDate = (local: string) => new Date(`${local}T00:00:00Z`);
 export async function saveAppointment(
   prisma: PrismaClient,
   input: SaveAppointment,
-): Promise<{ appointment: CalendarEvent; becameConfirmed: boolean }> {
+): Promise<{ appointment: Appointment; becameConfirmed: boolean }> {
   const content = AppointmentContentSchema.parse(input.content);
   const memberIds = [...new Set(content.memberIds)];
   const dates = timingDates(content.timing);
@@ -126,7 +126,7 @@ export async function saveAppointment(
         include: withMembers,
       });
       return {
-        appointment: toCalendarEvent(row),
+        appointment: toAppointment(row),
         becameConfirmed: content.status === "confirmed" && previousStatus !== "confirmed",
       };
     });
@@ -138,13 +138,13 @@ export async function saveAppointment(
 }
 
 /** An appointment's current version, or null when the household has no such appointment. */
-export async function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<CalendarEvent | null> {
+export async function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<Appointment | null> {
   const row = await prisma.appointmentVersion.findFirst({
     where: { appointmentId: id, appointment: { householdId } },
     orderBy: { version: "desc" },
     include: withMembers,
   });
-  return row ? toCalendarEvent(row) : null;
+  return row ? toAppointment(row) : null;
 }
 
 const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
@@ -159,7 +159,7 @@ export async function listAppointments(
   prisma: PrismaClient,
   householdId: string,
   range: { from: string; to: string; statuses?: readonly AppointmentStatus[] },
-): Promise<CalendarEvent[]> {
+): Promise<Appointment[]> {
   const household = await prisma.household.findUnique({ where: { id: householdId }, select: { timeZone: true } });
   // A household with no zone holds no appointments.
   if (!household?.timeZone) return [];
@@ -182,12 +182,12 @@ export async function listAppointments(
     include: withMembers,
   });
 
-  const listed: { event: CalendarEvent; start: number }[] = [];
+  const listed: { event: Appointment; start: number }[] = [];
   for (const row of latest) {
     if (row.startDate > to || row.endDate < from || !statuses.includes(row.status)) continue;
-    let event: CalendarEvent;
+    let event: Appointment;
     try {
-      event = toCalendarEvent(row);
+      event = toAppointment(row);
     } catch {
       // Ids only: what an appointment says stays out of the logs.
       console.warn(`Left appointment ${row.appointmentId} (version ${row.version}) out of a list: it does not parse`);
