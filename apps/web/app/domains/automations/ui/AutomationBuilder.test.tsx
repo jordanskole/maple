@@ -112,6 +112,11 @@ describe("the builder", () => {
     await pickSchedule();
     await clickCard("Add action");
     await click(/^Wait/);
+    // Each control has its own id, so the label points at the number only.
+    const [box, unit] = [await screen.findByLabelText(/^How long/), await screen.findByLabelText(/^Unit/)];
+    expect(box.tagName).toBe("INPUT");
+    expect(document.querySelectorAll(`[id="${box.id}"]`)).toHaveLength(1);
+    expect(unit.id).not.toBe(box.id);
     await type(/^Unit/, "hours");
     await type(/^How long/, "2");
     expect(await (await canvas()).findByText("2 hours")).toBeTruthy();

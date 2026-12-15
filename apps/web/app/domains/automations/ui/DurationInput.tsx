@@ -1,5 +1,5 @@
 import { Field, Input, NativeSelect, Stack } from "@chakra-ui/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { splitDuration, UNIT_MS, UNITS, type DurationUnit } from "../hooks/durations";
 import type { SettingsField } from "../hooks/settingsFields";
 
@@ -20,6 +20,8 @@ export default function DurationInput({
   // Opens in the unit it reads best in, and in minutes when empty.
   const [amount, setAmount] = useState(() => (value === undefined ? "" : String(splitDuration(value).amount)));
   const [unit, setUnit] = useState<DurationUnit>(() => (value === undefined ? "minutes" : splitDuration(value).unit));
+  // Its own id: inside the Field, the select would otherwise take the number's, which the label points at.
+  const unitId = useId();
   const send = (text: string, to: DurationUnit) => onChange(text === "" ? undefined : Math.round(Number(text) * UNIT_MS[to]));
 
   return (
@@ -39,6 +41,7 @@ export default function DurationInput({
         />
         <NativeSelect.Root w="auto">
           <NativeSelect.Field
+            id={unitId}
             aria-label="Unit"
             value={unit}
             onChange={({ target }) => {
