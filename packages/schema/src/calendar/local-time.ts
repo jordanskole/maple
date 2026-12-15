@@ -4,8 +4,13 @@ const DAY = 86_400_000;
 
 const TIME = "([01]\\d|2[0-3]):[0-5]\\d";
 
-/** A local calendar date, such as `2026-12-14`. Checked as a real date, from 1900 on (`Date.UTC` reads years below 100 as 19xx). */
-export const LocalDateSchema = z.iso.date().refine((value) => value >= "1900-01-01", "Choose a year from 1900 on");
+/**
+ * A local calendar date, such as `2026-12-14`. Checked as a real date from 1900 to 9998:
+ * `Date.UTC` reads years below 100 as 19xx, and the day after 9999-12-31 has a five-digit year.
+ */
+export const LocalDateSchema = z.iso
+  .date()
+  .refine((value) => value >= "1900-01-01" && value < "9999-01-01", "Choose a year from 1900 to 9998");
 
 /** A time of day to the minute, such as `07:30`. */
 export const LocalTimeSchema = z.string().regex(new RegExp(`^${TIME}$`), "Choose a time");

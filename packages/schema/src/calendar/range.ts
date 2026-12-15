@@ -21,7 +21,9 @@ export function toUtcRange(timing: Timing, householdTimeZone: string): { start: 
       };
     case "timed": {
       const start = resolveLocalTime(timing.start, timing.timeZone);
-      return { start, end: timing.end === null ? start : resolveLocalTime(timing.end, timing.timeZone) };
+      const end = timing.end === null ? start : resolveLocalTime(timing.end, timing.timeZone);
+      // A stored skipped start can move past its end; the range then is an instant, never inverted.
+      return { start, end: end < start ? start : end };
     }
     case "timeTbd":
       return {

@@ -6,5 +6,5 @@
 - **Appointments are versioned.** A change, a cancellation (`status: "cancelled"`) or approving an extracted one (`tentative` to `confirmed`) is a new version; nothing is edited in place. The current state is the highest version.
 - **"No school" and half days are not appointments.** They are facts about days (day calendars spec), so `SchoolEventExtSchema` has no kind for them.
 - **Events carry ids only.** The run log keeps a trigger's data for good, so no title, description or location goes in an event. A consumer reads the appointment by id.
-- **Links** are `http` or `https` only, and titles are trimmed. Title, description and location are plain text. Every text and list has a limit, because stored versions are kept for good and a tighter limit later would refuse them.
+- **Links** are `http` or `https` only, and titles are trimmed. Title, description and location are plain text. Every text and list has a limit, because stored versions are kept for good and a tighter limit later would refuse them. For the same reason a member is listed once, and "none" is only `null`, never a blank string. Dates run from 1900 to 9998.
 - **Dates on their own clock.** `timingDates` gives an all-day appointment's dates in the household's zone and a timed one's in its own zone.

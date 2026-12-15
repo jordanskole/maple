@@ -65,14 +65,18 @@ export const AppointmentSchema = z.object({
   version: z.number().int().positive(),
   /** Plain text, as are `description` and `location`. Limits are set now: stored versions are kept for good. */
   title: z.string().trim().min(1).max(200),
-  description: z.string().max(10_000).nullable(),
-  location: z.string().max(500).nullable(),
+  /** Null says there is none; a blank string is refused, so there is one way to say it. */
+  description: z.string().max(10_000).refine((text) => text.trim() !== "", "Leave it empty instead").nullable(),
+  location: z.string().trim().min(1).max(500).nullable(),
   /** Web links only: a `javascript:` link from mail is refused. */
   url: z.url({ protocol: /^https?$/ }).max(2000).nullable(),
   timing: TimingSchema,
   status: AppointmentStatusSchema,
   /** Members the appointment is about (the kids, a parent). Not iCalendar attendees. */
-  memberIds: z.array(MemberIdSchema).max(50),
+  memberIds: z
+    .array(MemberIdSchema)
+    .max(50)
+    .refine((ids) => new Set(ids).size === ids.length, "Choose each member once"),
   extensions: AppointmentExtensionsSchema,
 });
 export type Appointment = z.infer<typeof AppointmentSchema>;

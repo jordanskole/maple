@@ -41,6 +41,10 @@ describe("timing", () => {
     { ...timed, timeZone: "Mars/Base" },
     { ...timed, start: "2026-11-01T01:45", end: "2026-11-01T01:15" }, // ends in the repeated hour's second pass: not expressible
     { kind: "allDay", start: "0050-01-01", endInclusive: "0050-01-01" },
+    { kind: "allDay", start: "9999-12-31", endInclusive: "9999-12-31" },
+    { ...timed, endInclusive: "2026-12-18" }, // timed with an all-day field
+    { ...timed, date: "2026-12-18" },
+    { kind: "timeTbd", date: "2026-12-18", timeZone: zone, start: "2026-12-18T18:00" },
     { ...timed, start: "2026-12-18T18:30:00" }, // seconds
     { ...timed, start: "2026-12-18T18:30Z" }, // a UTC time, not a wall-clock one
     { ...timed, end: "2026-12-18T19:30:00" },
@@ -84,8 +88,15 @@ describe("an appointment", () => {
     ["a member id that is not a UUID", { memberIds: ["kid"] }],
     ["more than 50 members", { memberIds: Array.from({ length: 51 }, () => kid.id) }],
     ["a link over 2,000 characters", { url: `https://school.example/${"x".repeat(2000)}` }],
+    ["the same member twice", { memberIds: [kid.id, kid.id] }],
+    ["a blank location, which is said with null", { location: "  " }],
+    ["a blank description, which is said with null", { description: "\n" }],
   ])("refuses %s", (_, change) =>
     expect(AppointmentSchema.safeParse({ ...concert, id: "01a252f3-3500-7000-8000-000000000001", version: 1, ...change }).success).toBe(false));
+  it("drops a key it doesn't know, on the appointment and in its extensions, so older readers take newer data", () =>
+    expect(
+      AppointmentContentSchema.parse({ ...concert, colour: "red", extensions: { ...concert.extensions, sports: { team: "U10" } } }),
+    ).toEqual(concert));
   it.each(["javascript:alert(1)", "not a link"])("refuses the link %s", (url) =>
     expect(AppointmentContentSchema.safeParse({ ...concert, url }).success).toBe(false));
   it.each([
