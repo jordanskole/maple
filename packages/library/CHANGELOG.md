@@ -1,5 +1,19 @@
 # @maple/library
 
+## 0.10.0
+
+### Minor Changes
+
+- bbec6ea: Describe the `Calendar.Appointment.Confirmed` trigger in a `calendar` library. It is not installed yet: it joins `libraries` when something first emits the event.
+
+### Patch Changes
+
+- 6bddfdb: The shape of an appointment: wall-clock times in a time zone, all-day, timed or time-to-be-decided, and when each one happens. The schedule trigger's time zone check now comes from `@maple/schema`.
+- Updated dependencies [6bddfdb]
+- Updated dependencies [8c3f2e9]
+- Updated dependencies [74ae031]
+  - @maple/schema@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

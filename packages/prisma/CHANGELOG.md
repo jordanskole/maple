@@ -1,5 +1,18 @@
 # @maple/prisma
 
+## 0.10.0
+
+### Minor Changes
+
+- 74ae031: Appointments are stored as versions: save one, find it, and list a household's by date, sorted by when each starts. A household has a time zone; one from before this has none until someone sets it, and holds no appointments until then. `add-member --new-household` now needs `--time-zone`. Existing parents get the two calendar permissions.
+
+### Patch Changes
+
+- Updated dependencies [6bddfdb]
+- Updated dependencies [8c3f2e9]
+- Updated dependencies [74ae031]
+  - @maple/schema@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
