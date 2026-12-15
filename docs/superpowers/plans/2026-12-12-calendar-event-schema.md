@@ -4,7 +4,7 @@
 
 **Goal:** Maple can store, change and list a household's appointments in one well-defined shape, ready for the calendar screen to be built on.
 
-**Architecture:** The appointment shape, its time rules and its event live in `packages/schema/src/calendar/`. `@maple/prisma` keeps an identity row per appointment and an append-only chain of versions; the current state is the highest version. `@maple/library` describes `Calendar.Event.Confirmed` as a trigger.
+**Architecture:** The appointment shape, its time rules and its event live in `packages/schema/src/calendar/`. `@maple/prisma` keeps an identity row per appointment and an append-only chain of versions; the current state is the highest version. `@maple/library` describes `Calendar.Appointment.Confirmed` as a trigger.
 
 **Tech Stack:** TypeScript 6, Node 24, Zod 4, Prisma 7, Postgres 18, Vitest 5. No new dependencies.
 
@@ -45,7 +45,7 @@
 | `packages/schema/src/calendar/local-time.ts` | Local dates and times, and turning them into instants |
 | `packages/schema/src/calendar/event.ts` | `TimingSchema`, `AppointmentSchema` |
 | `packages/schema/src/calendar/range.ts` | `toUtcRange`, `timingDates` |
-| `packages/schema/src/calendar/confirmed.ts` | The `Calendar.Event.Confirmed` event |
+| `packages/schema/src/calendar/confirmed.ts` | The `Calendar.Appointment.Confirmed` event |
 | `packages/schema/src/calendar/{index.ts,CLAUDE.md}` | Exports; rules for the folder |
 | `packages/prisma/src/appointments.ts` | Save, find and list appointments |
 | `packages/library/src/calendar/index.ts` | The trigger's definition |
@@ -206,7 +206,7 @@ Also assert `timingDates` for a two-day `allDay` and a `timeTbd`.
 - Modify: `packages/schema/src/identity/permissions.ts`, `roles.test.ts`
 
 **Interfaces — Produces:**
-- `APPOINTMENT_CONFIRMED = "Calendar.Event.Confirmed"`; `AppointmentConfirmedDataSchema`, a strict object `{ appointmentId: uuid, version: positive int }`
+- `APPOINTMENT_CONFIRMED = "Calendar.Appointment.Confirmed"`; `AppointmentConfirmedDataSchema`, a strict object `{ appointmentId: uuid, version: positive int }`
 - `createAppointmentConfirmed(ref: { householdId: string; principalId: string; at: Date }, data: AppointmentConfirmedData): CloudEvent`
 - `PERMISSIONS.READ_CALENDAR_HOUSEHOLD` = `"read:calendar@household"`, "See the household's calendar."; `PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD` = `"update:calendar@household"`, "Add, change and cancel things on the household's calendar."
 
@@ -218,7 +218,7 @@ it("is a CloudEvent that says which appointment, and nothing about it", () =>
     specversion: "1.0", datacontenttype: "application/json", scope: "household",
     id: `${appointmentId}-confirmed-2`, // the same version always gives the same id, so a repeat starts no second run
     source: `/households/${householdId}/appointments/${appointmentId}`,
-    type: "Calendar.Event.Confirmed", subject: appointmentId, time: "2026-12-12T14:00:00.000Z",
+    type: "Calendar.Appointment.Confirmed", subject: appointmentId, time: "2026-12-12T14:00:00.000Z",
     householdid: householdId, principalid: principalId, data: { appointmentId, version: 2 } }));
 it("refuses anything but ids", () =>
   expect(AppointmentConfirmedDataSchema.safeParse({ appointmentId, version: 2, title: "Concert" }).success).toBe(false));
@@ -325,7 +325,7 @@ export function saveAppointment(prisma: PrismaClient, input: SaveAppointment): P
 export function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<Appointment | null>;
 ```
 
-The caller checks permissions, and emits `Calendar.Event.Confirmed` when `becameConfirmed` is true. **Accepted gap for this slice:** the save and the emit are not one step, so a crash between them loses the event, and nothing can recompute `becameConfirmed` later. Nothing emits it yet. Before the calendar API installs the trigger, give the emit something to retry from: an outbox row written in the save's transaction, read by a sender that uses the event's fixed id.
+The caller checks permissions, and emits `Calendar.Appointment.Confirmed` when `becameConfirmed` is true. **Accepted gap for this slice:** the save and the emit are not one step, so a crash between them loses the event, and nothing can recompute `becameConfirmed` later. Nothing emits it yet. Before the calendar API installs the trigger, give the emit something to retry from: an outbox row written in the save's transaction, read by a sender that uses the event's fixed id.
 
 - [ ] **Step 1: Write the failing tests**, each in a household of its own, deleted afterwards as in `rooms.int.test.ts`
   - Adding "Winter concert" returns version 1, and `findAppointment` returns an equal object.

@@ -2,10 +2,13 @@ import { z } from "zod";
 import { createEvent, type CloudEvent } from "../events/cloud-event.js";
 
 /** An appointment became confirmed: a parent approved an extracted one, or someone added one. */
-export const APPOINTMENT_CONFIRMED = "Calendar.Event.Confirmed";
+export const APPOINTMENT_CONFIRMED = "Calendar.Appointment.Confirmed";
 
-/** Ids only: the run log keeps a trigger's data for good, so nothing the appointment says goes in it. */
-export const AppointmentConfirmedDataSchema = z.strictObject({
+/**
+ * Ids only: the run log keeps a trigger's data for good, so nothing the appointment says goes in it.
+ * Not strict: a field added later is dropped by older readers, and `createAppointmentConfirmed` builds the data from these two.
+ */
+export const AppointmentConfirmedDataSchema = z.object({
   appointmentId: z.uuid(),
   version: z.number().int().positive(),
 });
