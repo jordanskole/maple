@@ -26,20 +26,30 @@ type Property = {
 
 function inputFor(name: string, property: Property): Pick<SettingsField, "input" | "options"> {
   if (property.input === "time" || property.input === "timeZone") return { input: property.input };
-  const isNumber = property.type === "number" || property.type === "integer";
-  if (property.input === "duration" && isNumber) return { input: "duration" };
+  if (property.input === "duration" && isNumber(property)) return { input: "duration" };
   if (property.type === "string") return property.enum ? { input: "select", options: property.enum } : { input: "text" };
-  if (isNumber) return { input: "number" };
+  if (isNumber(property)) return { input: "number" };
   if (property.type === "array" && property.items?.enum) return { input: "multiSelect", options: property.items.enum };
   throw new Error(`The settings form can't show "${name}"`);
 }
 
+function propertiesOf(schema: z.ZodType) {
+  return z.toJSONSchema(schema, { io: "input" }) as { properties?: Record<string, Property>; required?: string[] };
+}
+
+const isNumber = (property: Property) => property.type === "number" || property.type === "integer";
+
+/** The fields that hold a time in milliseconds. Unlike `settingsFields`, never throws, so text can use it. */
+export function durationFields(schema: z.ZodType): string[] {
+  const { properties = {} } = propertiesOf(schema);
+  return Object.entries(properties)
+    .filter(([, property]) => property.input === "duration" && isNumber(property))
+    .map(([name]) => name);
+}
+
 /** The form for a trigger's settings or an action's params. Throws on a type the form can't show. */
 export function settingsFields(schema: z.ZodType): SettingsField[] {
-  const { properties = {}, required = [] } = z.toJSONSchema(schema, { io: "input" }) as {
-    properties?: Record<string, Property>;
-    required?: string[];
-  };
+  const { properties = {}, required = [] } = propertiesOf(schema);
   return Object.entries(properties).map(([name, property]) => ({
     name,
     title: property.title ?? name,
