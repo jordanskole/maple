@@ -5,7 +5,7 @@ export const EVENT_TYPE_PATTERN = /^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][
 
 export type EventDef<D extends z.ZodType = z.ZodType, S extends z.ZodType = z.ZodType> = {
   type: string;
-  /** What people see: short and in sentence case. An action's starts with a verb ("Get the forecast"). */
+  /** What people see: short and in sentence case, such as "On a schedule". */
   label: string;
   description: string;
   /** The shape of the event's `data`. */
