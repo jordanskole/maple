@@ -50,15 +50,11 @@ This spec defines one calendar event shape in `@maple/schema`, and the events au
 ```ts
 import { z } from "zod";
 import { MemberIdSchema } from "../identity/member.js";
-
-/** A local calendar date, e.g. 2026-12-14. Validated as a real date. */
-export const LocalDateSchema = z.iso.date();
-
-/** A local wall-clock date and time to the minute, e.g. 2026-12-14T18:30. No offset. */
-export const LocalDateTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/);
-
-/** An IANA zone name, e.g. America/Detroit. `isTimeZone` moves here from `@maple/library` (see below). */
-export const TimeZoneSchema = z.string().refine(isTimeZone, "Choose a time zone");
+// A local date (2026-12-14) and a local date and time to the minute (2026-12-14T18:30, no offset),
+// both checked as real dates, so 2026-02-30 is refused.
+import { LocalDateSchema, LocalDateTimeSchema } from "./local-time.js";
+// An IANA zone name, e.g. America/Detroit. `isTimeZone` moves to time-zone.ts from `@maple/library` (see below).
+import { TimeZoneSchema } from "./time-zone.js";
 
 /** One or more whole days. `endInclusive` is the last day covered (== start for one day). */
 export const AllDayTimingSchema = z.object({
@@ -215,6 +211,7 @@ In order (Jordan, 2026-12-12):
 - `VALARM` reminders, tied to the planned nag levels on tasks.
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
+- An event for every new version of a confirmed appointment (for example `Calendar.Event.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Event.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
 
 ## Changed while planning (2026-12-14)
 

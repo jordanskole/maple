@@ -98,7 +98,7 @@ Push rule for the calendar service:
 
 **Ids only.** The run log keeps a trigger's data, each action's result and any error for good. So none of them may hold a title, description, location or calendar URL, and the service's error messages follow the same rule. Whoever needs the details looks them up by id, with their own permissions.
 
-`Calendar.Event.Confirmed` (event spec) triggers the write. Its `appointmentId` is the entry id.
+`Calendar.Event.Confirmed` (event spec) triggers the write. Its `appointmentId` is the entry id. **Open:** it fires only when an appointment becomes confirmed, so a moved time or a cancellation would never reach iCloud or Skylight. This needs the event for every new version that the event spec lists under "Later" before it is built.
 
 ### 5. Publishing day facts
 

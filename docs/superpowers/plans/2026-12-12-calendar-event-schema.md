@@ -173,7 +173,7 @@ it("leaves no-school days to day facts", () =>
 **Files:** Create `packages/schema/src/calendar/range.ts`, `range.test.ts`
 
 **Interfaces — Produces:**
-- `toUtcRange(timing: Timing, householdTimeZone: string): { start: Date; end: Date }`. `end` is exclusive. An all-day event uses the household's zone, the others their own; a timed event with no end has `end` equal to `start` (on purpose: the deferred publishing spec writes a one-hour `DTEND` for outside calendars only, and the calendar screen shows no end); `timeTbd` covers its whole day.
+- `toUtcRange(timing: Timing, householdTimeZone: string): { start: Date; end: Date }`. `end` is exclusive. An all-day event uses the household's zone, the others their own; a timed event with no end has `end` equal to `start` (on purpose: the deferred publishing spec writes a one-hour `DTEND` for outside calendars only, and the calendar screen shows no end). A consumer that tests overlap must treat such an instant as inside a range when `rangeStart <= start < rangeEnd`; the strict `end > rangeStart` test never matches it. Say so in the function's comment; `timeTbd` covers its whole day.
 - `timingDates(timing: Timing): { start: string; end: string }`: the first and last local dates it touches
 
 - [ ] **Step 1: Write the failing tests**
