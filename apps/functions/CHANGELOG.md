@@ -1,5 +1,19 @@
 # @maple/functions
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [8e21269]
+- Updated dependencies [4413a27]
+  - @maple/library@0.9.0
+  - @maple/schema@0.9.0
+  - @maple/durable-functions@0.9.0
+  - @maple/chat@0.9.0
+  - @maple/datasets@0.9.0
+  - @maple/identity@0.9.0
+  - @maple/prisma@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

@@ -1,5 +1,21 @@
 # @maple/web
 
+## 0.9.0
+
+### Minor Changes
+
+- 8e21269: A wait is shown in words, such as "1 minute", and entered as a number with a unit.
+- fb57d39: The app shows triggers and actions by their labels, such as "Get the forecast", instead of their code names.
+
+### Patch Changes
+
+- Updated dependencies [8e21269]
+- Updated dependencies [4413a27]
+  - @maple/library@0.9.0
+  - @maple/schema@0.9.0
+  - @maple/identity@0.9.0
+  - @maple/team@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

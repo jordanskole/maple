@@ -1,5 +1,17 @@
 # @maple/library
 
+## 0.9.0
+
+### Minor Changes
+
+- 4413a27: Every trigger and action has a label, what people see instead of its type.
+
+### Patch Changes
+
+- 8e21269: A wait is shown in words, such as "1 minute", and entered as a number with a unit.
+- Updated dependencies [4413a27]
+  - @maple/schema@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

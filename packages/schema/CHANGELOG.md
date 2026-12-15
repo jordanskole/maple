@@ -1,5 +1,11 @@
 # @maple/schema
 
+## 0.9.0
+
+### Minor Changes
+
+- 4413a27: Every trigger and action has a label, what people see instead of its type.
+
 ## 0.8.0
 
 ### Minor Changes
