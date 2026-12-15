@@ -1,0 +1,150 @@
+import { randomUUID } from "node:crypto";
+import type { AppointmentContent, AppointmentStatus } from "@maple/schema";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AppointmentConflict, findAppointment, HouseholdNeedsTimeZone, saveAppointment } from "./appointments.js";
+import { createPrismaClient } from "./index.js";
+import { createMember, ensureStarterRoles } from "./members.js";
+
+describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () => {
+  const prisma = createPrismaClient();
+  const householdIds: string[] = [];
+
+  type Household = { id: string; parentId: string; kidId: string };
+
+  async function newHousehold(timeZone: string | null = "America/Detroit"): Promise<Household> {
+    const household = await prisma.household.create({ data: { name: `Test household ${randomUUID()}`, timeZone } });
+    householdIds.push(household.id);
+    await ensureStarterRoles(prisma, household.id);
+    const roles = await prisma.role.findMany({ where: { householdId: household.id } });
+    const roleId = (name: string) => roles.find((role) => role.name === name)!.id;
+    const parent = await createMember(prisma, { householdId: household.id, displayName: "Parent A", roleIds: [roleId("parent")] });
+    const kid = await createMember(prisma, { householdId: household.id, displayName: "Kid 1", roleIds: [roleId("kid")] });
+    return { id: household.id, parentId: parent.id, kidId: kid.id };
+  }
+
+  function concert(h: Household, status: AppointmentStatus = "confirmed"): AppointmentContent {
+    return {
+      title: "Winter concert",
+      description: null,
+      location: null,
+      url: "https://school.example/concert",
+      timing: { kind: "timed", start: "2026-12-18T18:00", end: "2026-12-18T19:30", timeZone: "America/Detroit" },
+      status,
+      memberIds: [h.kidId],
+      extensions: { school: { kind: "event", parentAttendance: "required" } },
+    };
+  }
+
+  const add = (h: Household, content: AppointmentContent) =>
+    saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content });
+  const change = (h: Household, id: string, fromVersion: number, content: AppointmentContent) =>
+    saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content, change: { id, fromVersion } });
+  const versionsIn = async (h: Household) =>
+    prisma.appointmentVersion.count({ where: { appointment: { householdId: h.id } } });
+
+  beforeAll(async () => {
+    // Fail early when the migration has not been applied.
+    await prisma.appointment.count();
+  });
+
+  afterAll(async () => {
+    const where = { householdId: { in: householdIds } };
+    await prisma.appointmentVersionMember.deleteMany({ where: { version: { appointment: where } } });
+    await prisma.appointmentVersion.deleteMany({ where: { appointment: where } });
+    await prisma.appointment.deleteMany({ where });
+    await prisma.room.deleteMany({ where });
+    await prisma.memberRole.deleteMany({ where: { member: where } });
+    await prisma.member.deleteMany({ where });
+    await prisma.principal.deleteMany({ where });
+    await prisma.role.deleteMany({ where });
+    await prisma.household.deleteMany({ where: { id: { in: householdIds } } });
+    await prisma.$disconnect();
+  });
+
+  it("adds an appointment as version 1, and finds it again", async () => {
+    const h = await newHousehold();
+    const { appointment, becameConfirmed } = await add(h, concert(h));
+    expect(appointment).toEqual({ ...concert(h), id: expect.any(String), version: 1 });
+    expect(becameConfirmed).toBe(true);
+    expect(await findAppointment(prisma, h.id, appointment.id)).toEqual(appointment);
+  });
+
+  it("changes it as version 2 and leaves version 1 as it was", async () => {
+    const h = await newHousehold();
+    const { appointment } = await add(h, concert(h));
+    const moved = { ...concert(h), timing: { ...concert(h).timing, start: "2026-12-19T18:00", end: "2026-12-19T19:30" } };
+    const second = await change(h, appointment.id, 1, moved);
+    expect(second.appointment).toEqual({ ...moved, id: appointment.id, version: 2 });
+    expect(await findAppointment(prisma, h.id, appointment.id)).toEqual(second.appointment);
+    const first = await prisma.appointmentVersion.findUniqueOrThrow({
+      where: { appointmentId_version: { appointmentId: appointment.id, version: 1 } },
+    });
+    expect(first.timing).toEqual(concert(h).timing);
+  });
+
+  it.each([
+    [[], "confirmed", true],
+    [[], "tentative", false],
+    [["tentative"], "confirmed", true],
+    [["confirmed"], "confirmed", false],
+    [["confirmed", "cancelled"], "confirmed", true],
+  ] as const)("after %j, saving %s says becameConfirmed is %s", async (before, status, expected) => {
+    const h = await newHousehold();
+    let id: string | undefined;
+    let version = 0;
+    for (const s of before) {
+      const saved = id ? await change(h, id, version, concert(h, s)) : await add(h, concert(h, s));
+      id = saved.appointment.id;
+      version = saved.appointment.version;
+    }
+    const saved = id ? await change(h, id, version, concert(h, status)) : await add(h, concert(h, status));
+    expect(saved.becameConfirmed).toBe(expected);
+  });
+
+  it("tells the second of two changes made from the same version that it changed, and keeps the first", async () => {
+    const h = await newHousehold();
+    const { appointment } = await add(h, concert(h));
+    const results = await Promise.allSettled([
+      change(h, appointment.id, 1, { ...concert(h), title: "Winter concert (gym)" }),
+      change(h, appointment.id, 1, { ...concert(h), title: "Winter concert (auditorium)" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(AppointmentConflict);
+    expect(await versionsIn(h)).toBe(2);
+  });
+
+  it("refuses a member, a creator or an appointment from another household, and writes nothing", async () => {
+    const h = await newHousehold();
+    const other = await newHousehold();
+    const theirs = (await add(other, concert(other))).appointment;
+    await expect(add(h, { ...concert(h), memberIds: [other.kidId] })).rejects.toThrow();
+    await expect(saveAppointment(prisma, { householdId: h.id, createdById: other.parentId, content: concert(h) })).rejects.toThrow();
+    await expect(change(h, theirs.id, 1, concert(h))).rejects.toThrow();
+    expect(await versionsIn(h)).toBe(0);
+    expect(await versionsIn(other)).toBe(1);
+    expect(await findAppointment(prisma, h.id, theirs.id)).toBeNull();
+  });
+
+  it("stores a member listed twice once", async () => {
+    const h = await newHousehold();
+    const { appointment } = await add(h, { ...concert(h), memberIds: [h.kidId, h.kidId] });
+    expect(appointment.memberIds).toEqual([h.kidId]);
+    expect(await prisma.appointmentVersionMember.count({ where: { version: { appointmentId: appointment.id } } })).toBe(1);
+  });
+
+  it("refuses content that does not parse, and writes nothing", async () => {
+    const h = await newHousehold();
+    const backwards = { ...concert(h), timing: { ...concert(h).timing, end: "2026-12-18T17:00" } };
+    await expect(add(h, backwards)).rejects.toThrow();
+    expect(await versionsIn(h)).toBe(0);
+  });
+
+  it("refuses an appointment for a household with no time zone yet, and writes nothing", async () => {
+    const h = await newHousehold(null);
+    await expect(add(h, concert(h))).rejects.toBeInstanceOf(HouseholdNeedsTimeZone);
+    expect(await versionsIn(h)).toBe(0);
+    expect(await prisma.appointment.count({ where: { householdId: h.id } })).toBe(0);
+  });
+});
