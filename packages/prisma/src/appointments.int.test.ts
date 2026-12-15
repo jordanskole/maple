@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppointmentContent, AppointmentStatus } from "@maple/schema";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AppointmentConflict, findAppointment, HouseholdNeedsTimeZone, saveAppointment } from "./appointments.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AppointmentConflict, findAppointment, HouseholdNeedsTimeZone, listAppointments, saveAppointment } from "./appointments.js";
 import { createPrismaClient } from "./index.js";
 import { createMember, ensureStarterRoles } from "./members.js";
 
@@ -147,4 +147,83 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     expect(await versionsIn(h)).toBe(0);
     expect(await prisma.appointment.count({ where: { householdId: h.id } })).toBe(0);
   });
+  describe("listing", () => {
+    const at = (h: Household, title: string, timing: AppointmentContent["timing"], status: AppointmentStatus = "confirmed") =>
+      add(h, { ...concert(h), title, timing, status }).then((saved) => saved.appointment);
+    const titles = (list: { title: string }[]) => list.map((a) => a.title);
+
+    it("lists a break on the days it covers, and not after", async () => {
+      const h = await newHousehold();
+      await at(h, "Winter break", { kind: "allDay", start: "2026-12-22", endInclusive: "2027-01-02" });
+      expect(titles(await listAppointments(prisma, h.id, { from: "2026-12-28", to: "2026-12-29" }))).toEqual(["Winter break"]);
+      expect(await listAppointments(prisma, h.id, { from: "2027-01-03", to: "2027-01-09" })).toEqual([]);
+    });
+
+    it("lists a moved appointment only on its new date", async () => {
+      const h = await newHousehold();
+      const zone = "America/Detroit";
+      const first = await at(h, "Dentist", { kind: "timed", start: "2026-12-14T09:00", end: null, timeZone: zone });
+      await change(h, first.id, 1, { ...concert(h), title: "Dentist", timing: { kind: "timed", start: "2026-12-21T09:00", end: null, timeZone: zone } });
+      expect(await listAppointments(prisma, h.id, { from: "2026-12-14", to: "2026-12-14" })).toEqual([]);
+      const moved = await listAppointments(prisma, h.id, { from: "2026-12-21", to: "2026-12-21" });
+      expect(moved.map((a) => [a.title, a.version])).toEqual([["Dentist", 2]]);
+    });
+
+    it("leaves out tentative and cancelled ones unless asked for them", async () => {
+      const h = await newHousehold();
+      const day = { kind: "allDay", start: "2026-12-18", endInclusive: "2026-12-18" } as const;
+      await at(h, "Confirmed", day);
+      await at(h, "Tentative", day, "tentative");
+      await at(h, "Cancelled", day, "cancelled");
+      const range = { from: "2026-12-18", to: "2026-12-18" };
+      expect(titles(await listAppointments(prisma, h.id, range))).toEqual(["Confirmed"]);
+      expect(titles(await listAppointments(prisma, h.id, { ...range, statuses: ["tentative"] }))).toEqual(["Tentative"]);
+    });
+
+    it("puts the day's all-day and time-TBD ones first, then by when they start, then by title", async () => {
+      const h = await newHousehold();
+      const zone = "America/Detroit";
+      await at(h, "Seven in Detroit", { kind: "timed", start: "2026-12-18T19:00", end: null, timeZone: zone });
+      // 6pm in Los Angeles is 9pm in Detroit: later, though its clock says earlier.
+      await at(h, "Six in Los Angeles", { kind: "timed", start: "2026-12-18T18:00", end: null, timeZone: "America/Los_Angeles" });
+      await at(h, "B at nine", { kind: "timed", start: "2026-12-18T09:00", end: null, timeZone: zone });
+      await at(h, "A at nine", { kind: "timed", start: "2026-12-18T09:00", end: null, timeZone: zone });
+      await at(h, "Picture day", { kind: "timeTbd", date: "2026-12-18", timeZone: zone });
+      await at(h, "Spirit week", { kind: "allDay", start: "2026-12-14", endInclusive: "2026-12-18" });
+      expect(titles(await listAppointments(prisma, h.id, { from: "2026-12-18", to: "2026-12-18" }))).toEqual([
+        "Spirit week",
+        "Picture day",
+        "A at nine",
+        "B at nine",
+        "Seven in Detroit",
+        "Six in Los Angeles",
+      ]);
+    });
+
+    it("never lists another household's appointments", async () => {
+      const h = await newHousehold();
+      const other = await newHousehold();
+      await add(other, concert(other));
+      expect(await listAppointments(prisma, h.id, { from: "2026-12-18", to: "2026-12-18" })).toEqual([]);
+    });
+
+    it("lists the rest when one stored appointment cannot be read, and says which by id only", async () => {
+      const h = await newHousehold();
+      const day = { kind: "allDay", start: "2026-12-18", endInclusive: "2026-12-18" } as const;
+      const broken = await at(h, "Private title", day);
+      await at(h, "Readable", day);
+      await prisma.$executeRaw`UPDATE "AppointmentVersion" SET "timing" = '{}'::jsonb WHERE "appointmentId" = ${broken.id}::uuid`;
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        expect(titles(await listAppointments(prisma, h.id, { from: "2026-12-18", to: "2026-12-18" }))).toEqual(["Readable"]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        const said = warn.mock.calls[0]!.join(" ");
+        expect(said).toContain(broken.id);
+        expect(said).not.toContain("Private title");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
 });
+

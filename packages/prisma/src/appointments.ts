@@ -2,7 +2,9 @@ import {
   AppointmentContentSchema,
   CalendarEventSchema,
   timingDates,
+  toUtcRange,
   type AppointmentContent,
+  type AppointmentStatus,
   type CalendarEvent,
 } from "@maple/schema";
 import { Prisma, type PrismaClient } from "./generated/client.js";
@@ -143,4 +145,62 @@ export async function findAppointment(prisma: PrismaClient, householdId: string,
     include: withMembers,
   });
   return row ? toCalendarEvent(row) : null;
+}
+
+const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
+
+/**
+ * Current versions touching `from` to `to` (local dates, inclusive). Confirmed ones only,
+ * unless `statuses` says otherwise. Sorted by when they start (an all-day one in the
+ * household's zone, the others in their own), then all-day and time TBD before timed,
+ * then by title. A stored version that does not parse is left out and logged by id.
+ */
+export async function listAppointments(
+  prisma: PrismaClient,
+  householdId: string,
+  range: { from: string; to: string; statuses?: readonly AppointmentStatus[] },
+): Promise<CalendarEvent[]> {
+  const household = await prisma.household.findUnique({ where: { id: householdId }, select: { timeZone: true } });
+  // A household with no zone holds no appointments.
+  if (!household?.timeZone) return [];
+  const householdTimeZone = household.timeZone;
+  const statuses = range.statuses ?? ["confirmed"];
+  const from = asDate(range.from);
+  const to = asDate(range.to);
+
+  // Any version in the range: an appointment moved out of it still has one there, so the
+  // current version is checked again below.
+  const candidates = await prisma.appointmentVersion.findMany({
+    where: { appointment: { householdId }, startDate: { lte: to }, endDate: { gte: from } },
+    select: { appointmentId: true },
+    distinct: ["appointmentId"],
+  });
+  const latest = await prisma.appointmentVersion.findMany({
+    where: { appointmentId: { in: candidates.map((c) => c.appointmentId) } },
+    orderBy: [{ appointmentId: "asc" }, { version: "desc" }],
+    distinct: ["appointmentId"],
+    include: withMembers,
+  });
+
+  const listed: { event: CalendarEvent; start: number }[] = [];
+  for (const row of latest) {
+    if (row.startDate > to || row.endDate < from || !statuses.includes(row.status)) continue;
+    let event: CalendarEvent;
+    try {
+      event = toCalendarEvent(row);
+    } catch {
+      // Ids only: what an appointment says stays out of the logs.
+      console.warn(`Left appointment ${row.appointmentId} (version ${row.version}) out of a list: it does not parse`);
+      continue;
+    }
+    listed.push({ event, start: toUtcRange(event.timing, householdTimeZone).start.getTime() });
+  }
+  return listed
+    .sort(
+      (a, b) =>
+        a.start - b.start ||
+        KIND_ORDER[a.event.timing.kind] - KIND_ORDER[b.event.timing.kind] ||
+        a.event.title.localeCompare(b.event.title),
+    )
+    .map((l) => l.event);
 }
