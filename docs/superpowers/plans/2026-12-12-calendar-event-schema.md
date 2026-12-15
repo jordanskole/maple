@@ -311,6 +311,7 @@ Start the file with a comment, as the `rooms` migration does, saying why the pre
 
 ```ts
 export class AppointmentConflict extends Error {} // someone saved a newer version first
+export class HouseholdNeedsTimeZone extends Error {} // the household has no zone yet, so it can hold no appointments
 export type SaveAppointment = {
   householdId: string;
   createdById: string;
@@ -334,8 +335,9 @@ The caller checks permissions, and emits `Calendar.Event.Confirmed` when `became
   - A member, a creator or an appointment id from another household: throws, and nothing is written. `findAppointment` with another household's id gives null.
   - A member listed twice is stored once.
   - Invalid content (`end` before `start`) throws, and nothing is written.
+  - A household whose `timeZone` is null: adding rejects with `HouseholdNeedsTimeZone`, and nothing is written.
 - [ ] **Step 2: Run** `npm test -w @maple/prisma`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Parse `content` first. In one transaction, lock the `Appointment` row with `SELECT … FOR UPDATE` filtered by household, so changes to one appointment take turns; then compare the latest version with `fromVersion`. `startDate` and `endDate` come from `timingDates`. Rows are read back through `CalendarEventSchema`.
+- [ ] **Step 3: Implement.** Parse `content` first. In one transaction, read the household and refuse a null `timeZone`; lock the `Appointment` row with `SELECT … FOR UPDATE` filtered by household, so changes to one appointment take turns; then compare the latest version with `fromVersion`. `startDate` and `endDate` come from `timingDates`. Rows are read back through `CalendarEventSchema`.
 - [ ] **Step 4: Run.** Expected: PASS. **Step 5: Commit** `feat(prisma): save appointments as versions`
 
 ### Task 7: List appointments

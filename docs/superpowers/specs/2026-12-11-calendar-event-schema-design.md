@@ -114,7 +114,7 @@ Refinements on the schema, beyond the shapes:
 - `timed`: `end`, when set, is after `start`. `start` and `end` must exist in `timeZone`: a wall time inside a spring-forward gap (e.g. 02:30 on the March change in `America/Detroit`) is rejected, not silently shifted. An ambiguous fall-back time resolves to the first (daylight) occurrence, documented in the helper.
 - `description` and `title` are plain text. No HTML.
 
-One helper in the same folder: `toUtcRange(event)` for sorting and "what's next" (the idea is hearth's `localToUtc`). Provenance (citations, review answers) stays alongside versions, not inside `CalendarEvent`.
+One helper in the same folder: `toUtcRange(timing, householdTimeZone)` for sorting (an all-day event takes the household's zone; the others carry their own) and "what's next" (the idea is hearth's `localToUtc`). Provenance (citations, review answers) stays alongside versions, not inside `CalendarEvent`.
 
 **Shared time zone check:** `@maple/library` has `isTimeZone` in `core/schedule.ts`, and `@maple/schema` cannot import from it. Move the function to `@maple/schema` and have the schedule settings import it. Behaviour does not change.
 
@@ -220,6 +220,8 @@ The plan (`docs/superpowers/plans/2026-12-12-calendar-event-schema.md`) changed 
 
 - `Household.timeZone` is nullable, and a household without one holds no appointments until it sets one.
 - `url` accepts only `http` and `https`; `title` is trimmed before it is checked.
+- `toUtcRange` takes the household's zone as well as the timing, for all-day events.
+- Saving refuses an appointment for a household with no zone, so the rule in section 3 is kept by the code, not only by the screen.
 - The trigger is described in `@maple/library` but not installed in `libraries` until the calendar API emits it. Until then, an installed trigger would let a parent save an automation that can never run.
 
 ## Left to the builder

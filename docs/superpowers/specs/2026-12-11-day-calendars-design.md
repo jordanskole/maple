@@ -137,7 +137,9 @@ export const DayStateSchema = z.object({
 });
 ```
 
-**Checks the shapes above leave out**, added as refinements when this is built: a rule's `validFrom` is on or before its `validTo`, and a fact's `from` on or before its `to`. A fact with `retracts: true` has an empty `patch` and at least one id in `supersedes`. If refinements read badly, make the retraction its own arm of a union.
+A rule's `id` is its stable identity across versions; `(id, version)` is the row key, and `because` names a rule by `id` and `version`.
+
+**Checks the shapes above leave out**, added as refinements when this is built: a fact on a `household` calendar has a `patch` with only `attending` and `label`; a rule's `validFrom` is on or before its `validTo`, and a fact's `from` on or before its `to`. A fact with `retracts: true` has an empty `patch` and at least one id in `supersedes`. If refinements read badly, make the retraction its own arm of a union.
 
 ### 2. Resolution: `dayStates(date, memberId, { asOf = now })`
 

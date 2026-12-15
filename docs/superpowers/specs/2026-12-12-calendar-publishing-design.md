@@ -76,7 +76,7 @@ Push rule for the calendar service:
 1. No link → `PUT <collection>/<uid>.ics` with `If-None-Match: *`. Store `href`, the returned `ETag`, and `pushedVersion`.
 2. Link and `version > pushedVersion` → `PUT` with `If-Match: <remoteEtag>`. On success, update the ETag and `pushedVersion`.
 3. Link and `version <= pushedVersion` → nothing to do (idempotent, so a retried run is safe).
-4. `412 Precondition Failed` → someone edited the event on the calendar. Set `remoteChangedAt`, do not overwrite, and emit `Calendar.Event.Conflicted` so the chat can ask a parent (decision 3).
+4. `412 Precondition Failed` with no link means an earlier `PUT` landed but its link was never stored: `GET` the object, and adopt it as the link if its `UID` and `SEQUENCE` match; otherwise treat it as below. `412` with a link → someone edited the event on the calendar. Set `remoteChangedAt`, do not overwrite, and emit `Calendar.Event.Conflicted` so the chat can ask a parent (decision 3).
 
 ### 4. The calendar service, its action and its events
 
