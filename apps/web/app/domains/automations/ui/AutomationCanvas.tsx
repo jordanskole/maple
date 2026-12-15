@@ -2,7 +2,7 @@ import { Background, ReactFlow, type Edge, type Node, type NodeMouseHandler } fr
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
 import { useColorMode } from "~/lib/useColorMode";
-import { describeParams, describeTrigger } from "../hooks/describe";
+import { describeParams, describeTrigger, labelOf } from "../hooks/describe";
 import { settingsFields } from "../hooks/settingsFields";
 import { problemsOf, schemaFor, type CardId, type DraftStep } from "../hooks/useAutomationDraft";
 import ActionNode from "./ActionNode";
@@ -25,8 +25,9 @@ function problemOf(card: CardId, step: DraftStep): string | null {
 
 function cardData(card: CardId, step: DraftStep): StepCardData {
   const { type, values } = step;
+  const title = labelOf(card === "trigger" ? "event" : "action", type);
   const summary = card === "trigger" ? describeTrigger({ ...values, eventType: type }) : describeParams({ ...values, type });
-  return { title: type, summary: summary === type ? null : summary, problem: problemOf(card, step) };
+  return { title, summary: summary === title ? null : summary, problem: problemOf(card, step) };
 }
 
 export default function AutomationCanvas({

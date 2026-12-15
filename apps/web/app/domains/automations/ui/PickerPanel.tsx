@@ -1,6 +1,6 @@
 import { Button, CloseButton, Drawer, Portal, Stack, Text } from "@chakra-ui/react";
 
-export type PickerEntry = { type: string; description: string };
+export type PickerEntry = { type: string; label: string; description: string };
 
 export default function PickerPanel({
   title,
@@ -41,7 +41,7 @@ export default function PickerPanel({
                       onClick={() => onPick(entry.type)}
                     >
                       <Stack direction="column" gap="0" align="flex-start">
-                        <Text fontWeight="medium">{entry.type}</Text>
+                        <Text fontWeight="medium">{entry.label}</Text>
                         <Text fontSize="xs" color="fg.muted" whiteSpace="normal" textAlign="start">
                           {entry.description}
                         </Text>

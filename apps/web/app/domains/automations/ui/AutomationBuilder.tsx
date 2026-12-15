@@ -11,8 +11,9 @@ import AutomationCanvas from "./AutomationCanvas";
 import PickerPanel, { type PickerEntry } from "./PickerPanel";
 import SettingsPanel from "./SettingsPanel";
 
-const triggerEntries: PickerEntry[] = [...registries.events.values()].map(({ type, description }) => ({ type, description }));
-const actionEntries: PickerEntry[] = [...registries.actions.values()].map(({ type, description }) => ({ type, description }));
+const entryOf = ({ type, label, description }: PickerEntry): PickerEntry => ({ type, label, description });
+const triggerEntries = [...registries.events.values()].map(entryOf);
+const actionEntries = [...registries.actions.values()].map(entryOf);
 
 export default function AutomationBuilder() {
   return (

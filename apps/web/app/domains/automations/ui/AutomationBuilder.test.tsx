@@ -28,14 +28,15 @@ const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "
 
 async function pickSchedule() {
   await clickCard("Choose a trigger");
-  await click(/^Core.Schedule.Fired/);
+  await click(/^On a schedule/);
+  expect(await screen.findByRole("heading", { name: "On a schedule", hidden: true })).toBeTruthy();
   await type(/^Time$/, "08:00");
   await type(/^Time zone/, "America/Chicago");
   await click("Done");
 }
 async function addForecast(place: string) {
   await clickCard("Add action");
-  await click(/^getForecast/);
+  await click(/^Get the forecast/);
   if (place) await type(/^Place/, place);
   await click("Done");
 }
@@ -76,7 +77,7 @@ describe("the builder", () => {
   it("starts a schedule in the browser's time zone", async () => {
     setup();
     await clickCard("Choose a trigger");
-    await click(/^Core.Schedule.Fired/);
+    await click(/^On a schedule/);
     const zone = await screen.findByLabelText<HTMLSelectElement>(/^Time zone/);
     expect(zone.value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
@@ -89,7 +90,7 @@ describe("the builder", () => {
     expect(await (await canvas()).findByText("Place: Enter a place")).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
 
-    await clickCard("getForecast");
+    await clickCard("Get the forecast");
     await type(/^Place/, "Chicago, IL");
     await waitFor(() => expect(saveButton().disabled).toBe(false));
     expect((await canvas()).queryByText("Place: Enter a place")).toBeNull();
@@ -98,7 +99,7 @@ describe("the builder", () => {
   it("shows no value on the card for a number that was cleared", async () => {
     setup();
     await clickCard("Add action");
-    await click(/^wait/);
+    await click(/^Wait/);
     await type(/^Milliseconds/, "5");
     expect(await (await canvas()).findByText("5")).toBeTruthy();
     await type(/^Milliseconds/, "");
@@ -109,7 +110,7 @@ describe("the builder", () => {
   it("chooses days", async () => {
     setup();
     await pickSchedule();
-    await clickCard("Core.Schedule.Fired");
+    await clickCard("On a schedule");
     for (const day of ["Sat", "Sun"]) fireEvent.click(await screen.findByLabelText(day));
     expect(await (await canvas()).findByText("Weekdays at 8:00 AM, America/Chicago")).toBeTruthy();
   });

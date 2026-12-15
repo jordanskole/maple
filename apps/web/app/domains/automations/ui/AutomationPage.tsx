@@ -3,7 +3,7 @@ import { PERMISSIONS, type AutomationDetail } from "@maple/schema";
 import { RequirePermission, useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
-import { describeParams, describeTrigger, scheduleOf } from "../hooks/describe";
+import { describeParams, describeTrigger, labelOf, scheduleOf } from "../hooks/describe";
 import { useRunNow, useSetEnabled } from "../hooks/mutations";
 import { useAutomation, useRuns } from "../hooks/queries";
 import RunList from "./RunList";
@@ -69,7 +69,7 @@ function Automation({ automation: { id, name, enabled, config } }: { automation:
         <Stack direction="column" gap="1">
           {config.actions.map(({ order, action }) => (
             <Stack key={order} direction="row" wrap="wrap" gap="3">
-              <Text fontWeight="medium">{`${order + 1}. ${action.type}`}</Text>
+              <Text fontWeight="medium">{`${order + 1}. ${labelOf("action", action.type)}`}</Text>
               <Text color="fg.muted">{describeParams(action)}</Text>
             </Stack>
           ))}

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeStart, formatDuration } from "./describe";
+import { describeStart, formatDuration, labelOf } from "./describe";
 
 const START = "2026-12-12T14:00:00.000Z";
 
@@ -18,8 +18,18 @@ it.each([
 it.each([
   ["Core.Schedule.Fired", { scheduledAt: "2026-12-12T14:00:00.000Z", manual: true }, "Started by hand"],
   ["Core.Schedule.Fired", { scheduledAt: "2026-12-12T14:00:00.000Z", manual: false }, "Started on schedule"],
-  ["Core.Schedule.Fired", {}, "Started by Core.Schedule.Fired"],
-  ["Maple.Test.Triggered", { note: "x" }, "Started by Maple.Test.Triggered"],
+  ["Core.Schedule.Fired", {}, "Started: On a schedule"],
+  ["Maple.Test.Triggered", { note: "x" }, "Started: Maple.Test.Triggered"],
 ])("says what started a run: %s %j", (type, data, words) => {
   expect(describeStart({ type, data })).toBe(words);
+});
+
+it.each([
+  ["event", "Core.Schedule.Fired", "On a schedule"],
+  ["action", "getForecast", "Get the forecast"],
+  ["action", "wait", "Wait"],
+  ["action", "logNote", "logNote"],
+  ["event", "getForecast", "getForecast"],
+] as const)("calls the %s %s %s", (kind, type, label) => {
+  expect(labelOf(kind, type)).toBe(label);
 });

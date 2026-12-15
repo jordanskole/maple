@@ -1,6 +1,6 @@
 import { Text, Timeline } from "@chakra-ui/react";
 import type { AutomationRun } from "@maple/schema";
-import { describeStart, formatDuration, formatTime } from "../hooks/describe";
+import { describeStart, formatDuration, formatTime, labelOf } from "../hooks/describe";
 import ActionResult from "./ActionResult";
 import RunStep from "./RunStep";
 
@@ -19,7 +19,7 @@ export default function RunTimeline({ run, timeZone }: { run: AutomationRun; tim
   // An action's failure is shown with the action.
   const ownError = run.actions.some((action) => action.error) ? null : run.error;
   const stepOf = (action: RunAction) => (
-    <RunStep key={action.position} state={action.status} title={action.type} note={noteOf(action, timeZone)}>
+    <RunStep key={action.position} state={action.status} title={labelOf("action", action.type)} note={noteOf(action, timeZone)}>
       <ActionResult action={action} />
     </RunStep>
   );

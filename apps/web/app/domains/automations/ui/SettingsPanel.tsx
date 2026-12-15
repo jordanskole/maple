@@ -1,5 +1,6 @@
 import { Button, CloseButton, Drawer, Portal, Stack, Text } from "@chakra-ui/react";
 import { registries } from "@maple/library";
+import { labelOf } from "../hooks/describe";
 import { schemaFor, type CardId, type DraftStep } from "../hooks/useAutomationDraft";
 import type { SettingsValues } from "../hooks/settingsFields";
 import SettingsForm from "./SettingsForm";
@@ -32,7 +33,7 @@ export default function SettingsPanel({
           <Drawer.Content>
             <Drawer.Header>
               <Stack direction="column" gap="1">
-                <Drawer.Title>{type}</Drawer.Title>
+                <Drawer.Title>{labelOf(isTrigger ? "event" : "action", type)}</Drawer.Title>
                 <Text fontSize="sm" color="fg.muted">
                   {description}
                 </Text>
