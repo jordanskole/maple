@@ -2,19 +2,13 @@ import {
   AppointmentContentSchema,
   AppointmentSchema,
   timingDates,
-  TimeZoneSchema,
+  storedTimeZone,
   toUtcRange,
   type AppointmentContent,
   type AppointmentStatus,
   type Appointment,
 } from "@maple/schema";
 import { Prisma, type PrismaClient } from "./generated/client.js";
-
-/** The household's zone, read through the schema: a stored value this runtime doesn't know counts as none. */
-function householdZone(stored: string | null): string | null {
-  const parsed = TimeZoneSchema.safeParse(stored);
-  return parsed.success ? parsed.data : null;
-}
 
 /** Someone saved a newer version of the appointment first: read it again and redo the change on that. */
 export class AppointmentConflict extends Error {
@@ -78,7 +72,7 @@ export async function saveAppointment(
   input: SaveAppointment,
 ): Promise<{ appointment: Appointment; becameConfirmed: boolean }> {
   const content = AppointmentContentSchema.parse(input.content);
-  const memberIds = [...new Set(content.memberIds)];
+  const { memberIds } = content; // the schema refuses a member listed twice
   const dates = timingDates(content.timing);
   const { householdId, change } = input;
 
@@ -86,7 +80,7 @@ export async function saveAppointment(
     return await prisma.$transaction(async (tx) => {
       const household = await tx.household.findUnique({ where: { id: householdId } });
       if (!household) throw new Error(`There is no household ${householdId}`);
-      if (householdZone(household.timeZone) === null) throw new HouseholdNeedsTimeZone();
+      if (storedTimeZone(household.timeZone) === null) throw new HouseholdNeedsTimeZone();
 
       const creator = await tx.principal.count({ where: { id: input.createdById, householdId } });
       if (creator === 0) throw new Error("Whoever saves an appointment must be in its household");
@@ -157,7 +151,8 @@ export async function findAppointment(prisma: PrismaClient, householdId: string,
 const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
 
 /**
- * Current versions touching `from` to `to` (local dates, inclusive). Confirmed ones only,
+ * Current versions touching `from` to `to` (local dates, inclusive), each on its own clock
+ * (`timingDates`): a 10pm Los Angeles event is on the 18th even for a Detroit household. Confirmed ones only,
  * unless `statuses` says otherwise. Sorted by when they start (an all-day one in the
  * household's zone, the others in their own), then all-day and time TBD before timed,
  * then by title. A stored version that does not parse is left out and logged by id.
@@ -169,7 +164,7 @@ export async function listAppointments(
 ): Promise<Appointment[]> {
   const household = await prisma.household.findUnique({ where: { id: householdId }, select: { timeZone: true } });
   // A household with no zone holds no appointments.
-  const householdTimeZone = householdZone(household?.timeZone ?? null);
+  const householdTimeZone = storedTimeZone(household?.timeZone ?? null);
   if (householdTimeZone === null) return [];
   const statuses = range.statuses ?? ["confirmed"];
   const from = asDate(range.from);

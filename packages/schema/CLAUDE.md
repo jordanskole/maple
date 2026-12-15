@@ -8,7 +8,7 @@ The single source of truth for the whole stack. Start here.
 | `src/automations/` | The library format (triggers and actions), the automation config schema and validation, the XState machine factory | `@maple/library`, the automation builder, the API's check, the runner |
 | `src/events/` | The one event format, CloudEvents 1.0 (`createEvent`), the UUID v7 event ids (`eventIdAt`, `timeOfEventId`), and the run log's records (`createRunEvent`) | The events bucket, the runner, `@maple/datasets` |
 | `src/api/` | The HTTP API's contract: request and response shapes for the team routes (`/v1/me` and the team) and the automations routes, the chat routes (sync, post, react, mark read), the error codes and error body | The API's validation (`apps/functions`), the browser's API client and session store |
-| `src/calendar/` | Appointments: wall-clock times in a zone, the three kinds of timing, versions, and turning times into instants | The schedule trigger's time zone check (`@maple/library`); the calendar API and screen come next |
+| `src/calendar/` | Appointments: wall-clock times in a zone, the three kinds of timing, versions, and turning times into instants | The schedule trigger's time and zone checks (`@maple/library`); the household's zone (`identity/member.ts`), which `@maple/prisma` reads with `storedTimeZone` to save and list appointments; the calendar API and screen come next |
 | `src/chat/` | Rooms and who may read them, the chat events and the fold of them into messages, the limited Markdown, the run stream | The chat API (`apps/functions`), the chat screen, the agent runner |
 
 ## Rules

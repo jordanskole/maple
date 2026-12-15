@@ -11,7 +11,10 @@ export const MemberIdSchema = z.uuid();
 export const HouseholdSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1),
-  /** Null only for a household from before calendars that has not said yet; it holds no appointments until it does. */
+  /**
+   * Null only for a household from before calendars that has not said yet; it holds no appointments until it does.
+   * This checks what is written. Read a stored zone with `storedTimeZone`, which counts one this runtime doesn't know as none.
+   */
   timeZone: TimeZoneSchema.nullable(),
 });
 export type Household = z.infer<typeof HouseholdSchema>;

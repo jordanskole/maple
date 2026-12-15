@@ -12,7 +12,7 @@ try {
   await prisma.household.upsert({
     where: { id: PLACEHOLDER_HOUSEHOLD.id },
     create: PLACEHOLDER_HOUSEHOLD,
-    // A household from before calendars has no zone, and holds no appointments until it does.
+    // Fixture data, like the name in seed.ts: a re-run puts the zone back, including on a household from before calendars.
     update: { timeZone: PLACEHOLDER_HOUSEHOLD.timeZone },
   });
   await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);

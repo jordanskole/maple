@@ -127,11 +127,20 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     expect(await findAppointment(prisma, h.id, theirs.id)).toBeNull();
   });
 
-  it("stores a member listed twice once", async () => {
+  it("refuses a member listed twice, and writes nothing", async () => {
     const h = await newHousehold();
-    const { appointment } = await add(h, { ...concert(h), memberIds: [h.kidId, h.kidId] });
-    expect(appointment.memberIds).toEqual([h.kidId]);
-    expect(await prisma.appointmentVersionMember.count({ where: { version: { appointmentId: appointment.id } } })).toBe(1);
+    await expect(add(h, { ...concert(h), memberIds: [h.kidId, h.kidId] })).rejects.toThrow(/each member once/);
+    expect(await versionsIn(h)).toBe(0);
+  });
+
+  it("refuses a change made from a version that is no longer the latest", async () => {
+    const h = await newHousehold();
+    const { appointment } = await add(h, concert(h));
+    await change(h, appointment.id, 1, { ...concert(h), title: "Winter concert (gym)" });
+    await expect(change(h, appointment.id, 1, { ...concert(h), title: "Winter concert (auditorium)" })).rejects.toBeInstanceOf(
+      AppointmentConflict,
+    );
+    expect((await findAppointment(prisma, h.id, appointment.id))?.title).toBe("Winter concert (gym)");
   });
 
   it("refuses content that does not parse, and writes nothing", async () => {
