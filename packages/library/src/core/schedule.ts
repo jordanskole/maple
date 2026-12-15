@@ -1,4 +1,4 @@
-import { defineEvent, TimeZoneSchema } from "@maple/schema";
+import { defineEvent, LocalTimeSchema, TimeZoneSchema } from "@maple/schema";
 import { z } from "zod";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -6,10 +6,7 @@ export type Day = (typeof DAYS)[number];
 
 /** `title` and `input` in the metadata tell the builder's form how to show each field. */
 export const ScheduleSettingsSchema = z.object({
-  time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time")
-    .meta({ title: "Time", input: "time" }),
+  time: LocalTimeSchema.meta({ title: "Time", input: "time" }),
   days: z
     .array(z.enum(DAYS))
     .min(1, "Choose at least one day")

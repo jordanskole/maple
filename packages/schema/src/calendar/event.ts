@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MemberIdSchema } from "../identity/member.js";
 import { LocalDateSchema, LocalDateTimeSchema, localToUtc } from "./local-time.js";
-import { isTimeZone, TimeZoneSchema } from "./time-zone.js";
+import { TimeZoneSchema } from "./time-zone.js";
 
 const SKIPPED = "The clock skips this time that day";
 
@@ -16,8 +16,9 @@ export const AllDayTimingSchema = z
 
 /**
  * A known start time. `end` null means no end time was given. It may cross midnight.
- * Both times must happen in `timeZone`: a time the clock skips is refused, not moved.
- * A time the clock repeats means the first of the two.
+ * A time the clock repeats means the first of the two, so an end in the second pass can't be said.
+ * A time the clock skips is refused when written (`AppointmentContentSchema`), but read back
+ * if stored: a later change to the zone's rules must not hide an appointment.
  */
 export const TimedTimingSchema = z
   .strictObject({
@@ -26,16 +27,7 @@ export const TimedTimingSchema = z
     end: LocalDateTimeSchema.nullable(),
     timeZone: TimeZoneSchema,
   })
-  .superRefine((t, ctx) => {
-    if (t.end !== null && t.end <= t.start) ctx.addIssue({ code: "custom", message: "It ends before it starts", path: ["end"] });
-    if (!isTimeZone(t.timeZone)) return;
-    for (const field of ["start", "end"] as const) {
-      const local = t[field];
-      // A malformed time already has its own issue, and Zod still runs this refinement.
-      if (local === null || !LocalDateTimeSchema.safeParse(local).success) continue;
-      if (localToUtc(local, t.timeZone) === null) ctx.addIssue({ code: "custom", message: SKIPPED, path: [field] });
-    }
-  });
+  .refine((t) => t.end === null || t.end > t.start, { message: "It ends before it starts", path: ["end"] });
 
 /** The date is known, the time is not yet ("time TBD"). */
 export const TimeTbdTimingSchema = z.strictObject({
@@ -76,15 +68,26 @@ export const AppointmentSchema = z.object({
   description: z.string().max(10_000).nullable(),
   location: z.string().max(500).nullable(),
   /** Web links only: a `javascript:` link from mail is refused. */
-  url: z.url({ protocol: /^https?$/ }).nullable(),
+  url: z.url({ protocol: /^https?$/ }).max(2000).nullable(),
   timing: TimingSchema,
   status: AppointmentStatusSchema,
   /** Members the appointment is about (the kids, a parent). Not iCalendar attendees. */
-  memberIds: z.array(MemberIdSchema),
+  memberIds: z.array(MemberIdSchema).max(50),
   extensions: AppointmentExtensionsSchema,
 });
 export type Appointment = z.infer<typeof AppointmentSchema>;
 
-/** What an appointment says: everything but its id and version, which the store gives it. */
-export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, version: true });
+/**
+ * What an appointment says: everything but its id and version, which the store gives it.
+ * Parse what is written with this: it also refuses a time the clock skips.
+ */
+export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, version: true }).superRefine(({ timing }, ctx) => {
+  // Zod runs this even when the timing has issues; check only one that parsed, or a bad value throws in `Intl`.
+  if (timing.kind !== "timed" || !TimedTimingSchema.safeParse(timing).success) return;
+  for (const field of ["start", "end"] as const) {
+    const local = timing[field];
+    if (local !== null && localToUtc(local, timing.timeZone) === null)
+      ctx.addIssue({ code: "custom", message: SKIPPED, path: ["timing", field] });
+  }
+});
 export type AppointmentContent = z.infer<typeof AppointmentContentSchema>;

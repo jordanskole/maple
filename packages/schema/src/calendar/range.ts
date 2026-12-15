@@ -1,17 +1,11 @@
 import type { Timing } from "./event.js";
-import { addDays, localToUtc, startOfLocalDay } from "./local-time.js";
-
-function instant(local: string, timeZone: string): Date {
-  const at = localToUtc(local, timeZone);
-  // TimingSchema refuses a time the clock skips, so a parsed timing never gets here.
-  if (at === null) throw new Error(`${local} does not happen in ${timeZone}`);
-  return at;
-}
+import { addDays, resolveLocalTime, startOfLocalDay } from "./local-time.js";
 
 /**
  * When an appointment happens, as instants, for sorting and "what's next". `end` is
  * exclusive. An all-day event takes the household's zone; the others carry their own.
- * A time TBD covers its whole day.
+ * A time TBD covers its whole day. A stored time the clock skips (the zone's rules changed
+ * after it was written) is placed after the jump.
  *
  * A timed event with no end is an instant: `end` equals `start`. (The deferred publishing
  * spec gives outside calendars a one-hour end; the calendar screen shows none.) To test
@@ -26,8 +20,8 @@ export function toUtcRange(timing: Timing, householdTimeZone: string): { start: 
         end: startOfLocalDay(addDays(timing.endInclusive, 1), householdTimeZone),
       };
     case "timed": {
-      const start = instant(timing.start, timing.timeZone);
-      return { start, end: timing.end === null ? start : instant(timing.end, timing.timeZone) };
+      const start = resolveLocalTime(timing.start, timing.timeZone);
+      return { start, end: timing.end === null ? start : resolveLocalTime(timing.end, timing.timeZone) };
     }
     case "timeTbd":
       return {
@@ -39,7 +33,9 @@ export function toUtcRange(timing: Timing, householdTimeZone: string): { start: 
 
 /**
  * The first and last local dates an appointment touches, for looking it up by date.
- * A timed event that ends at midnight does not touch the next day.
+ * A timed event that ends at midnight does not touch the next day. The dates are on the
+ * appointment's own clock: the household's for all-day, the event's zone for the others.
+ * A 10pm event in Los Angeles is on the 18th here even when it is the 19th in Detroit.
  */
 export function timingDates(timing: Timing): { start: string; end: string } {
   switch (timing.kind) {

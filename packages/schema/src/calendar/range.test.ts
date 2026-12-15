@@ -15,6 +15,10 @@ describe("toUtcRange", () => {
     expect(
       toUtcRange({ kind: "timed", start: "2026-12-18T18:00", end: "2026-12-18T19:30", timeZone: "America/Detroit" }, "UTC"),
     ).toEqual({ start: new Date("2026-12-18T23:00:00Z"), end: new Date("2026-12-19T00:30:00Z") }));
+  it("places a stored time the clock skips after the jump, instead of failing", () =>
+    expect(
+      toUtcRange({ kind: "timed", start: "2026-03-08T02:30", end: null, timeZone: "America/Detroit" }, "UTC").start,
+    ).toEqual(new Date("2026-03-08T07:30:00Z")));
   it("covers the whole day when the time is not known yet, in the event's zone", () =>
     expect(toUtcRange({ kind: "timeTbd", date: "2026-12-18", timeZone: "America/Detroit" }, "UTC")).toEqual({
       start: new Date("2026-12-18T05:00:00Z"),

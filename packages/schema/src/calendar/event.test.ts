@@ -39,18 +39,33 @@ describe("timing", () => {
     { kind: "allDay", start: "2026-11-26", endInclusive: "2026-11-26", timeZone: zone }, // a mix of two kinds
     { ...timed, end: timed.start },
     { ...timed, timeZone: "Mars/Base" },
-    { ...timed, start: "2026-03-08T02:30", end: null }, // skipped by the clock change
-    { ...timed, start: "2026-03-08T01:00", end: "2026-03-08T02:30" },
+    { ...timed, start: "2026-11-01T01:45", end: "2026-11-01T01:15" }, // ends in the repeated hour's second pass: not expressible
+    { kind: "allDay", start: "0050-01-01", endInclusive: "0050-01-01" },
     { ...timed, start: "2026-12-18T18:30:00" }, // seconds
     { ...timed, start: "2026-12-18T18:30Z" }, // a UTC time, not a wall-clock one
     { ...timed, end: "2026-12-18T19:30:00" },
     { kind: "timeTbd", date: "2026-12-18", timeZone: "Mars/Base" },
   ])("refuses %j", (t) => expect(TimingSchema.safeParse(t).success).toBe(false));
 
-  it("says the clock skips a time, on the field that has it", () => {
-    const result = TimingSchema.safeParse({ ...timed, start: "2026-03-08T01:00", end: "2026-03-08T02:30" });
+  it("reads a stored time the clock skips, so a change to the zone's rules can't hide an appointment", () => {
+    const skipped = { ...timed, start: "2026-03-08T02:30", end: null };
+    expect(TimingSchema.parse(skipped)).toEqual(skipped);
+  });
+});
+
+describe("writing an appointment", () => {
+  it.each([
+    { ...timed, start: "2026-12-18T18:30:00" },
+    { ...timed, timeZone: "Mars/Base" },
+  ])("refuses %j without throwing", (timing) =>
+    expect(AppointmentContentSchema.safeParse({ ...concert, timing }).success).toBe(false));
+  it.each([
+    [{ ...timed, start: "2026-03-08T02:30", end: null }, "start"],
+    [{ ...timed, start: "2026-03-08T01:00", end: "2026-03-08T02:30" }, "end"],
+  ] as const)("refuses %j: the clock skips its %s", (timing, field) => {
+    const result = AppointmentContentSchema.safeParse({ ...concert, timing });
     expect(result.error?.issues).toEqual([
-      expect.objectContaining({ path: ["end"], message: "The clock skips this time that day" }),
+      expect.objectContaining({ path: ["timing", field], message: "The clock skips this time that day" }),
     ]);
   });
 });
@@ -61,6 +76,16 @@ describe("an appointment", () => {
     const stored = { ...concert, id: "01a252f3-3500-7000-8000-000000000001", version: 1 };
     expect(AppointmentSchema.parse(stored)).toEqual(stored);
   });
+  it.each([
+    ["an id that is not a UUID", { id: "42" }],
+    ["version 0", { version: 0 }],
+    ["a fractional version", { version: 1.5 }],
+    ["an unknown status", { status: "maybe" }],
+    ["a member id that is not a UUID", { memberIds: ["kid"] }],
+    ["more than 50 members", { memberIds: Array.from({ length: 51 }, () => kid.id) }],
+    ["a link over 2,000 characters", { url: `https://school.example/${"x".repeat(2000)}` }],
+  ])("refuses %s", (_, change) =>
+    expect(AppointmentSchema.safeParse({ ...concert, id: "01a252f3-3500-7000-8000-000000000001", version: 1, ...change }).success).toBe(false));
   it.each(["javascript:alert(1)", "not a link"])("refuses the link %s", (url) =>
     expect(AppointmentContentSchema.safeParse({ ...concert, url }).success).toBe(false));
   it.each([

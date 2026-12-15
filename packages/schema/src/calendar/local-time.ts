@@ -2,13 +2,18 @@ import { z } from "zod";
 
 const DAY = 86_400_000;
 
-/** A local calendar date, such as `2026-12-14`. Checked as a real date. */
-export const LocalDateSchema = z.iso.date();
+const TIME = "([01]\\d|2[0-3]):[0-5]\\d";
+
+/** A local calendar date, such as `2026-12-14`. Checked as a real date, from 1900 on (`Date.UTC` reads years below 100 as 19xx). */
+export const LocalDateSchema = z.iso.date().refine((value) => value >= "1900-01-01", "Choose a year from 1900 on");
+
+/** A time of day to the minute, such as `07:30`. */
+export const LocalTimeSchema = z.string().regex(new RegExp(`^${TIME}$`), "Choose a time");
 
 /** A local wall-clock date and time to the minute, such as `2026-12-14T18:30`. No offset. */
 export const LocalDateTimeSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .regex(new RegExp(`^\\d{4}-\\d{2}-\\d{2}T${TIME}$`))
   .refine((value) => LocalDateSchema.safeParse(value.slice(0, 10)).success, "Not a real date");
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -61,13 +66,20 @@ export function localToUtc(local: string, timeZone: string): Date | null {
   return found.length === 0 ? null : new Date(Math.min(...found));
 }
 
-/** The instant a local date starts in `timeZone`: midnight, or the first minute after it where the clock skips midnight. */
-export function startOfLocalDay(date: string, timeZone: string): Date {
-  const midnight = localToUtc(`${date}T00:00`, timeZone);
-  if (midnight) return midnight;
-  // Skipped: the day starts when the clock jumps, which is midnight at the offset in force before it.
-  const guess = Date.parse(`${date}T00:00:00Z`);
+/**
+ * Like `localToUtc`, but always an instant: a skipped time moves forward by the length
+ * of the jump (02:30 on a spring change is 03:30), read at the offset in force before it.
+ */
+export function resolveLocalTime(local: string, timeZone: string): Date {
+  const at = localToUtc(local, timeZone);
+  if (at) return at;
+  const guess = Date.parse(`${local}:00Z`);
   return new Date(guess - offsetAt(guess - DAY, timeZone));
+}
+
+/** The instant a local date starts in `timeZone`: midnight, or when the clock jumps where it skips midnight. */
+export function startOfLocalDay(date: string, timeZone: string): Date {
+  return resolveLocalTime(`${date}T00:00`, timeZone);
 }
 
 /** A local date `days` later (or earlier, when negative). */
