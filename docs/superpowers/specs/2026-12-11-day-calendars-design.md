@@ -57,7 +57,8 @@ Two dimensions are kept apart: whether the **institution** is open, and whether 
 import { z } from "zod";
 import { MemberIdSchema } from "../identity/member.js";
 import { DAYS } from "./weekdays.js"; // "mon" … "sun", moved from @maple/library so schedules and day rules share it
-import { LocalDateSchema, TimeZoneSchema } from "./event.js";
+import { LocalDateSchema } from "./local-time.js";
+import { TimeZoneSchema } from "./time-zone.js";
 
 const LocalTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -171,7 +172,7 @@ Recording a fact emits `Calendar.Fact.Recorded`. Recording a fact or a rule also
 
 Diffing the cache is the mechanism. It also means a fact that changes nothing (a duplicate newsletter) emits no `Calendar.Day.Changed`.
 
-**Both are automation triggers**, in the `calendar` library (event spec, section 4):
+**Both are automation triggers**, in the `calendar` library (event spec, section 4). Like the appointment trigger, each joins `libraries` only in the change that first emits it:
 
 | Trigger | Runs | Use it for |
 | --- | --- | --- |

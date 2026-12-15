@@ -152,7 +152,7 @@ It is null only for a household that existed before this and has not said. Such 
 
 ### 4. Events and triggers
 
-Calendar events are CloudEvents made with `createEvent`. The household is in the envelope (`householdid`). A new `calendar` library in `@maple/library` defines them with `defineEvent`, so the automation builder offers them as **triggers**. This spec adds one; the day calendars spec adds two more to the same library.
+Calendar events are CloudEvents made with `createEvent`. The household is in the envelope (`householdid`). A new `calendar` library in `@maple/library` defines them with `defineEvent`, so the automation builder offers them as **triggers**. Each joins `libraries` in the change that first emits it, never before: until then a parent could save an automation that can never run. This spec adds one; the day calendars spec adds two more to the same library.
 
 | Type | `data` | Emitted when |
 | --- | --- | --- |

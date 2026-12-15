@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- **Start only once the chat stack is on `main`** (`feat/chat-rooms-*`). It changes `schema.prisma`, `cloud-event.ts`, `seed.ts` and `aws-deps.ts`, which this plan also changes. Then rebase this branch onto `origin/main`.
+- Chat is on `main` (released in #79). It changed `schema.prisma`, `cloud-event.ts`, `seed.ts` and `aws-deps.ts`, which this plan also changes: rebase onto `origin/main` and check them before starting.
 - Work in this worktree. Run `npm ci`, and copy `.env.example` to `.env`. Integration tests need `npm run db:up` and `npm run db:migrate`.
-- Stack (`gh stack`), one PR per row, no merge commits: this branch (specs and plan) → `feat/calendar-1-schema` (Tasks 1–4) → `feat/calendar-2-prisma` (Tasks 5–7) → `feat/calendar-3-library` (Task 8). Add a changeset to each code PR. Do not push or open a PR without Jordan's say-so.
+- Stack (`gh stack`), one PR per row, no merge commits: this branch (specs and plan) → `feat/calendar-1-time` (Tasks 1–3: helpers, the appointment shape, ranges) → `feat/calendar-2-contracts` (Task 4: the event, the permissions and the household's zone, the parts that are hard to change later) → `feat/calendar-3-prisma` (Tasks 5–7) → `feat/calendar-4-library` (Task 8). Add a changeset to each code PR. Do not push or open a PR without Jordan's say-so.
 - `@maple/schema`: pure TypeScript and Zod, runs in the browser. `@maple/library` imports only `@maple/schema` and `zod`.
 - No new `unknown` or `any`. Stored JSON goes through a Zod schema where it is read.
 - Migrations only add, and the previous release must keep working on them.
@@ -58,7 +58,7 @@ Tests sit beside each file as `<name>.test.ts`, or `<name>.int.test.ts` when the
 
 **Files:**
 - Create: `packages/schema/src/calendar/{time-zone,local-time,index}.ts`, `time-zone.test.ts`, `local-time.test.ts`
-- Modify: `packages/schema/src/index.ts`, `packages/library/src/core/schedule.ts`, `packages/schema/src/identity/{member,fixtures}.ts`
+- Modify: `packages/schema/src/index.ts`, `packages/library/src/core/schedule.ts`
 
 **Interfaces — Produces:**
 - `isTimeZone(name: string): boolean`, `TimeZoneSchema` (message `"Choose a time zone"`)
@@ -66,7 +66,6 @@ Tests sit beside each file as `<name>.test.ts`, or `<name>.int.test.ts` when the
 - `localToUtc(local: string, timeZone: string): Date | null`: null when the clock skips that time; the first of two when it repeats
 - `startOfLocalDay(date: string, timeZone: string): Date`
 - `addDays(date: string, days: number): string`
-- `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`; `Household.timeZone: string | null`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -118,9 +117,8 @@ const found = [guess - DAY, guess + DAY]
 ```
 
 - [ ] **Step 4: Use it in the schedule.** In `schedule.ts`, delete `isTimeZone` and set `timeZone: TimeZoneSchema.meta({ title: "Time zone", input: "timeZone" })`.
-- [ ] **Step 5: The household's time zone.** `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`, and `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`. Nothing parses `HouseholdSchema` from a client today; `fixtures.ts` is its only user. Add a test in `fixtures.test.ts` that it accepts null and refuses `"Mars/Base"`. The schema change goes in this PR, not with the tables (`.claude/rules/workflow.md`).
-- [ ] **Step 6: Run** `npm run build -w @maple/schema && npm test -w @maple/schema && npm test -w @maple/library && npm test -w @maple/web`. Expected: PASS, with no change to the schedule or form tests.
-- [ ] **Step 7: Commit** `feat(schema): time zones and local times`
+- [ ] **Step 5: Run** `npm run build -w @maple/schema && npm test -w @maple/schema && npm test -w @maple/library && npm test -w @maple/web`. Expected: PASS, with no change to the schedule or form tests.
+- [ ] **Step 6: Commit** `feat(schema): time zones and local times`
 
 ### Task 2: The appointment shape
 
@@ -201,13 +199,14 @@ Also assert `timingDates` for a two-day `allDay` and a `timeTbd`.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement** with Task 1's helpers. **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(schema): when an appointment is`
 
-### Task 4: The event and the permissions
+### Task 4: The event, the permissions and the household's time zone
 
 **Files:**
 - Create: `packages/schema/src/calendar/confirmed.ts`, `confirmed.test.ts`
-- Modify: `packages/schema/src/identity/permissions.ts`, `roles.test.ts`
+- Modify: `packages/schema/src/identity/{permissions,member,fixtures}.ts`, `roles.test.ts`, `fixtures.test.ts`
 
 **Interfaces — Produces:**
+- `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`; `Household.timeZone: string | null`
 - `APPOINTMENT_CONFIRMED = "Calendar.Event.Confirmed"`; `AppointmentConfirmedDataSchema`, a strict object `{ appointmentId: uuid, version: positive int }`
 - `createAppointmentConfirmed(ref: { householdId: string; principalId: string; at: Date }, data: AppointmentConfirmedData): CloudEvent`
 - `PERMISSIONS.READ_CALENDAR_HOUSEHOLD` = `"read:calendar@household"`, "See the household's calendar."; `PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD` = `"update:calendar@household"`, "Add, change and cancel things on the household's calendar."
@@ -230,8 +229,10 @@ In `roles.test.ts`, add both permissions to the pinned catalog. The existing tes
 
 `createEvent` accepts this id: `CloudEventSchema.id` is any non-empty string, not a UUID.
 
+The household's time zone: `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`. Nothing parses `HouseholdSchema` from a client today; `fixtures.ts` is its only user. In `fixtures.test.ts`, assert that `HouseholdSchema` accepts a null `timeZone` and refuses `"Mars/Base"`. It goes in this PR, not with the tables (`.claude/rules/workflow.md`).
+
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run** the tests, typecheck and lint for `@maple/schema`, and the tests for `@maple/functions` and `@maple/web`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(schema): the calendar's event and permissions`, with a changeset.
+- [ ] **Step 5: Commit** `feat(schema): the calendar's event, permissions and household time zone`, with a changeset.
 
 ### Task 5: Tables, the household's time zone, and existing parents
 
@@ -239,7 +240,7 @@ In `roles.test.ts`, add both permissions to the pinned catalog. The existing tes
 - Modify: `packages/prisma/prisma/schema.prisma`, `packages/prisma/src/seed.ts`, `packages/prisma/CLAUDE.md`, `packages/identity/src/aws/{accounts,accounts.test}.ts`, `packages/identity/scripts/{aws-deps,add-member}.ts`, `packages/identity/CLAUDE.md`
 - Create: the `appointments` migration, `packages/prisma/src/appointments-migration.int.test.ts`
 
-**Interfaces — Consumes:** `HouseholdSchema.timeZone` (Task 1). **Produces:** the models below; `Household.timeZone String?` in the database.
+**Interfaces — Consumes:** `HouseholdSchema.timeZone` (Task 4). **Produces:** the models below; `Household.timeZone String?` in the database.
 
 - [ ] **Step 1: Add the models**, with the matching relations on `Household`, `Principal` and `Member`
 
