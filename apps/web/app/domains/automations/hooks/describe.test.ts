@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeStart, formatDuration, labelOf } from "./describe";
+import { describeParams, describeStart, formatDuration, labelOf } from "./describe";
 
 const START = "2026-12-12T14:00:00.000Z";
 
@@ -32,4 +32,12 @@ it.each([
   ["event", "getForecast", "getForecast"],
 ] as const)("calls the %s %s %s", (kind, type, label) => {
   expect(labelOf(kind, type)).toBe(label);
+});
+
+it.each([
+  [{ type: "wait", durationMs: 60_000 }, "1 minute"],
+  [{ type: "getForecast", place: "Chicago, IL", units: "fahrenheit" }, "Chicago, IL, fahrenheit"],
+  [{ type: "logNote", text: "hi" }, "hi"],
+])("writes an action's settings in a line: %j", (action, line) => {
+  expect(describeParams(action)).toBe(line);
 });

@@ -7,7 +7,7 @@ The triggers and actions automations are built from, grouped into libraries. Des
 - **An event** is something that can trigger an automation. `settings` is what a person fills in to use it (a time), `data` is what the event carries.
 - **An action** has `params` (what a person fills in), `output` (what `run` returns) and `run(params, ctx)`. It may run more than once: pass `ctx.idempotencyKey` on to any service where that matters. Throw an `Error` whose message a person can read; it is shown in the run log.
 - `wait` has no `run`: the reactor suspends the run itself (`handledByRunner`).
-- **The builder's form comes from the schemas.** Give every field a `title` with `.meta()`, and `input: "time"` or `"timeZone"` where it applies. Use `.overwrite()`, never `.transform()`, which the form cannot read.
+- **The builder's form comes from the schemas.** Give every field a `title` with `.meta()`, and `input: "time"` or `"timeZone"` where it applies. A time to wait is a number of milliseconds with `input: "duration"`: the form asks for a number and a unit. Use `.overwrite()`, never `.transform()`, which the form cannot read.
 - Runs in the browser and on Lambda, so import only `@maple/schema` and `zod`, and use `fetch`.
 - A type is written into every saved automation, so never rename one. A duplicate throws on load.
 - **`weather` uses Open-Meteo's free service**: no key, non-commercial use only, up to 10,000 calls a day. A commercial deployment needs their paid plan. The place a person types is sent to them.

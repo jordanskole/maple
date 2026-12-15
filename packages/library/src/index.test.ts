@@ -29,6 +29,7 @@ describe("the libraries Maple ships", () => {
   });
 
   it("give wait a positive duration", () => {
-    expect(registries.actions.get("wait")?.params.safeParse({ durationMs: 0 }).success).toBe(false);
+    const zero = registries.actions.get("wait")?.params.safeParse({ durationMs: 0 });
+    expect(zero?.error?.issues[0]?.message).toBe("Enter a time longer than 0");
   });
 });

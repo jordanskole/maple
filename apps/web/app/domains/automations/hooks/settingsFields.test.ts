@@ -1,7 +1,7 @@
 import { registries, ScheduleSettingsSchema } from "@maple/library";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { settingsFields, startingValues } from "./settingsFields";
+import { durationFields, settingsFields, startingValues } from "./settingsFields";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -19,7 +19,7 @@ describe("settingsFields", () => {
       { name: "place", title: "Place", description: expect.stringContaining("postcode"), required: true, input: "text" },
       { name: "units", title: "Units", required: false, default: "fahrenheit", input: "select", options: ["fahrenheit", "celsius"] },
     ]);
-    expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", input: "number" }]);
+    expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", title: "How long", input: "duration" }]);
   });
 
   it("can show every trigger and action Maple ships", () => {
@@ -40,5 +40,16 @@ describe("startingValues", () => {
       days: DAYS,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
+  });
+});
+
+describe("durationFields", () => {
+  it("finds the times in milliseconds, without throwing on a field the form can't show", () => {
+    const schema = z.object({ nested: z.object({ a: z.string() }), ms: z.number().meta({ input: "duration" }), text: z.string().meta({ input: "duration" }) });
+    expect(durationFields(schema)).toEqual(["ms"]);
+  });
+
+  it("finds none in a schema JSON Schema can't describe, rather than throwing", () => {
+    expect(durationFields(z.object({ at: z.date(), ms: z.number().meta({ input: "duration" }) }))).toEqual([]);
   });
 });
