@@ -1,5 +1,12 @@
 # @maple/datasets
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [4413a27]
+  - @maple/schema@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes
