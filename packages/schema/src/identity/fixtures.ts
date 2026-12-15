@@ -8,6 +8,7 @@ import type { StarterRoleName } from "./roles.js";
 export const PLACEHOLDER_HOUSEHOLD: Household = {
   id: "01a252f3-3400-7fb3-b858-0450ca74b43e",
   name: "Placeholder Household",
+  timeZone: "America/Detroit",
 };
 
 const householdId = PLACEHOLDER_HOUSEHOLD.id;

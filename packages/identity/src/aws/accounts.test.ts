@@ -49,13 +49,14 @@ function fakes() {
   const memberDeps: MemberDeps = {
     isRemoved: async (householdId, displayName) => removed.has(`${householdId}/${displayName}`),
     roleExists: async (householdId, name) => (roleNames.get(householdId) ?? []).includes(name),
-    findOrCreateHousehold: async ({ householdId, newHousehold }) => {
+    findOrCreateHousehold: async ({ householdId, newHousehold, timeZone }) => {
       if (householdId) {
         if (!households.has(householdId)) throw new Error("no such household");
         return householdId;
       }
       const created = id();
       households.set(created, newHousehold!);
+      zones.set(created, timeZone!);
       roleNames.set(created, ["parent", "kid"]);
       return created;
     },
@@ -70,6 +71,7 @@ function fakes() {
   return { accounts, memberDeps, pool: real, calls, passwords, failures, members, households, removed, users: () => real.list() };
 }
 
+const zones = new Map<string, string>();
 const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
 const MEMBER = "00000000-0000-7000-8000-0000000000aa";
 
@@ -123,6 +125,35 @@ describe("addMember", () => {
     expect(members).toHaveLength(1);
   });
 
+  it("a new household needs a time zone, and gets the one given", async () => {
+    const { accounts, memberDeps, households, users, members } = fakes();
+    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home" };
+    await expect(addMember(accounts, memberDeps, input)).rejects.toThrow(/--time-zone/);
+    expect(households.size).toBe(1);
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+    await addMember(accounts, memberDeps, { ...input, timeZone: "America/Chicago" });
+    expect(zones.get([...households.keys()].at(-1)!)).toBe("America/Chicago");
+  });
+
+  it("a time zone with --household is refused, since the household already has its own", async () => {
+    const { accounts, memberDeps, users, members } = fakes();
+    await expect(addMember(accounts, memberDeps, { ...parentInput, timeZone: "America/Chicago" })).rejects.toThrow(
+      /--time-zone/,
+    );
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+  });
+
+  it("a time zone that is not one creates nothing", async () => {
+    const { accounts, memberDeps, households, users, members } = fakes();
+    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home", timeZone: "Mars/Base" };
+    await expect(addMember(accounts, memberDeps, input)).rejects.toThrow(/Mars\/Base/);
+    expect(households.size).toBe(1);
+    expect(await users()).toHaveLength(0);
+    expect(members).toHaveLength(0);
+  });
+
   it("a role name that is not a starter role with --new-household creates nothing", async () => {
     const { accounts, memberDeps, households, users, members } = fakes();
     const input = { name: "Parent A", roleName: "parnet", username: "parent-a", newHousehold: "Home" };
@@ -143,7 +174,7 @@ describe("addMember", () => {
 
   it("re-run with --new-household creates no second household or member", async () => {
     const { accounts, memberDeps, members, households, users } = fakes();
-    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home" };
+    const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home", timeZone: "America/Detroit" };
     const first = await addMember(accounts, memberDeps, input);
     const again = await addMember(accounts, memberDeps, input);
     expect(again).toEqual({ memberId: first.memberId, repaired: false });

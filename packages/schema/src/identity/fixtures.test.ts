@@ -10,6 +10,12 @@ describe("placeholder household", () => {
     expect(PLACEHOLDER_HOUSEHOLD.id).toMatch(UUID_V7);
   });
 
+  it("has a time zone, and a household may have none yet but never a made-up one", () => {
+    expect(PLACEHOLDER_HOUSEHOLD.timeZone).toBe("America/Detroit");
+    expect(HouseholdSchema.safeParse({ ...PLACEHOLDER_HOUSEHOLD, timeZone: null }).success).toBe(true);
+    expect(HouseholdSchema.safeParse({ ...PLACEHOLDER_HOUSEHOLD, timeZone: "Mars/Base" }).success).toBe(false);
+  });
+
   it("has the five placeholder members, in order", () => {
     expect(PLACEHOLDER_MEMBERS.map((member) => member.displayName)).toEqual([
       "Parent A",

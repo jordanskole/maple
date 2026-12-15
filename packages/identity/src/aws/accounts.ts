@@ -1,4 +1,4 @@
-import { STARTER_ROLES } from "@maple/schema";
+import { isTimeZone, STARTER_ROLES } from "@maple/schema";
 
 /** A Cognito account. `username` is the generated UUID nobody types; people sign in with preferred_username or email. */
 export type CognitoUser = { username: string; sub: string; preferredUsername: string | null };
@@ -157,13 +157,15 @@ export interface MemberDeps {
   /** Whether the household has a role with this name. */
   roleExists(householdId: string, roleName: string): Promise<boolean>;
   /** An existing household, or a new one created together with its starter roles in one transaction. */
-  findOrCreateHousehold(input: { householdId?: string; newHousehold?: string }): Promise<string>;
+  findOrCreateHousehold(input: { householdId?: string; newHousehold?: string; timeZone?: string }): Promise<string>;
   findOrCreateMember(input: { householdId: string; displayName: string; roleName: string }): Promise<string>;
 }
 
 export type AddMemberInput = {
   householdId?: string;
   newHousehold?: string;
+  /** IANA zone for a new household, such as America/Detroit. Required with `newHousehold`, refused with `householdId`. */
+  timeZone?: string;
   name: string;
   roleName: string;
   username: string;
@@ -183,6 +185,13 @@ export async function addMember(
   if (!input.householdId === !input.newHousehold) throw new Error("Give exactly one of --household or --new-household");
   if (input.newHousehold && !Object.hasOwn(STARTER_ROLES, input.roleName)) {
     throw new Error(`A new household starts with the roles ${Object.keys(STARTER_ROLES).join(", ")}, not ${input.roleName}`);
+  }
+  if (input.householdId && input.timeZone !== undefined) {
+    throw new Error("--time-zone is only for --new-household: an existing household keeps its own");
+  }
+  if (input.newHousehold) {
+    if (input.timeZone === undefined) throw new Error("A new household needs --time-zone, such as America/Detroit");
+    if (!isTimeZone(input.timeZone)) throw new Error(`${input.timeZone} is not a time zone; use a name such as America/Detroit`);
   }
   const username = input.username.toLowerCase();
   const email = input.email?.toLowerCase();

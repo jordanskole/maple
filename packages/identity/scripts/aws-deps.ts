@@ -53,14 +53,14 @@ export async function awsAccountDeps(): Promise<{ accounts: Accounts; members: M
       isRemoved: async (householdId, displayName) =>
         (await prisma.member.count({ where: { householdId, displayName, removedAt: { not: null } } })) > 0,
       roleExists: async (householdId, name) => (await prisma.role.count({ where: { householdId, name } })) > 0,
-      findOrCreateHousehold: async ({ householdId, newHousehold }) => {
+      findOrCreateHousehold: async ({ householdId, newHousehold, timeZone }) => {
         if (householdId) {
           const found = await prisma.household.findUnique({ where: { id: householdId } });
           if (!found) throw new Error(`There is no household ${householdId}`);
           return found.id;
         }
         return prisma.$transaction(async (tx) => {
-          const created = await tx.household.create({ data: { name: newHousehold! } });
+          const created = await tx.household.create({ data: { name: newHousehold!, timeZone: timeZone! } });
           await ensureStarterRoles(tx, created.id);
           return created.id;
         });
