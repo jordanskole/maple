@@ -29,6 +29,7 @@ describe("timing", () => {
     timed,
     { ...timed, end: null },
     { ...timed, start: "2026-12-18T20:00", end: "2026-12-19T09:00" }, // an overnight field trip
+    { ...timed, start: "2026-11-01T01:30", end: "2026-11-01T01:45" }, // the clock repeats this hour: the first one
     { kind: "timeTbd", date: "2026-12-18", timeZone: zone },
   ])("takes %j", (t) => expect(TimingSchema.parse(t)).toEqual(t));
 
@@ -40,6 +41,10 @@ describe("timing", () => {
     { ...timed, timeZone: "Mars/Base" },
     { ...timed, start: "2026-03-08T02:30", end: null }, // skipped by the clock change
     { ...timed, start: "2026-03-08T01:00", end: "2026-03-08T02:30" },
+    { ...timed, start: "2026-12-18T18:30:00" }, // seconds
+    { ...timed, start: "2026-12-18T18:30Z" }, // a UTC time, not a wall-clock one
+    { ...timed, end: "2026-12-18T19:30:00" },
+    { kind: "timeTbd", date: "2026-12-18", timeZone: "Mars/Base" },
   ])("refuses %j", (t) => expect(TimingSchema.safeParse(t).success).toBe(false));
 
   it("says the clock skips a time, on the field that has it", () => {
@@ -58,6 +63,16 @@ describe("an appointment", () => {
   });
   it.each(["javascript:alert(1)", "not a link"])("refuses the link %s", (url) =>
     expect(AppointmentContentSchema.safeParse({ ...concert, url }).success).toBe(false));
+  it.each([
+    ["title", "x".repeat(201)],
+    ["location", "x".repeat(501)],
+    ["description", "x".repeat(10_001)],
+  ])("refuses a %s that is too long", (field, value) =>
+    expect(AppointmentContentSchema.safeParse({ ...concert, [field]: value }).success).toBe(false));
+  it("takes text at the longest allowed", () =>
+    expect(AppointmentContentSchema.safeParse({
+      ...concert, title: "x".repeat(200), location: "x".repeat(500), description: "x".repeat(10_000),
+    }).success).toBe(true));
   it("refuses a blank title", () =>
     expect(AppointmentContentSchema.safeParse({ ...concert, title: "  " }).success).toBe(false));
   it("trims the title", () =>

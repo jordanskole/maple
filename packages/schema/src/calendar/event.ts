@@ -31,7 +31,9 @@ export const TimedTimingSchema = z
     if (!isTimeZone(t.timeZone)) return;
     for (const field of ["start", "end"] as const) {
       const local = t[field];
-      if (local !== null && localToUtc(local, t.timeZone) === null) ctx.addIssue({ code: "custom", message: SKIPPED, path: [field] });
+      // A malformed time already has its own issue, and Zod still runs this refinement.
+      if (local === null || !LocalDateTimeSchema.safeParse(local).success) continue;
+      if (localToUtc(local, t.timeZone) === null) ctx.addIssue({ code: "custom", message: SKIPPED, path: [field] });
     }
   });
 
@@ -51,7 +53,11 @@ export const SchoolEventExtSchema = z.object({
   parentAttendance: z.enum(["required", "optional", "none", "unknown"]),
 });
 
-/** Typed, namespaced extensions (JSCalendar's vendor properties, done as Zod). */
+/**
+ * Typed, namespaced extensions (JSCalendar's vendor properties, done as Zod).
+ * Not strict, like the appointment itself: a key added later is dropped by older readers, not refused.
+ * The timings are strict so one kind's fields cannot ride on another; a new need there is a new `kind`.
+ */
 export const ExtensionsSchema = z.object({
   school: SchoolEventExtSchema.optional(),
 });
@@ -65,10 +71,10 @@ export const CalendarEventSchema = z.object({
   id: z.uuid(),
   /** Version number, starting at 1. */
   version: z.number().int().positive(),
-  /** Plain text, as are `description` and `location`. */
-  title: z.string().trim().min(1),
-  description: z.string().nullable(),
-  location: z.string().nullable(),
+  /** Plain text, as are `description` and `location`. Limits are set now: stored versions are kept for good. */
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(10_000).nullable(),
+  location: z.string().max(500).nullable(),
   /** Web links only: a `javascript:` link from mail is refused. */
   url: z.url({ protocol: /^https?$/ }).nullable(),
   timing: TimingSchema,
