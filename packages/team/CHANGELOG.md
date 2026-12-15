@@ -1,5 +1,14 @@
 # @maple/team
 
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [6bddfdb]
+- Updated dependencies [8c3f2e9]
+- Updated dependencies [74ae031]
+  - @maple/schema@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
