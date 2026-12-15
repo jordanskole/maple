@@ -147,6 +147,11 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     expect(await versionsIn(h)).toBe(0);
     expect(await prisma.appointment.count({ where: { householdId: h.id } })).toBe(0);
   });
+  it("treats a stored zone that is not a real zone like no zone, and writes nothing", async () => {
+    const h = await newHousehold("Mars/Base");
+    await expect(add(h, concert(h))).rejects.toBeInstanceOf(HouseholdNeedsTimeZone);
+    expect(await versionsIn(h)).toBe(0);
+  });
   describe("listing", () => {
     const at = (h: Household, title: string, timing: AppointmentContent["timing"], status: AppointmentStatus = "confirmed") =>
       add(h, { ...concert(h), title, timing, status }).then((saved) => saved.appointment);
@@ -200,6 +205,12 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
       ]);
     });
 
+    it("lists nothing, rather than failing, for a household whose stored zone is not a real zone", async () => {
+      const h = await newHousehold();
+      await at(h, "Winter break", { kind: "allDay", start: "2026-12-22", endInclusive: "2027-01-02" });
+      await prisma.household.update({ where: { id: h.id }, data: { timeZone: "Mars/Base" } });
+      expect(await listAppointments(prisma, h.id, { from: "2026-12-22", to: "2026-12-22" })).toEqual([]);
+    });
     it("never lists another household's appointments", async () => {
       const h = await newHousehold();
       const other = await newHousehold();

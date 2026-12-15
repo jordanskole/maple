@@ -12,7 +12,8 @@ try {
   await prisma.household.upsert({
     where: { id: PLACEHOLDER_HOUSEHOLD.id },
     create: PLACEHOLDER_HOUSEHOLD,
-    update: {},
+    // A household from before calendars has no zone, and holds no appointments until it does.
+    update: { timeZone: PLACEHOLDER_HOUSEHOLD.timeZone },
   });
   await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
   for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);

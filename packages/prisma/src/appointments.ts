@@ -2,12 +2,19 @@ import {
   AppointmentContentSchema,
   AppointmentSchema,
   timingDates,
+  TimeZoneSchema,
   toUtcRange,
   type AppointmentContent,
   type AppointmentStatus,
   type Appointment,
 } from "@maple/schema";
 import { Prisma, type PrismaClient } from "./generated/client.js";
+
+/** The household's zone, read through the schema: a stored value this runtime doesn't know counts as none. */
+function householdZone(stored: string | null): string | null {
+  const parsed = TimeZoneSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
 
 /** Someone saved a newer version of the appointment first: read it again and redo the change on that. */
 export class AppointmentConflict extends Error {
@@ -59,7 +66,7 @@ const asDate = (local: string) => new Date(`${local}T00:00:00Z`);
 /**
  * Add an appointment, or change one by writing its next version. `becameConfirmed`
  * is true when this version is confirmed and the one before it, if any, was not:
- * the caller emits `Calendar.Event.Confirmed` then. The caller checks permissions.
+ * the caller emits `Calendar.Appointment.Confirmed` then. The caller checks permissions.
  *
  * Throws `HouseholdNeedsTimeZone` for a household with no zone, `AppointmentConflict`
  * when the change was made from a version that is no longer the latest, and an
@@ -79,7 +86,7 @@ export async function saveAppointment(
     return await prisma.$transaction(async (tx) => {
       const household = await tx.household.findUnique({ where: { id: householdId } });
       if (!household) throw new Error(`There is no household ${householdId}`);
-      if (household.timeZone === null) throw new HouseholdNeedsTimeZone();
+      if (householdZone(household.timeZone) === null) throw new HouseholdNeedsTimeZone();
 
       const creator = await tx.principal.count({ where: { id: input.createdById, householdId } });
       if (creator === 0) throw new Error("Whoever saves an appointment must be in its household");
@@ -87,7 +94,7 @@ export async function saveAppointment(
       if (members !== memberIds.length) throw new Error("Everyone an appointment is about must be in its household");
 
       let appointmentId: string;
-      let previousStatus: string | null = null;
+      let previousStatus: AppointmentStatus | null = null;
       let version = 1;
       if (change) {
         // Changes to one appointment take turns, so each compares against the latest version.
@@ -162,8 +169,8 @@ export async function listAppointments(
 ): Promise<Appointment[]> {
   const household = await prisma.household.findUnique({ where: { id: householdId }, select: { timeZone: true } });
   // A household with no zone holds no appointments.
-  if (!household?.timeZone) return [];
-  const householdTimeZone = household.timeZone;
+  const householdTimeZone = householdZone(household?.timeZone ?? null);
+  if (householdTimeZone === null) return [];
   const statuses = range.statuses ?? ["confirmed"];
   const from = asDate(range.from);
   const to = asDate(range.to);
@@ -200,7 +207,8 @@ export async function listAppointments(
       (a, b) =>
         a.start - b.start ||
         KIND_ORDER[a.event.timing.kind] - KIND_ORDER[b.event.timing.kind] ||
-        a.event.title.localeCompare(b.event.title),
+        // A fixed locale, so the order is the same on a laptop and on Lambda.
+        a.event.title.localeCompare(b.event.title, "en"),
     )
     .map((l) => l.event);
 }

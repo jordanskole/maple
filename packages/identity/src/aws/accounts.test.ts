@@ -41,6 +41,7 @@ function fakes() {
   const accounts: Accounts = { store, links, generatePassword: () => "Generated-Pass-1" };
 
   const households = new Map<string, string>([[PLACEHOLDER_HOUSEHOLD.id, PLACEHOLDER_HOUSEHOLD.name]]);
+  const zones = new Map<string, string>();
   const roleNames = new Map<string, string[]>([[PLACEHOLDER_HOUSEHOLD.id, ["parent", "kid"]]]);
   const members: { id: string; householdId: string; displayName: string; roleName: string }[] = [];
   let next = 0;
@@ -49,14 +50,14 @@ function fakes() {
   const memberDeps: MemberDeps = {
     isRemoved: async (householdId, displayName) => removed.has(`${householdId}/${displayName}`),
     roleExists: async (householdId, name) => (roleNames.get(householdId) ?? []).includes(name),
-    findOrCreateHousehold: async ({ householdId, newHousehold, timeZone }) => {
-      if (householdId) {
-        if (!households.has(householdId)) throw new Error("no such household");
-        return householdId;
+    findOrCreateHousehold: async (choice) => {
+      if ("householdId" in choice) {
+        if (!households.has(choice.householdId)) throw new Error("no such household");
+        return choice.householdId;
       }
       const created = id();
-      households.set(created, newHousehold!);
-      zones.set(created, timeZone!);
+      households.set(created, choice.newHousehold);
+      zones.set(created, choice.timeZone);
       roleNames.set(created, ["parent", "kid"]);
       return created;
     },
@@ -68,10 +69,10 @@ function fakes() {
       return member.id;
     },
   };
-  return { accounts, memberDeps, pool: real, calls, passwords, failures, members, households, removed, users: () => real.list() };
+  return {
+    accounts, memberDeps, pool: real, calls, passwords, failures, members, households, zones, removed, users: () => real.list(),
+  };
 }
-
-const zones = new Map<string, string>();
 const parentInput = { householdId: PLACEHOLDER_HOUSEHOLD.id, name: "Parent A", roleName: "parent", username: "parent-a" };
 const MEMBER = "00000000-0000-7000-8000-0000000000aa";
 
@@ -126,7 +127,7 @@ describe("addMember", () => {
   });
 
   it("a new household needs a time zone, and gets the one given", async () => {
-    const { accounts, memberDeps, households, users, members } = fakes();
+    const { accounts, memberDeps, households, zones, users, members } = fakes();
     const input = { name: "Parent A", roleName: "parent", username: "parent-a", newHousehold: "Home" };
     await expect(addMember(accounts, memberDeps, input)).rejects.toThrow(/--time-zone/);
     expect(households.size).toBe(1);

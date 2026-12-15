@@ -16,6 +16,11 @@ describe("placeholder household", () => {
     expect(HouseholdSchema.safeParse({ ...PLACEHOLDER_HOUSEHOLD, timeZone: "Mars/Base" }).success).toBe(false);
   });
 
+  it("says no zone with null, never by leaving the key out", () => {
+    const { timeZone: _, ...withoutZone } = PLACEHOLDER_HOUSEHOLD;
+    expect(HouseholdSchema.safeParse(withoutZone).success).toBe(false);
+  });
+
   it("has the five placeholder members, in order", () => {
     expect(PLACEHOLDER_MEMBERS.map((member) => member.displayName)).toEqual([
       "Parent A",
