@@ -206,7 +206,7 @@ Also assert `timingDates` for a two-day `allDay` and a `timeTbd`.
 - Modify: `packages/schema/src/identity/permissions.ts`, `roles.test.ts`
 
 **Interfaces — Produces:**
-- `APPOINTMENT_CONFIRMED = "Calendar.Appointment.Confirmed"`; `AppointmentConfirmedDataSchema`, a strict object `{ appointmentId: uuid, version: positive int }`
+- `APPOINTMENT_CONFIRMED = "Calendar.Appointment.Confirmed"`; `AppointmentConfirmedDataSchema`, a plain (not strict) object `{ appointmentId: uuid, version: positive int }`: extra keys are dropped
 - `createAppointmentConfirmed(ref: { householdId: string; principalId: string; at: Date }, data: AppointmentConfirmedData): CloudEvent`
 - `PERMISSIONS.READ_CALENDAR_HOUSEHOLD` = `"read:calendar@household"`, "See the household's calendar."; `PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD` = `"update:calendar@household"`, "Add, change and cancel things on the household's calendar."
 
@@ -220,8 +220,8 @@ it("is a CloudEvent that says which appointment, and nothing about it", () =>
     source: `/households/${householdId}/appointments/${appointmentId}`,
     type: "Calendar.Appointment.Confirmed", subject: appointmentId, time: "2026-12-12T14:00:00.000Z",
     householdid: householdId, principalid: principalId, data: { appointmentId, version: 2 } }));
-it("refuses anything but ids", () =>
-  expect(AppointmentConfirmedDataSchema.safeParse({ appointmentId, version: 2, title: "Concert" }).success).toBe(false));
+it("drops anything but ids", () =>
+  expect(AppointmentConfirmedDataSchema.parse({ appointmentId, version: 2, title: "Concert" })).toEqual({ appointmentId, version: 2 }));
 ```
 
 In `roles.test.ts`, add both permissions to the pinned catalog. The existing tests then check that parents get them, kids do not, and each has a description.

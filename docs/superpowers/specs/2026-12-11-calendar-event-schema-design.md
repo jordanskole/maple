@@ -181,7 +181,7 @@ In `packages/schema` (unit, no network):
 - `timed` crossing midnight (an overnight field trip) round-trips.
 - `isTimeZone` behaves the same for schedules after the move.
 - A zone other than `America/Detroit` (e.g. `America/Los_Angeles`) works end to end.
-- `Calendar.Appointment.Confirmed` is described as a trigger, and its data accepts ids only. It joins `libraries` in the change that first emits it.
+- `Calendar.Appointment.Confirmed` is described as a trigger, and its data holds ids only: other keys are dropped, not refused, so it can gain a field. It joins `libraries` in the change that first emits it.
 
 ## Predictions and observations (later; not slice one)
 

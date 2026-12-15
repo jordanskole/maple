@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   REMOVE_MEMBER_HOUSEHOLD: "remove:member@household",
   ASSIGN_ROLE_HOUSEHOLD: "assign:role@household",
   READ_CALENDAR_HOUSEHOLD: "read:calendar@household",
+  // One permission for adding, changing and cancelling, on purpose (calendar event spec); the approval flow may split it.
   UPDATE_CALENDAR_HOUSEHOLD: "update:calendar@household",
 } as const;
 

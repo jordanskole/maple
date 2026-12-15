@@ -17,6 +17,8 @@ export type AppointmentConfirmedData = z.infer<typeof AppointmentConfirmedDataSc
 /**
  * The event for one confirmed version. Its id comes from the appointment and the
  * version, so sending it again for the same version starts no second run.
+ * `ref.at` is when that version was saved, never "now": the event store files an event
+ * by its time, so a retry with a later time would be stored a second time.
  */
 export function createAppointmentConfirmed(
   ref: { householdId: string; principalId: string; at: Date },
