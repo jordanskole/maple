@@ -13,6 +13,9 @@ export const PERMISSIONS = {
   UPDATE_MEMBER_HOUSEHOLD: "update:member@household",
   REMOVE_MEMBER_HOUSEHOLD: "remove:member@household",
   ASSIGN_ROLE_HOUSEHOLD: "assign:role@household",
+  READ_CALENDAR_HOUSEHOLD: "read:calendar@household",
+  // One permission for adding, changing and cancelling, on purpose (calendar event spec); the approval flow may split it.
+  UPDATE_CALENDAR_HOUSEHOLD: "update:calendar@household",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -26,4 +29,6 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "update:member@household": "Change a person's name or username, or reset their password.",
   "remove:member@household": "Remove or restore a person.",
   "assign:role@household": "Change which roles a person holds.",
+  "read:calendar@household": "See the household's calendar.",
+  "update:calendar@household": "Add, change and cancel things on the household's calendar.",
 };

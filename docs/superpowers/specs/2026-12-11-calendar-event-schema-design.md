@@ -152,7 +152,7 @@ Calendar events are CloudEvents made with `createEvent`. The household is in the
 
 | Type | `data` | Emitted when |
 | --- | --- | --- |
-| `Calendar.Event.Confirmed` | `{ appointmentId, version }` | An appointment becomes confirmed: a parent approves an extracted one, or someone adds one themselves |
+| `Calendar.Appointment.Confirmed` | `{ appointmentId, version }` | An appointment becomes confirmed: a parent approves an extracted one, or someone adds one themselves |
 
 **Ids only.** The run log keeps a trigger's data, each action's result and any error for good, so none of them may hold a title, description or location. Whoever needs the details looks them up by id, with their own permissions.
 
@@ -167,7 +167,7 @@ Calendar events are CloudEvents made with `createEvent`. The household is in the
 
 Jordan approved the recommended answers (2026-12-12).
 
-1. **Unapproved appointments.** Recommended: an extracted appointment is stored as `tentative`. Approving it records a new version, `confirmed`. One a person adds in the app is `confirmed` from the start. Either way, becoming confirmed emits `Calendar.Event.Confirmed`. Anything that lists appointments shows confirmed ones unless asked for the rest.
+1. **Unapproved appointments.** Recommended: an extracted appointment is stored as `tentative`. Approving it records a new version, `confirmed`. One a person adds in the app is `confirmed` from the start. Either way, becoming confirmed emits `Calendar.Appointment.Confirmed`. Anything that lists appointments shows confirmed ones unless asked for the rest.
 2. **Where appointment versions live.** Recommended: Postgres. They are small, heavily linked and read constantly. `open-questions/data-store.md` still has this open, and with no outside calendar, maple's own copy is the only one.
 3. **How a calendar event starts an automation.** (a) Whatever emits it starts the matching automations directly, as schedules and "Run now" do (recommended: prompt, and the database sleeps between runs). (b) Turn on the 10-minute poller: up to 10 minutes late, and it keeps Neon awake.
 
@@ -181,7 +181,7 @@ In `packages/schema` (unit, no network):
 - `timed` crossing midnight (an overnight field trip) round-trips.
 - `isTimeZone` behaves the same for schedules after the move.
 - A zone other than `America/Detroit` (e.g. `America/Los_Angeles`) works end to end.
-- `Calendar.Event.Confirmed` is described as a trigger, and its data accepts ids only. It joins `libraries` in the change that first emits it.
+- `Calendar.Appointment.Confirmed` is described as a trigger, and its data holds ids only: other keys are dropped, not refused, so it can gain a field. It joins `libraries` in the change that first emits it.
 
 ## Predictions and observations (later; not slice one)
 
@@ -211,8 +211,8 @@ In order (Jordan, 2026-12-12):
 - `VALARM` reminders, tied to the planned nag levels on tasks.
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
-- An outbox for `Calendar.Event.Confirmed`, written in the same transaction as the version, before the calendar API installs the trigger. Without it, a crash between the save and the emit loses the event.
-- An event for every new version of a confirmed appointment (for example `Calendar.Event.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Event.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
+- An outbox for `Calendar.Appointment.Confirmed`, written in the same transaction as the version, before the calendar API installs the trigger. Without it, a crash between the save and the emit loses the event.
+- An event for every new version of a confirmed appointment (for example `Calendar.Event.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Appointment.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
 
 ## Changed while planning (2026-12-14)
 

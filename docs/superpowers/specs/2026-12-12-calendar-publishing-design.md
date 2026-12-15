@@ -98,7 +98,7 @@ Push rule for the calendar service:
 
 **Ids only.** The run log keeps a trigger's data, each action's result and any error for good. So none of them may hold a title, description, location or calendar URL, and the service's error messages follow the same rule. Whoever needs the details looks them up by id, with their own permissions.
 
-`Calendar.Event.Confirmed` (event spec) triggers the write. Its `appointmentId` is the entry id. **Open:** it fires only when an appointment becomes confirmed, so a moved time or a cancellation would never reach iCloud or Skylight. This needs the event for every new version that the event spec lists under "Later" before it is built.
+`Calendar.Appointment.Confirmed` (event spec) triggers the write. Its `appointmentId` is the entry id. **Open:** it fires only when an appointment becomes confirmed, so a moved time or a cancellation would never reach iCloud or Skylight. This needs the event for every new version that the event spec lists under "Later" before it is built.
 
 ### 5. Publishing day facts
 
@@ -183,6 +183,6 @@ In the calendar service (integration, against a recorded or local CalDAV server 
 
 ## Left to the builder
 
-- What starts a `DayPublication` write. `Calendar.Event.Confirmed` starts an appointment's; day publications need their own trigger, probably `Calendar.Day.Changed` from the day calendars spec. Settle it when this is picked up.
+- What starts a `DayPublication` write. `Calendar.Appointment.Confirmed` starts an appointment's; day publications need their own trigger, probably `Calendar.Day.Changed` from the day calendars spec. Settle it when this is picked up.
 - `ical.js` vs `ical-generator` (must generate `VTIMEZONE`).
 - How the calendar service is split into functions.
