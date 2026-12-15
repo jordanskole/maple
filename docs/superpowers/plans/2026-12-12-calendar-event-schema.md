@@ -43,7 +43,7 @@
 | --- | --- |
 | `packages/schema/src/calendar/time-zone.ts` | `isTimeZone`, `TimeZoneSchema` |
 | `packages/schema/src/calendar/local-time.ts` | Local dates and times, and turning them into instants |
-| `packages/schema/src/calendar/event.ts` | `TimingSchema`, `CalendarEventSchema` |
+| `packages/schema/src/calendar/event.ts` | `TimingSchema`, `AppointmentSchema` |
 | `packages/schema/src/calendar/range.ts` | `toUtcRange`, `timingDates` |
 | `packages/schema/src/calendar/confirmed.ts` | The `Calendar.Event.Confirmed` event |
 | `packages/schema/src/calendar/{index.ts,CLAUDE.md}` | Exports; rules for the folder |
@@ -128,7 +128,7 @@ const found = [guess - DAY, guess + DAY]
 
 **Interfaces:**
 - Consumes: Task 1; `MemberIdSchema`
-- Produces: `AllDayTimingSchema`, `TimedTimingSchema`, `TimeTbdTimingSchema`, `TimingSchema`, `SchoolEventExtSchema`, `ExtensionsSchema`, `AppointmentStatusSchema`, `CalendarEventSchema`, `AppointmentContentSchema` (a `CalendarEvent` without `id` and `version`), and the types `Timing`, `AppointmentStatus`, `CalendarEvent`, `AppointmentContent`
+- Produces: `AllDayTimingSchema`, `TimedTimingSchema`, `TimeTbdTimingSchema`, `TimingSchema`, `SchoolEventExtSchema`, `AppointmentExtensionsSchema`, `AppointmentStatusSchema`, `AppointmentSchema`, `AppointmentContentSchema` (an `Appointment` without `id` and `version`), and the types `Timing`, `AppointmentStatus`, `Appointment`, `AppointmentContent`
 
 - [ ] **Step 1: Write the failing tests**, with `const zone = "America/Detroit"`
 
@@ -321,8 +321,8 @@ export type SaveAppointment = {
   change?: { id: string; fromVersion: number };
 };
 /** `becameConfirmed` is true when this version is confirmed and the one before it, if any, was not. */
-export function saveAppointment(prisma: PrismaClient, input: SaveAppointment): Promise<{ appointment: CalendarEvent; becameConfirmed: boolean }>;
-export function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<CalendarEvent | null>;
+export function saveAppointment(prisma: PrismaClient, input: SaveAppointment): Promise<{ appointment: Appointment; becameConfirmed: boolean }>;
+export function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<Appointment | null>;
 ```
 
 The caller checks permissions, and emits `Calendar.Event.Confirmed` when `becameConfirmed` is true. **Accepted gap for this slice:** the save and the emit are not one step, so a crash between them loses the event, and nothing can recompute `becameConfirmed` later. Nothing emits it yet. Before the calendar API installs the trigger, give the emit something to retry from: an outbox row written in the save's transaction, read by a sender that uses the event's fixed id.
@@ -337,7 +337,7 @@ The caller checks permissions, and emits `Calendar.Event.Confirmed` when `became
   - Invalid content (`end` before `start`) throws, and nothing is written.
   - A household whose `timeZone` is null: adding rejects with `HouseholdNeedsTimeZone`, and nothing is written.
 - [ ] **Step 2: Run** `npm test -w @maple/prisma`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Parse `content` first. In one transaction, read the household and refuse a null `timeZone`; lock the `Appointment` row with `SELECT … FOR UPDATE` filtered by household, so changes to one appointment take turns; then compare the latest version with `fromVersion`. `startDate` and `endDate` come from `timingDates`. Rows are read back through `CalendarEventSchema`.
+- [ ] **Step 3: Implement.** Parse `content` first. In one transaction, read the household and refuse a null `timeZone`; lock the `Appointment` row with `SELECT … FOR UPDATE` filtered by household, so changes to one appointment take turns; then compare the latest version with `fromVersion`. `startDate` and `endDate` come from `timingDates`. Rows are read back through `AppointmentSchema`.
 - [ ] **Step 4: Run.** Expected: PASS. **Step 5: Commit** `feat(prisma): save appointments as versions`
 
 ### Task 7: List appointments
@@ -351,7 +351,7 @@ The caller checks permissions, and emits `Calendar.Event.Confirmed` when `became
 export function listAppointments(
   prisma: PrismaClient, householdId: string,
   range: { from: string; to: string; statuses?: readonly AppointmentStatus[] },
-): Promise<CalendarEvent[]>;
+): Promise<Appointment[]>;
 ```
 
 - [ ] **Step 1: Write the failing tests**
