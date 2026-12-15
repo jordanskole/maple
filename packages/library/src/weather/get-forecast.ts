@@ -13,6 +13,7 @@ function placeName({ name, admin1, country }: Place): string {
 
 export const getForecast = defineAction({
   type: "getForecast",
+  label: "Get the forecast",
   description: "Today's forecast for a place. Weather data by Open-Meteo.com (CC BY 4.0).",
   params: z.object({
     place: z.string().trim().min(1, "Enter a place").max(100).meta({ title: "Place", description: "A town, “town, state” or postcode. It is sent to Open-Meteo.com." }),

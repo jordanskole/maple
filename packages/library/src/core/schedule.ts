@@ -51,6 +51,7 @@ export function describeSchedule({ time, days, timeZone }: ScheduleSettings): st
 /** Addressed to one automation, so it never goes in the shared event store. */
 export const scheduleFired = defineEvent({
   type: "Core.Schedule.Fired",
+  label: "On a schedule",
   description: "At a set time, on the days you choose.",
   data: z.object({ scheduledAt: z.iso.datetime(), manual: z.boolean() }),
   settings: ScheduleSettingsSchema,

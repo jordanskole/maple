@@ -3,6 +3,7 @@
 The triggers and actions automations are built from, grouped into libraries. Design: `docs/superpowers/specs/2026-12-12-automation-library-design.md`.
 
 - **A library is data plus functions**: `{ name, events, actions }` (`Library` in `@maple/schema`). No lifecycle, no base classes, no injection. Installing one is adding it to `libraries` in `src/index.ts`.
+- **Every event and action has a `label`**, what people see instead of its type: short, in sentence case, and an action's starts with a verb ("Get the forecast").
 - **An event** is something that can trigger an automation. `settings` is what a person fills in to use it (a time), `data` is what the event carries.
 - **An action** has `params` (what a person fills in), `output` (what `run` returns) and `run(params, ctx)`. It may run more than once: pass `ctx.idempotencyKey` on to any service where that matters. Throw an `Error` whose message a person can read; it is shown in the run log.
 - `wait` has no `run`: the reactor suspends the run itself (`handledByRunner`).

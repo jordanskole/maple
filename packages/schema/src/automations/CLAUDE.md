@@ -23,6 +23,7 @@ Planned extension: await (wait for an event such as an approval), condition and 
 
 A `Library` is `{ name, events, actions }`: data plus functions, nothing else. This folder defines the format (`library.ts`); the ones Maple ships are in `@maple/library`. `createRegistries(libraries)` collects them and throws on a duplicate type, or on an action that could not run.
 
+- Every event and action has a `label`, what people see: short, in sentence case, and an action's starts with a verb. `createRegistries` throws on a blank one. The app shows it instead of the type.
 - An event (`defineEvent`) has `data`, what the event carries, and may have `settings`, what a person fills in to use it as a trigger.
 - An action (`defineAction`) has `params`, and either `run` with an `output` schema, or `handledByRunner` when the reactor does it itself (`wait`).
 - Test-only entries never go in a shipped library: the runner keeps its own (`apps/durable-functions/src/test-entries.ts`), and unit tests build theirs (`test-fixtures.ts`).
