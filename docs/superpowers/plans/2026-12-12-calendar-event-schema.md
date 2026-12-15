@@ -324,7 +324,7 @@ export function saveAppointment(prisma: PrismaClient, input: SaveAppointment): P
 export function findAppointment(prisma: PrismaClient, householdId: string, id: string): Promise<CalendarEvent | null>;
 ```
 
-The caller checks permissions, and emits `Calendar.Event.Confirmed` when `becameConfirmed` is true.
+The caller checks permissions, and emits `Calendar.Event.Confirmed` when `becameConfirmed` is true. **Accepted gap for this slice:** the save and the emit are not one step, so a crash between them loses the event, and nothing can recompute `becameConfirmed` later. Nothing emits it yet. Before the calendar API installs the trigger, give the emit something to retry from: an outbox row written in the save's transaction, read by a sender that uses the event's fixed id.
 
 - [ ] **Step 1: Write the failing tests**, each in a household of its own, deleted afterwards as in `rooms.int.test.ts`
   - Adding "Winter concert" returns version 1, and `findAppointment` returns an equal object.

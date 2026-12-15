@@ -57,14 +57,14 @@ import { LocalDateSchema, LocalDateTimeSchema } from "./local-time.js";
 import { TimeZoneSchema } from "./time-zone.js";
 
 /** One or more whole days. `endInclusive` is the last day covered (== start for one day). */
-export const AllDayTimingSchema = z.object({
+export const AllDayTimingSchema = z.strictObject({
   kind: z.literal("allDay"),
   start: LocalDateSchema,
   endInclusive: LocalDateSchema,
 });
 
 /** A known start time. `end` null = no end time was given. May cross midnight. */
-export const TimedTimingSchema = z.object({
+export const TimedTimingSchema = z.strictObject({
   kind: z.literal("timed"),
   start: LocalDateTimeSchema,
   end: LocalDateTimeSchema.nullable(),
@@ -72,7 +72,7 @@ export const TimedTimingSchema = z.object({
 });
 
 /** The date is known, the time is not yet ("time TBD"). */
-export const TimeTbdTimingSchema = z.object({
+export const TimeTbdTimingSchema = z.strictObject({
   kind: z.literal("timeTbd"),
   date: LocalDateSchema,
   timeZone: TimeZoneSchema,
@@ -211,6 +211,7 @@ In order (Jordan, 2026-12-12):
 - `VALARM` reminders, tied to the planned nag levels on tasks.
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
+- An outbox for `Calendar.Event.Confirmed`, written in the same transaction as the version, before the calendar API installs the trigger. Without it, a crash between the save and the emit loses the event.
 - An event for every new version of a confirmed appointment (for example `Calendar.Event.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Event.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
 
 ## Changed while planning (2026-12-14)

@@ -137,6 +137,8 @@ export const DayStateSchema = z.object({
 });
 ```
 
+**Checks the shapes above leave out**, added as refinements when this is built: a rule's `validFrom` is on or before its `validTo`, and a fact's `from` on or before its `to`. A fact with `retracts: true` has an empty `patch` and at least one id in `supersedes`. If refinements read badly, make the retraction its own arm of a union.
+
 ### 2. Resolution: `dayStates(date, memberId, { asOf = now })`
 
 Returns one `DayState` per calendar the member belongs to, so school and soccer each get their own answer. Deterministic and pure (inputs are loaded by the caller). "Recorded" below always means `recordedAt <= asOf`.
