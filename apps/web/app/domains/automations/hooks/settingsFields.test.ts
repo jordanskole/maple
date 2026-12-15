@@ -48,4 +48,8 @@ describe("durationFields", () => {
     const schema = z.object({ nested: z.object({ a: z.string() }), ms: z.number().meta({ input: "duration" }), text: z.string().meta({ input: "duration" }) });
     expect(durationFields(schema)).toEqual(["ms"]);
   });
+
+  it("finds none in a schema JSON Schema can't describe, rather than throwing", () => {
+    expect(durationFields(z.object({ at: z.date(), ms: z.number().meta({ input: "duration" }) }))).toEqual([]);
+  });
 });

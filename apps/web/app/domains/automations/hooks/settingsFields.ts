@@ -39,9 +39,14 @@ function propertiesOf(schema: z.ZodType) {
 
 const isNumber = (property: Property) => property.type === "number" || property.type === "integer";
 
-/** The fields that hold a time in milliseconds. Unlike `settingsFields`, never throws, so text can use it. */
+/** The fields that hold a time in milliseconds. Unlike `settingsFields`, never throws, so text can use it: none when JSON Schema can't describe the schema. */
 export function durationFields(schema: z.ZodType): string[] {
-  const { properties = {} } = propertiesOf(schema);
+  let properties: Record<string, Property>;
+  try {
+    properties = propertiesOf(schema).properties ?? {};
+  } catch {
+    return [];
+  }
   return Object.entries(properties)
     .filter(([, property]) => property.input === "duration" && isNumber(property))
     .map(([name]) => name);
