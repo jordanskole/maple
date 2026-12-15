@@ -1,5 +1,10 @@
-import { describeSchedule, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
+import { describeSchedule, registries, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
 import type { AutomationConfig, AutomationRun } from "@maple/schema";
+
+/** What people call a trigger or action: its label, or its type when the libraries don't have it. */
+export function labelOf(kind: "event" | "action", type: string): string {
+  return (kind === "event" ? registries.events : registries.actions).get(type)?.label ?? type;
+}
 
 /** The schedule an automation runs on; null when its trigger is something else. */
 export function scheduleOf({ eventType, ...settings }: AutomationConfig["trigger"]) {
@@ -7,16 +12,16 @@ export function scheduleOf({ eventType, ...settings }: AutomationConfig["trigger
   return ScheduleSettingsSchema.safeParse(settings).data ?? null;
 }
 
-/** `Every day at 8:00 AM, America/Chicago`, or the event's type when there are no words for it. */
+/** `Every day at 8:00 AM, America/Chicago`, or the trigger's label when there are no words for it. */
 export function describeTrigger(trigger: AutomationConfig["trigger"]): string {
   const schedule = scheduleOf(trigger);
-  return schedule ? describeSchedule(schedule) : trigger.eventType;
+  return schedule ? describeSchedule(schedule) : labelOf("event", trigger.eventType);
 }
 
-/** What started a run, or the event's type when there are no words for it. */
+/** What started a run, or the trigger's label when there are no words for it. */
 export function describeStart({ type, data }: AutomationRun["trigger"]): string {
   const fired = type === scheduleFired.type ? scheduleFired.data.safeParse(data).data : undefined;
-  if (!fired) return `Started by ${type}`;
+  if (!fired) return `Started: ${labelOf("event", type)}`;
   return fired.manual ? "Started by hand" : "Started on schedule";
 }
 

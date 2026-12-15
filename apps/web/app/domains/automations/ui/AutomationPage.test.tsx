@@ -76,7 +76,7 @@ describe("an automation's page", () => {
     setup();
     expect(await screen.findByRole("heading", { name: "Morning weather" })).toBeTruthy();
     expect(screen.getByText("Every day at 8:00 AM, America/Chicago")).toBeTruthy();
-    expect(screen.getByText("1. getForecast")).toBeTruthy();
+    expect(screen.getByText("1. Get the forecast")).toBeTruthy();
     expect(screen.getByText("Chicago, IL, fahrenheit")).toBeTruthy();
   });
 
@@ -124,9 +124,9 @@ describe("an automation's page", () => {
     setup({ runs: [run({ status: "running", finishedAt: null, trigger, actions: [action(), waiting, next] })] });
     expect(await steps()).toEqual([
       "Started by hand8:00 AM",
-      expect.stringMatching(/^getForecast0\.4sChicago, Illinois: high 56°/),
-      "waitrunning since 8:00 AM",
-      "getForecastpending",
+      expect.stringMatching(/^Get the forecast0\.4sChicago, Illinois: high 56°/),
+      "Waitrunning since 8:00 AM",
+      "Get the forecastpending",
     ]);
     expect(screen.getByRole("img", { name: "done" })).toBeTruthy();
   });
@@ -134,13 +134,13 @@ describe("an automation's page", () => {
   it("puts a failure that belongs to no action before the actions that didn't run", async () => {
     const next = action({ status: "pending", startedAt: null, finishedAt: null, output: null });
     setup({ runs: [run({ status: "failed", error: "Invalid automation config: x", actions: [next] })] });
-    expect(await steps()).toEqual(["Started by Core.Schedule.Fired8:00 AM", "Run failedInvalid automation config: x", "getForecastpending"]);
+    expect(await steps()).toEqual(["Started: On a schedule8:00 AM", "Run failedInvalid automation config: x", "Get the forecastpending"]);
   });
 
   it("shows a failed action's error once, on its step", async () => {
     const failed = action({ status: "failed", output: null, error: "boom" });
     setup({ runs: [run({ status: "failed", error: "Action 0 (getForecast) failed: boom", actions: [failed] })] });
-    expect(await steps()).toEqual(["Started by Core.Schedule.Fired8:00 AM", "getForecastfailed, 0.4sboom"]);
+    expect(await steps()).toEqual(["Started: On a schedule8:00 AM", "Get the forecastfailed, 0.4sboom"]);
   });
 
   it("shows the action a run is on, and looks again every 3 seconds until it ends", async () => {
@@ -230,6 +230,12 @@ describe("an automation's page", () => {
     expect(screen.getByText("1. logNote")).toBeTruthy();
     // Only a schedule can be run by hand.
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
+  });
+
+  it("shows a run's trigger and actions by their type when the libraries don't have them", async () => {
+    const note = action({ type: "logNote", output: { logged: true } });
+    setup({ runs: [run({ trigger: { type: "Maple.Test.Triggered", data: {} }, actions: [note] })] });
+    expect(await steps()).toEqual(["Started: Maple.Test.Triggered8:00 AM", expect.stringMatching(/^logNote0\.4s/)]);
   });
 
   it("offers Retry when the runs can't be loaded, and still shows the automation", async () => {
