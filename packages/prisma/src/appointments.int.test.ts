@@ -133,6 +133,11 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     expect(await versionsIn(h)).toBe(0);
   });
 
+  it("says there is no such appointment for an id that is not a UUID, instead of a database error", async () => {
+    const h = await newHousehold();
+    await expect(change(h, "not-a-uuid", 1, concert(h))).rejects.toThrow("There is no appointment not-a-uuid in this household");
+  });
+
   it("refuses a change made from a version that is no longer the latest", async () => {
     const h = await newHousehold();
     const { appointment } = await add(h, concert(h));
@@ -214,11 +219,30 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
       ]);
     });
 
-    it("lists nothing, rather than failing, for a household whose stored zone is not a real zone", async () => {
+    it("lists nothing, rather than failing, for a household whose stored zone is not a real zone, and says which by id", async () => {
       const h = await newHousehold();
       await at(h, "Winter break", { kind: "allDay", start: "2026-12-22", endInclusive: "2027-01-02" });
       await prisma.household.update({ where: { id: h.id }, data: { timeZone: "Mars/Base" } });
-      expect(await listAppointments(prisma, h.id, { from: "2026-12-22", to: "2026-12-22" })).toEqual([]);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        expect(await listAppointments(prisma, h.id, { from: "2026-12-22", to: "2026-12-22" })).toEqual([]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0]!.join(" ")).toContain(h.id);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+    it("lists an appointment that ends on the first day asked for, or starts on the last, and not one a day outside", async () => {
+      const h = await newHousehold();
+      const day = (date: string) => ({ kind: "allDay", start: date, endInclusive: date }) as const;
+      await at(h, "Ends on the first day", { kind: "allDay", start: "2026-12-14", endInclusive: "2026-12-15" });
+      await at(h, "Starts on the last day", { kind: "allDay", start: "2026-12-17", endInclusive: "2026-12-18" });
+      await at(h, "The day before", day("2026-12-14"));
+      await at(h, "The day after", day("2026-12-18"));
+      expect(titles(await listAppointments(prisma, h.id, { from: "2026-12-15", to: "2026-12-17" }))).toEqual([
+        "Ends on the first day",
+        "Starts on the last day",
+      ]);
     });
     it("never lists another household's appointments", async () => {
       const h = await newHousehold();

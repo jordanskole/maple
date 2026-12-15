@@ -191,7 +191,7 @@ Shape, when it's worth building:
 
 - **Versions stay predictions.** `Appointment` and its version chain are the plan, revised until the moment passes. Operational state, as now.
 - **Settlement is a separate, empirical record.** An `AppointmentOutcome` per appointment, append-only (Parquet under the storage rule): `{ appointmentId, settledVersion, outcome: "happened" | "didnt_happen" | "unknown", actualStart?, actualEnd?, attendedMemberIds, evidence: Citation[], recordedAt }`. Several outcomes may be recorded; the latest wins, like everything else.
-- **Crossing `now` is an event.** `Calendar.Event.Elapsed { appointmentId, version }`, emitted by a timer when `end` (or the end of the day, for all-day and TBD) has passed with no outcome. Automations settle it from evidence (a follow-up email, a photo's timestamp and place, a phone's location) or ask in the chat ("Did anyone make it to the concert?"), at most once.
+- **Crossing `now` is an event.** `Calendar.Appointment.Elapsed { appointmentId, version }`, emitted by a timer when `end` (or the end of the day, for all-day and TBD) has passed with no outcome. Automations settle it from evidence (a follow-up email, a photo's timestamp and place, a phone's location) or ask in the chat ("Did anyone make it to the concert?"), at most once.
 - **Three time axes per event:** when it is *about* (timing), when each belief was *recorded* (versions), and whether and how it was *settled* (outcomes).
 - **What it buys:** an honest history ("what did we actually do this year?"), and a measure of how reliable each source's predictions are, which can feed the authority ranking in the day calendars spec.
 
@@ -212,7 +212,7 @@ In order (Jordan, 2026-12-12):
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
 - An outbox for `Calendar.Appointment.Confirmed`, written in the same transaction as the version, before the calendar API installs the trigger. Without it, a crash between the save and the emit loses the event.
-- An event for every new version of a confirmed appointment (for example `Calendar.Event.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Appointment.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
+- An event for every new version of a confirmed appointment (for example `Calendar.Appointment.Changed`, ids only), so an edit or a cancellation can start an automation. `Calendar.Appointment.Confirmed` fires only when an appointment becomes confirmed. Publishing needs it (publishing spec, section 4).
 
 ## Changed while planning (2026-12-14)
 

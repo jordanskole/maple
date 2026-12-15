@@ -91,6 +91,8 @@ export async function saveAppointment(
       let previousStatus: AppointmentStatus | null = null;
       let version = 1;
       if (change) {
+        // An id that is not a UUID names no appointment; Postgres would only say it can't cast it.
+        if (!AppointmentSchema.shape.id.safeParse(change.id).success) throw new Error(`There is no appointment ${change.id} in this household`);
         // Changes to one appointment take turns, so each compares against the latest version.
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "Appointment" WHERE "id" = ${change.id}::uuid AND "householdId" = ${householdId}::uuid FOR UPDATE`;
@@ -165,7 +167,11 @@ export async function listAppointments(
   const household = await prisma.household.findUnique({ where: { id: householdId }, select: { timeZone: true } });
   // A household with no zone holds no appointments.
   const householdTimeZone = storedTimeZone(household?.timeZone ?? null);
-  if (householdTimeZone === null) return [];
+  if (householdTimeZone === null) {
+    // Chosen, but unknown to this runtime's zone data: worth a line, unlike a household that hasn't chosen yet.
+    if (household?.timeZone) console.warn(`Listed nothing for household ${householdId}: its stored time zone is not one this runtime knows`);
+    return [];
+  }
   const statuses = range.statuses ?? ["confirmed"];
   const from = asDate(range.from);
   const to = asDate(range.to);

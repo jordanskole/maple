@@ -16,9 +16,10 @@ export function isTimeZone(name: string): boolean {
 export const TimeZoneSchema = z.string().refine(isTimeZone, "Choose a time zone");
 
 /**
- * A stored zone, read leniently: one this runtime's `Intl` doesn't know counts as none.
- * `TimeZoneSchema` is the check for what is written; zone data differs between runtimes,
- * so a stored row is read with this instead, as appointments are.
+ * A household's stored zone, read leniently: one this runtime's `Intl` doesn't know counts as
+ * none, so a household is never refused for it. `TimeZoneSchema` checks what is written.
+ * An appointment's own zone is not read this way: `AppointmentSchema` still checks it, and is
+ * lenient only about a skipped time. Null can't tell "never chosen" from "unknown here".
  */
 export function storedTimeZone(stored: string | null): string | null {
   return stored !== null && isTimeZone(stored) ? stored : null;

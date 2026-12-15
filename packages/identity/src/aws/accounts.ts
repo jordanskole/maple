@@ -200,6 +200,7 @@ export async function addMember(
     if (!isTimeZone(timeZone)) throw new Error(`${timeZone} is not a time zone; use a name such as America/Detroit`);
     household = { newHousehold, timeZone };
   } else {
+    // Unreachable after the first check; it lets the compiler see `household` is always set.
     throw new Error("Give exactly one of --household or --new-household");
   }
   const username = input.username.toLowerCase();
