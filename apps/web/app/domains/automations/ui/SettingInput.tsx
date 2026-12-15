@@ -1,5 +1,6 @@
 import { Checkbox, CheckboxGroup, Field, Fieldset, Input, NativeSelect, Stack } from "@chakra-ui/react";
 import type { SettingsField } from "../hooks/settingsFields";
+import DurationInput from "./DurationInput";
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -10,7 +11,7 @@ const timeZones = (current: string) => (current === "" || ZONES.includes(current
 
 /** One setting: its label, the input for its kind, and what is wrong with it. */
 export default function SettingInput({
-  field: { title, description, input, options = [] },
+  field,
   value,
   error,
   onChange,
@@ -22,6 +23,7 @@ export default function SettingInput({
   onChange: (value: unknown) => void;
   onBlur: () => void;
 }) {
+  const { title, description, input, options = [] } = field;
   if (input === "multiSelect") {
     const chosen = Array.isArray(value) ? (value as string[]) : [];
     return (
@@ -42,6 +44,11 @@ export default function SettingInput({
         <Fieldset.ErrorText>{error}</Fieldset.ErrorText>
       </Fieldset.Root>
     );
+  }
+
+  if (input === "duration") {
+    const ms = typeof value === "number" ? value : undefined;
+    return <DurationInput field={field} value={ms} error={error} onChange={onChange} onBlur={onBlur} />;
   }
 
   const text = value === undefined ? "" : String(value);

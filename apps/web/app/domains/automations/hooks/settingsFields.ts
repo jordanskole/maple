@@ -9,7 +9,7 @@ export type SettingsField = {
   description?: string;
   required: boolean;
   default?: unknown;
-  input: "text" | "number" | "select" | "multiSelect" | "time" | "timeZone";
+  input: "text" | "number" | "duration" | "select" | "multiSelect" | "time" | "timeZone";
   options?: string[];
 };
 
@@ -26,8 +26,10 @@ type Property = {
 
 function inputFor(name: string, property: Property): Pick<SettingsField, "input" | "options"> {
   if (property.input === "time" || property.input === "timeZone") return { input: property.input };
+  const isNumber = property.type === "number" || property.type === "integer";
+  if (property.input === "duration" && isNumber) return { input: "duration" };
   if (property.type === "string") return property.enum ? { input: "select", options: property.enum } : { input: "text" };
-  if (property.type === "number" || property.type === "integer") return { input: "number" };
+  if (isNumber) return { input: "number" };
   if (property.type === "array" && property.items?.enum) return { input: "multiSelect", options: property.items.enum };
   throw new Error(`The settings form can't show "${name}"`);
 }

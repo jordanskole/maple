@@ -100,11 +100,29 @@ describe("the builder", () => {
     setup();
     await clickCard("Add action");
     await click(/^Wait/);
-    await type(/^Milliseconds/, "5");
-    expect(await (await canvas()).findByText("5")).toBeTruthy();
-    await type(/^Milliseconds/, "");
-    expect(await (await canvas()).findByText("Milliseconds: Enter a value")).toBeTruthy();
+    await type(/^How long/, "5");
+    expect(await (await canvas()).findByText("5 minutes")).toBeTruthy();
+    await type(/^How long/, "");
+    expect(await (await canvas()).findByText("How long: Enter a value")).toBeTruthy();
     expect((await canvas()).queryByText("undefined")).toBeNull();
+  });
+
+  it("takes a wait as a number and a unit, and saves it in milliseconds", async () => {
+    const { requests } = setup();
+    await pickSchedule();
+    await clickCard("Add action");
+    await click(/^Wait/);
+    await type(/^Unit/, "hours");
+    await type(/^How long/, "2");
+    expect(await (await canvas()).findByText("2 hours")).toBeTruthy();
+    await type(/^Unit/, "seconds");
+    expect(await (await canvas()).findByText("2 seconds")).toBeTruthy();
+    await click("Done");
+    await type(/^Name/, "Pause");
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    expect(requests.find((r) => r.method === "POST")?.body).toMatchObject({ config: { actions: [{ order: 0, action: { type: "wait", durationMs: 2000 } }] } });
   });
 
   it("chooses days", async () => {

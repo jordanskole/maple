@@ -80,6 +80,12 @@ describe("an automation's page", () => {
     expect(screen.getByText("Chicago, IL, fahrenheit")).toBeTruthy();
   });
 
+  it("says how long a wait is in words", async () => {
+    setup({ automation: { ...weather, config: { ...weather.config, actions: [{ order: 0, action: { type: "wait", durationMs: 60_000 } }] } }, runs: [] });
+    expect(await screen.findByText("1. Wait")).toBeTruthy();
+    expect(screen.getByText("1 minute")).toBeTruthy();
+  });
+
   it("shows a run's result, in the automation's time zone, with the rest behind a toggle", async () => {
     setup();
     expect(await screen.findByText(SUMMARY)).toBeTruthy();

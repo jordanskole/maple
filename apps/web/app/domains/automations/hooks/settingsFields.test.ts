@@ -19,7 +19,7 @@ describe("settingsFields", () => {
       { name: "place", title: "Place", description: expect.stringContaining("postcode"), required: true, input: "text" },
       { name: "units", title: "Units", required: false, default: "fahrenheit", input: "select", options: ["fahrenheit", "celsius"] },
     ]);
-    expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", input: "number" }]);
+    expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", title: "How long", input: "duration" }]);
   });
 
   it("can show every trigger and action Maple ships", () => {
