@@ -32,6 +32,9 @@ enum PrincipalKind {
 model Household {
   id                  String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name                String
+  // IANA zone, such as America/Detroit. Null only for a household from before
+  // calendars that has not said yet; it can hold no appointments until it does.
+  timeZone            String?
   createdAt           DateTime               @default(now())
   principals          Principal[]
   members             Member[]
@@ -40,38 +43,41 @@ model Household {
   automations         AutomationDefinition[]
   automationInstances AutomationInstance[]
   rooms               Room[]
+  appointments        Appointment[]
 }
 
 // Anyone who can act: a member or an agent. A Member or Agent row shares its
 // principal's id, so create the principal first (createMember, upsertAgent).
 model Principal {
-  id          String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  kind        PrincipalKind
-  householdId String                 @db.Uuid
-  household   Household              @relation(fields: [householdId], references: [id])
-  createdAt   DateTime               @default(now())
-  member      Member?
-  agent       Agent?
-  ownedAgents AgentOwner[]
-  automations AutomationDefinition[]
-  rooms       RoomMember[]
+  id                  String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind                PrincipalKind
+  householdId         String                 @db.Uuid
+  household           Household              @relation(fields: [householdId], references: [id])
+  createdAt           DateTime               @default(now())
+  member              Member?
+  agent               Agent?
+  ownedAgents         AgentOwner[]
+  automations         AutomationDefinition[]
+  rooms               RoomMember[]
+  appointmentVersions AppointmentVersion[]
 }
 
 model Member {
-  id            String                 @id @db.Uuid
-  principal     Principal              @relation(fields: [id], references: [id])
-  householdId   String                 @db.Uuid
-  household     Household              @relation(fields: [householdId], references: [id])
+  id            String                     @id @db.Uuid
+  principal     Principal                  @relation(fields: [id], references: [id])
+  householdId   String                     @db.Uuid
+  household     Household                  @relation(fields: [householdId], references: [id])
   displayName   String
   // legacy: unread and unwritten by new code (roles are MemberRole rows); drop in the next release.
   role          LegacyRole?
   // A removed member keeps their row and history but can no longer sign in.
   removedAt     DateTime?
-  createdAt     DateTime               @default(now())
+  createdAt     DateTime                   @default(now())
   roles         MemberRole[]
   identityLinks IdentityLink[]
   // legacy: see AutomationDefinition.createdByMemberId
   automations   AutomationDefinition[]
+  appointments  AppointmentVersionMember[]
 
   @@unique([householdId, displayName])
 }
@@ -260,4 +266,61 @@ model RoomMember {
 
   @@id([roomId, principalId])
   @@index([principalId])
+}
+
+enum AppointmentStatus {
+  confirmed
+  tentative
+  cancelled
+}
+
+// An appointment's identity. What it says is in its versions; the current state
+// is the highest one.
+model Appointment {
+  id          String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String               @db.Uuid
+  household   Household            @relation(fields: [householdId], references: [id])
+  createdAt   DateTime             @default(now())
+  versions    AppointmentVersion[]
+
+  @@index([householdId])
+}
+
+// Immutable once written: a change or a cancellation is a new version. `timing`
+// and `extensions` are checked with @maple/schema before they are stored, and
+// read back through it.
+model AppointmentVersion {
+  id            String                     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  appointmentId String                     @db.Uuid
+  appointment   Appointment                @relation(fields: [appointmentId], references: [id])
+  version       Int
+  title         String
+  description   String?
+  location      String?
+  url           String?
+  status        AppointmentStatus
+  timing        Json
+  // The first and last local dates `timing` touches, so a range can be looked up.
+  startDate     DateTime                   @db.Date
+  endDate       DateTime                   @db.Date
+  extensions    Json
+  createdById   String                     @db.Uuid
+  createdBy     Principal                  @relation(fields: [createdById], references: [id])
+  changeNote    String?
+  createdAt     DateTime                   @default(now())
+  members       AppointmentVersionMember[]
+
+  @@unique([appointmentId, version])
+  @@index([startDate, endDate])
+}
+
+// Who an appointment is about.
+model AppointmentVersionMember {
+  versionId String             @db.Uuid
+  version   AppointmentVersion @relation(fields: [versionId], references: [id])
+  memberId  String             @db.Uuid
+  member    Member             @relation(fields: [memberId], references: [id])
+
+  @@id([versionId, memberId])
+  @@index([memberId])
 }

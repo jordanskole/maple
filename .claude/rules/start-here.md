@@ -12,7 +12,7 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
 | `automations/`: the library format, `AutomationConfigSchema`, the XState factory | `@maple/library`; the builder canvas's pickers, forms and Save check; the API's check; the runner (`apps/durable-functions`) |
 | `events/`: the CloudEvents envelope and the run log's records | Every event we store: the runner, the starter, `@maple/datasets` |
-| `calendar/`: appointments, their timing in wall-clock time plus a zone, and turning them into instants | Schedules' time zone check; the calendar API and screen come next |
+| `calendar/`: appointments, their timing in wall-clock time plus a zone, and turning them into instants | Schedules' time and zone checks; the household's zone; saving and listing appointments (`@maple/prisma`); the calendar API and screen come next |
 | `chat/`: rooms and who may read them, the chat events and their fold into messages, the Markdown, the run stream | `@maple/chat`, the chat API (`apps/functions`), the chat screen, the agent runner |
 | `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
 

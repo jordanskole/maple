@@ -1,4 +1,4 @@
-import { STARTER_ROLES } from "@maple/schema";
+import { isTimeZone, STARTER_ROLES } from "@maple/schema";
 
 /** A Cognito account. `username` is the generated UUID nobody types; people sign in with preferred_username or email. */
 export type CognitoUser = { username: string; sub: string; preferredUsername: string | null };
@@ -157,13 +157,18 @@ export interface MemberDeps {
   /** Whether the household has a role with this name. */
   roleExists(householdId: string, roleName: string): Promise<boolean>;
   /** An existing household, or a new one created together with its starter roles in one transaction. */
-  findOrCreateHousehold(input: { householdId?: string; newHousehold?: string }): Promise<string>;
+  findOrCreateHousehold(input: HouseholdChoice): Promise<string>;
   findOrCreateMember(input: { householdId: string; displayName: string; roleName: string }): Promise<string>;
 }
+
+/** An existing household, or the name and checked zone of a new one. */
+export type HouseholdChoice = { householdId: string } | { newHousehold: string; timeZone: string };
 
 export type AddMemberInput = {
   householdId?: string;
   newHousehold?: string;
+  /** IANA zone for a new household, such as America/Detroit. Required with `newHousehold`, refused with `householdId`. */
+  timeZone?: string;
   name: string;
   roleName: string;
   username: string;
@@ -180,9 +185,23 @@ export async function addMember(
   m: MemberDeps,
   input: AddMemberInput,
 ): Promise<{ memberId: string; password?: string; repaired: boolean }> {
-  if (!input.householdId === !input.newHousehold) throw new Error("Give exactly one of --household or --new-household");
-  if (input.newHousehold && !Object.hasOwn(STARTER_ROLES, input.roleName)) {
-    throw new Error(`A new household starts with the roles ${Object.keys(STARTER_ROLES).join(", ")}, not ${input.roleName}`);
+  const { householdId: existingHousehold, newHousehold, timeZone } = input;
+  if (!existingHousehold === !newHousehold) throw new Error("Give exactly one of --household or --new-household");
+  let household: HouseholdChoice;
+  if (existingHousehold) {
+    if (timeZone !== undefined) throw new Error("--time-zone is only for --new-household: an existing household keeps its own");
+    household = { householdId: existingHousehold };
+  } else if (newHousehold) {
+    if (!Object.hasOwn(STARTER_ROLES, input.roleName)) {
+      throw new Error(`A new household starts with the roles ${Object.keys(STARTER_ROLES).join(", ")}, not ${input.roleName}`);
+    }
+    // Asked for even when re-running for an existing username, which then creates nothing: the line stays the same.
+    if (timeZone === undefined) throw new Error("A new household needs --time-zone, such as America/Detroit");
+    if (!isTimeZone(timeZone)) throw new Error(`${timeZone} is not a time zone; use a name such as America/Detroit`);
+    household = { newHousehold, timeZone };
+  } else {
+    // Unreachable after the first check; it lets the compiler see `household` is always set.
+    throw new Error("Give exactly one of --household or --new-household");
   }
   const username = input.username.toLowerCase();
   const email = input.email?.toLowerCase();
@@ -199,7 +218,7 @@ export async function addMember(
   const existingLink = existing ? await a.links.findLink(existing.sub) : null;
   if (existingLink) return { memberId: existingLink.memberId, repaired: false };
 
-  const householdId = await m.findOrCreateHousehold(input);
+  const householdId = await m.findOrCreateHousehold(household);
   // A removed person's sign-in is always refused, so an account for them would be useless.
   if (await m.isRemoved(householdId, input.name)) {
     throw new Error(`${input.name} was removed from this household. Restore them instead of adding them again.`);

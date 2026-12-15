@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/client.js";
 
 export * from "./generated/client.js";
+export * from "./appointments.js";
 export * from "./members.js";
 export * from "./principals.js";
 export * from "./rooms.js";

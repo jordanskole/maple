@@ -22,7 +22,7 @@ async function seed(): Promise<void> {
     await prisma.household.upsert({
       where: { id: PLACEHOLDER_HOUSEHOLD.id },
       create: PLACEHOLDER_HOUSEHOLD,
-      update: { name: PLACEHOLDER_HOUSEHOLD.name },
+      update: { name: PLACEHOLDER_HOUSEHOLD.name, timeZone: PLACEHOLDER_HOUSEHOLD.timeZone },
     });
     await ensureStarterRoles(prisma, PLACEHOLDER_HOUSEHOLD.id);
     for (const member of PLACEHOLDER_MEMBERS) await upsertMember(prisma, member);
