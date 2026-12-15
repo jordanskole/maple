@@ -14,7 +14,7 @@
 
 - Chat is on `main` (released in #79). It changed `schema.prisma`, `cloud-event.ts`, `seed.ts` and `aws-deps.ts`, which this plan also changes: rebase onto `origin/main` and check them before starting.
 - Work in this worktree. Run `npm ci`, and copy `.env.example` to `.env`. Integration tests need `npm run db:up` and `npm run db:migrate`.
-- Stack (`gh stack`), one PR per row, no merge commits: this branch (specs and plan) → `feat/calendar-1-time` (Tasks 1–3: helpers, the appointment shape, ranges) → `feat/calendar-2-contracts` (Task 4: the event, the permissions and the household's zone, the parts that are hard to change later) → `feat/calendar-3-prisma` (Tasks 5–7) → `feat/calendar-4-library` (Task 8). Add a changeset to each code PR. Do not push or open a PR without Jordan's say-so.
+- Stack (`gh stack`), one PR per row, no merge commits: this branch (specs and plan) → `feat/calendar-1-time` (Tasks 1–3: helpers, the appointment shape, ranges) → `feat/calendar-2-contracts` (Task 4: the event and the permissions, the parts that are hard to change later) → `feat/calendar-3-prisma` (Tasks 5–7, with the household's zone) → `feat/calendar-4-library` (Task 8). Add a changeset to each code PR. Do not push or open a PR without Jordan's say-so.
 - `@maple/schema`: pure TypeScript and Zod, runs in the browser. `@maple/library` imports only `@maple/schema` and `zod`.
 - No new `unknown` or `any`. Stored JSON goes through a Zod schema where it is read.
 - Migrations only add, and the previous release must keep working on them.
@@ -199,14 +199,13 @@ Also assert `timingDates` for a two-day `allDay` and a `timeTbd`.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement** with Task 1's helpers. **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(schema): when an appointment is`
 
-### Task 4: The event, the permissions and the household's time zone
+### Task 4: The event and the permissions
 
 **Files:**
 - Create: `packages/schema/src/calendar/confirmed.ts`, `confirmed.test.ts`
-- Modify: `packages/schema/src/identity/{permissions,member,fixtures}.ts`, `roles.test.ts`, `fixtures.test.ts`
+- Modify: `packages/schema/src/identity/permissions.ts`, `roles.test.ts`
 
 **Interfaces — Produces:**
-- `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`; `Household.timeZone: string | null`
 - `APPOINTMENT_CONFIRMED = "Calendar.Event.Confirmed"`; `AppointmentConfirmedDataSchema`, a strict object `{ appointmentId: uuid, version: positive int }`
 - `createAppointmentConfirmed(ref: { householdId: string; principalId: string; at: Date }, data: AppointmentConfirmedData): CloudEvent`
 - `PERMISSIONS.READ_CALENDAR_HOUSEHOLD` = `"read:calendar@household"`, "See the household's calendar."; `PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD` = `"update:calendar@household"`, "Add, change and cancel things on the household's calendar."
@@ -229,18 +228,16 @@ In `roles.test.ts`, add both permissions to the pinned catalog. The existing tes
 
 `createEvent` accepts this id: `CloudEventSchema.id` is any non-empty string, not a UUID.
 
-The household's time zone: `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`. Nothing parses `HouseholdSchema` from a client today; `fixtures.ts` is its only user. In `fixtures.test.ts`, assert that `HouseholdSchema` accepts a null `timeZone` and refuses `"Mars/Base"`. It goes in this PR, not with the tables (`.claude/rules/workflow.md`).
-
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run** the tests, typecheck and lint for `@maple/schema`, and the tests for `@maple/functions` and `@maple/web`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(schema): the calendar's event, permissions and household time zone`, with a changeset.
+- [ ] **Step 5: Commit** `feat(schema): the calendar's event and permissions`, with a changeset.
 
 ### Task 5: Tables, the household's time zone, and existing parents
 
 **Files:**
-- Modify: `packages/prisma/prisma/schema.prisma`, `packages/prisma/src/seed.ts`, `packages/prisma/CLAUDE.md`, `packages/identity/src/aws/{accounts,accounts.test}.ts`, `packages/identity/scripts/{aws-deps,add-member}.ts`, `packages/identity/CLAUDE.md`
+- Modify: `packages/schema/src/identity/{member,fixtures,fixtures.test}.ts`, `packages/prisma/prisma/schema.prisma`, `packages/prisma/src/seed.ts`, `packages/prisma/CLAUDE.md`, `packages/identity/src/aws/{accounts,accounts.test}.ts`, `packages/identity/scripts/{aws-deps,add-member}.ts`, `packages/identity/CLAUDE.md`
 - Create: the `appointments` migration, `packages/prisma/src/appointments-migration.int.test.ts`
 
-**Interfaces — Consumes:** `HouseholdSchema.timeZone` (Task 4). **Produces:** the models below; `Household.timeZone String?` in the database.
+**Interfaces — Produces:** the models below; `Household.timeZone` as `String?` in the database and `TimeZoneSchema.nullable()` in `HouseholdSchema`.
 
 - [ ] **Step 1: Add the models**, with the matching relations on `Household`, `Principal` and `Member`
 
@@ -302,7 +299,7 @@ WHERE "name" = 'parent';
 Start the file with a comment, as the `rooms` migration does, saying why the previous release keeps working.
 
 - [ ] **Step 3: Write the migration test** on the pattern of `rooms-migration.int.test.ts`. It asserts: a parent role gains both permissions and keeps its own; one that already held `read:calendar@household` holds it once; a kid role and a role named "sitter" are unchanged; an existing household's `timeZone` is null. Only roles named `parent` gain the permissions. That is an accepted gap: nothing can rename or add a role yet, so every household still has one named `parent`.
-- [ ] **Step 4: The time zone.** The seed writes `PLACEHOLDER_HOUSEHOLD.timeZone`, on create and on update. `add-member` takes `--time-zone <IANA name>`: required with `--new-household`, refused with `--household`, and checked with `TimeZoneSchema` before anything is created. Add a test in `accounts.test.ts` for each of those three rules, and update the command in `packages/identity/CLAUDE.md`.
+- [ ] **Step 4: The time zone.** `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`, and `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`. These land with the column, not in a schema PR before it: `seed.ts` and `apps/durable-functions/scripts/seed-test-automations.ts` pass `PLACEHOLDER_HOUSEHOLD` whole as Prisma `create` data, so a field without its column fails that PR's CI. In `fixtures.test.ts`, assert that `HouseholdSchema` accepts a null `timeZone` and refuses `"Mars/Base"`. Run the typecheck for every workspace that imports `PLACEHOLDER_HOUSEHOLD`. The seed writes the zone on create and on update. `add-member` takes `--time-zone <IANA name>`: required with `--new-household`, refused with `--household`, and checked with `TimeZoneSchema` before anything is created. Add a test in `accounts.test.ts` for each of those three rules, and update the command in `packages/identity/CLAUDE.md`.
 - [ ] **Step 5: Run** `npm run db:migrate && npm run db:seed` twice, then the tests for `@maple/prisma` and `@maple/identity`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(prisma): appointment tables and the household's time zone`
 
