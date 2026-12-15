@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PLACEHOLDER_MEMBERS } from "../identity/fixtures.js";
 import {
   AppointmentContentSchema,
-  CalendarEventSchema,
+  AppointmentSchema,
   SchoolEventExtSchema,
   TimingSchema,
   type AppointmentContent,
@@ -59,7 +59,7 @@ describe("an appointment", () => {
   it("takes a whole appointment, and one with its id and version", () => {
     expect(AppointmentContentSchema.parse(concert)).toEqual(concert);
     const stored = { ...concert, id: "01a252f3-3500-7000-8000-000000000001", version: 1 };
-    expect(CalendarEventSchema.parse(stored)).toEqual(stored);
+    expect(AppointmentSchema.parse(stored)).toEqual(stored);
   });
   it.each(["javascript:alert(1)", "not a link"])("refuses the link %s", (url) =>
     expect(AppointmentContentSchema.safeParse({ ...concert, url }).success).toBe(false));

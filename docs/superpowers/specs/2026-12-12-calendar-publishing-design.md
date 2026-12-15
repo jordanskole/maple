@@ -16,7 +16,7 @@ Which account writes to the calendar is still open (ADR 0005).
 
 ### 1. What is published
 
-A `CalendarEntry` is all the writer needs to know: `id`, `version`, `title`, `description`, `location`, `url`, `timing` and `status`, as in `CalendarEventSchema`. An appointment already is one; a published day fact becomes one (section 5).
+A `CalendarEntry` is all the writer needs to know: `id`, `version`, `title`, `description`, `location`, `url`, `timing` and `status`, as in `AppointmentSchema`. An appointment already is one; a published day fact becomes one (section 5).
 
 ### 2. iCalendar mapping (the writer)
 

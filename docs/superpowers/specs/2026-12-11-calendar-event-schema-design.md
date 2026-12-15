@@ -15,7 +15,7 @@ This spec defines one calendar event shape in `@maple/schema`, and the events au
 
 ## Goals
 
-- A `CalendarEvent` Zod schema in `packages/schema/src/calendar/` that is the source of truth for appointments, close to JSCalendar (RFC 8984) and able to become iCalendar (RFC 5545) later without loss.
+- An `Appointment` Zod schema in `packages/schema/src/calendar/` that is the source of truth for appointments, close to JSCalendar (RFC 8984) and able to become iCalendar (RFC 5545) later without loss.
 - Illegal timing states are unrepresentable (no "allDay=false and start=null" conventions).
 - Times are stored as wall-clock time plus an IANA time zone. A UTC instant is derived when needed, never the only thing stored.
 - The time zone is household configuration, not a constant in code, so a clone in another zone works.
@@ -86,7 +86,7 @@ export const SchoolEventExtSchema = z.object({
   parentAttendance: z.enum(["required", "optional", "none", "unknown"]),
 });
 
-export const CalendarEventSchema = z.object({
+export const AppointmentSchema = z.object({
   /** The appointment's permanent id (UUID v7). Never changes. */
   id: z.uuid(),
   /** Version number, starting at 1. */
@@ -105,7 +105,7 @@ export const CalendarEventSchema = z.object({
     school: SchoolEventExtSchema.optional(),
   }),
 });
-export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+export type Appointment = z.infer<typeof AppointmentSchema>;
 ```
 
 Refinements on the schema, beyond the shapes:
@@ -114,7 +114,7 @@ Refinements on the schema, beyond the shapes:
 - `timed`: `end`, when set, is after `start`. `start` and `end` must exist in `timeZone`: a wall time inside a spring-forward gap (e.g. 02:30 on the March change in `America/Detroit`) is rejected, not silently shifted. An ambiguous fall-back time resolves to the first (daylight) occurrence, documented in the helper.
 - `description` and `title` are plain text. No HTML.
 
-One helper in the same folder: `toUtcRange(timing, householdTimeZone)` for sorting (an all-day event takes the household's zone; the others carry their own) and "what's next" (the idea is hearth's `localToUtc`). Provenance (citations, review answers) stays alongside versions, not inside `CalendarEvent`.
+One helper in the same folder: `toUtcRange(timing, householdTimeZone)` for sorting (an all-day event takes the household's zone; the others carry their own) and "what's next" (the idea is hearth's `localToUtc`). Provenance (citations, review answers) stays alongside versions, not inside `Appointment`.
 
 **Shared time zone check:** `@maple/library` has `isTimeZone` in `core/schedule.ts`, and `@maple/schema` cannot import from it. Move the function to `@maple/schema` and have the schedule settings import it. Behaviour does not change.
 
@@ -122,7 +122,7 @@ One helper in the same folder: `toUtcRange(timing, householdTimeZone)` for sorti
 
 Reference for when hearth is ported and publishes to this shape. Nothing here is built now.
 
-| hearth field | `CalendarEvent` |
+| hearth field | `Appointment` |
 | --- | --- |
 | `appointmentId` (int) | `id` (UUID v7, new ids; hearth ids are not carried over as keys) |
 | `version` | `version` |
@@ -189,7 +189,7 @@ An appointment whose time is still ahead of `now` is a **prediction**: "the conc
 
 Shape, when it's worth building:
 
-- **Versions stay predictions.** `CalendarEvent` and its version chain are the plan, revised until the moment passes. Operational state, as now.
+- **Versions stay predictions.** `Appointment` and its version chain are the plan, revised until the moment passes. Operational state, as now.
 - **Settlement is a separate, empirical record.** An `AppointmentOutcome` per appointment, append-only (Parquet under the storage rule): `{ appointmentId, settledVersion, outcome: "happened" | "didnt_happen" | "unknown", actualStart?, actualEnd?, attendedMemberIds, evidence: Citation[], recordedAt }`. Several outcomes may be recorded; the latest wins, like everything else.
 - **Crossing `now` is an event.** `Calendar.Event.Elapsed { appointmentId, version }`, emitted by a timer when `end` (or the end of the day, for all-day and TBD) has passed with no outcome. Automations settle it from evidence (a follow-up email, a photo's timestamp and place, a phone's location) or ask in the chat ("Did anyone make it to the concert?"), at most once.
 - **Three time axes per event:** when it is *about* (timing), when each belief was *recorded* (versions), and whether and how it was *settled* (outcomes).
@@ -207,7 +207,7 @@ In order (Jordan, 2026-12-12):
 
 ## Later
 
-- Recurrence for events we create: add `recurrence: { rrule: string, exDates: LocalDate[] } | null` to `CalendarEventSchema`, with overrides as separate versions keyed by recurrence id. Not needed for school mail.
+- Recurrence for events we create: add `recurrence: { rrule: string, exDates: LocalDate[] } | null` to `AppointmentSchema`, with overrides as separate versions keyed by recurrence id. Not needed for school mail.
 - `VALARM` reminders, tied to the planned nag levels on tasks.
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.

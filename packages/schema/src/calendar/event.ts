@@ -58,7 +58,7 @@ export const SchoolEventExtSchema = z.object({
  * Not strict, like the appointment itself: a key added later is dropped by older readers, not refused.
  * The timings are strict so one kind's fields cannot ride on another; a new need there is a new `kind`.
  */
-export const ExtensionsSchema = z.object({
+export const AppointmentExtensionsSchema = z.object({
   school: SchoolEventExtSchema.optional(),
 });
 
@@ -66,7 +66,7 @@ export const AppointmentStatusSchema = z.enum(["confirmed", "tentative", "cancel
 export type AppointmentStatus = z.infer<typeof AppointmentStatusSchema>;
 
 /** One version of an appointment. Cancelling one is a new version with `status: "cancelled"`. */
-export const CalendarEventSchema = z.object({
+export const AppointmentSchema = z.object({
   /** The appointment's permanent id (UUID v7). Never changes. */
   id: z.uuid(),
   /** Version number, starting at 1. */
@@ -81,10 +81,10 @@ export const CalendarEventSchema = z.object({
   status: AppointmentStatusSchema,
   /** Members the appointment is about (the kids, a parent). Not iCalendar attendees. */
   memberIds: z.array(MemberIdSchema),
-  extensions: ExtensionsSchema,
+  extensions: AppointmentExtensionsSchema,
 });
-export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+export type Appointment = z.infer<typeof AppointmentSchema>;
 
 /** What an appointment says: everything but its id and version, which the store gives it. */
-export const AppointmentContentSchema = CalendarEventSchema.omit({ id: true, version: true });
+export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, version: true });
 export type AppointmentContent = z.infer<typeof AppointmentContentSchema>;
