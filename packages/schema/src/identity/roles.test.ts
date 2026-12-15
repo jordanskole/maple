@@ -26,6 +26,8 @@ describe("PERMISSIONS", () => {
       UPDATE_MEMBER_HOUSEHOLD: "update:member@household",
       REMOVE_MEMBER_HOUSEHOLD: "remove:member@household",
       ASSIGN_ROLE_HOUSEHOLD: "assign:role@household",
+      READ_CALENDAR_HOUSEHOLD: "read:calendar@household",
+      UPDATE_CALENDAR_HOUSEHOLD: "update:calendar@household",
     });
   });
 

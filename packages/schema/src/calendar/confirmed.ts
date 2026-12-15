@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { createEvent, type CloudEvent } from "../events/cloud-event.js";
+
+/** An appointment became confirmed: a parent approved an extracted one, or someone added one. */
+export const APPOINTMENT_CONFIRMED = "Calendar.Event.Confirmed";
+
+/** Ids only: the run log keeps a trigger's data for good, so nothing the appointment says goes in it. */
+export const AppointmentConfirmedDataSchema = z.strictObject({
+  appointmentId: z.uuid(),
+  version: z.number().int().positive(),
+});
+export type AppointmentConfirmedData = z.infer<typeof AppointmentConfirmedDataSchema>;
+
+/**
+ * The event for one confirmed version. Its id comes from the appointment and the
+ * version, so sending it again for the same version starts no second run.
+ */
+export function createAppointmentConfirmed(
+  ref: { householdId: string; principalId: string; at: Date },
+  data: AppointmentConfirmedData,
+): CloudEvent {
+  const { appointmentId, version } = AppointmentConfirmedDataSchema.parse(data);
+  return createEvent({
+    id: `${appointmentId}-confirmed-${version}`,
+    source: `/households/${ref.householdId}/appointments/${appointmentId}`,
+    type: APPOINTMENT_CONFIRMED,
+    subject: appointmentId,
+    time: ref.at.toISOString(),
+    householdid: ref.householdId,
+    principalid: ref.principalId,
+    data: { appointmentId, version },
+  });
+}
