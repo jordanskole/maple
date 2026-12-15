@@ -1,7 +1,7 @@
 # Calendar event schema: design
 
 - **Date:** 2026-12-11
-- **Status:** draft, revised 2026-12-12 to match `main` and to leave out publishing to outside calendars; approved by Jordan (2026-12-12)
+- **Status:** draft, revised 2026-12-12 to match `main` and to leave out publishing to outside calendars; approved by Jordan (2026-12-12); brought in line with the plan on 2026-12-14 (see "Changed while planning")
 - **Answers:** what shape appointments take in `@maple/schema`
 - **Related:** ADR 0004 (core store; "current calendar state" is operational state), `2026-12-12-calendar-publishing-design.md` (iCloud and Skylight, deferred), `2026-12-11-day-calendars-design.md` (facts about days, such as "no school" and "half day", which are not appointments), `2026-12-12-automation-library-design.md` (the event envelope, libraries and the run log this builds on)
 
@@ -95,10 +95,11 @@ export const CalendarEventSchema = z.object({
   id: z.uuid(),
   /** Version number, starting at 1. */
   version: z.number().int().positive(),
-  title: z.string().min(1),
+  title: z.string().trim().min(1),
   description: z.string().nullable(),
   location: z.string().nullable(),
-  url: z.url().nullable(),
+  /** Web links only: a `javascript:` link from mail is refused. */
+  url: z.url({ protocol: /^https?$/ }).nullable(),
   timing: TimingSchema,
   status: z.enum(["confirmed", "tentative", "cancelled"]),
   /** Members the event is about (the kids, a parent). Not iCalendar attendees. */
@@ -145,7 +146,9 @@ Reference for when hearth is ported and publishes to this shape. Nothing here is
 
 ### 3. The household's time zone
 
-`Household` gains `timeZone String` (IANA; seeded `America/Detroit` for the placeholder household). Extraction uses it for every new `timed` or `timeTbd` timing, so no code reads a time zone constant.
+`Household` gains `timeZone String?` (IANA; seeded `America/Detroit` for the placeholder household). Extraction uses it for every new `timed` or `timeTbd` timing, so no code reads a time zone constant.
+
+It is null only for a household that existed before this and has not said. Such a household holds no appointments: adding the first one, or approving the first extracted one, asks for the zone first. Nothing guesses one, because a wrong default would put the calendar in the wrong zone without telling anyone.
 
 ### 4. Events and triggers
 
@@ -182,7 +185,7 @@ In `packages/schema` (unit, no network):
 - `timed` crossing midnight (an overnight field trip) round-trips.
 - `isTimeZone` behaves the same for schedules after the move.
 - A zone other than `America/Detroit` (e.g. `America/Los_Angeles`) works end to end.
-- `Calendar.Event.Confirmed` is registered as a trigger, and its data accepts ids only.
+- `Calendar.Event.Confirmed` is described as a trigger, and its data accepts ids only. It joins `libraries` in the change that first emits it.
 
 ## Predictions and observations (later; not slice one)
 
@@ -212,6 +215,14 @@ In order (Jordan, 2026-12-12):
 - `VALARM` reminders, tied to the planned nag levels on tasks.
 - Publishing to outside calendars: `2026-12-12-calendar-publishing-design.md`.
 - Settings on calendar triggers, such as "only this calendar", and actions that read an appointment or a day by id.
+
+## Changed while planning (2026-12-14)
+
+The plan (`docs/superpowers/plans/2026-12-12-calendar-event-schema.md`) changed these, and the text above now says the same:
+
+- `Household.timeZone` is nullable, and a household without one holds no appointments until it sets one.
+- `url` accepts only `http` and `https`; `title` is trimmed before it is checked.
+- The trigger is described in `@maple/library` but not installed in `libraries` until the calendar API emits it. Until then, an installed trigger would let a parent save an automation that can never run.
 
 ## Left to the builder
 

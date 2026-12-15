@@ -183,5 +183,6 @@ In the calendar service (integration, against a recorded or local CalDAV server 
 
 ## Left to the builder
 
+- What starts a `DayPublication` write. `Calendar.Event.Confirmed` starts an appointment's; day publications need their own trigger, probably `Calendar.Day.Changed` from the day calendars spec. Settle it when this is picked up.
 - `ical.js` vs `ical-generator` (must generate `VTIMEZONE`).
 - How the calendar service is split into functions.

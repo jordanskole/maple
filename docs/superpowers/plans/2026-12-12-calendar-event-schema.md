@@ -24,7 +24,10 @@
 
 **Out of scope:** API routes and shapes, any screen, citations, extraction, day calendars, outside publishing, and starting automations from calendar events.
 
-**One difference from the spec:** Task 8 describes the trigger but does not add it to `libraries`. Nothing emits the event until the calendar API exists, and an installed trigger would let a parent save an automation that can never run. Installing it is one line, in the same change that emits it.
+**Changes made to the spec while planning** (the spec now says the same, under "Changed while planning"):
+- Task 8 describes the trigger but does not add it to `libraries`. Nothing emits the event until the calendar API exists, and an installed trigger would let a parent save an automation that can never run. Installing it is one line, in the same change that emits it.
+- `Household.timeZone` is nullable, for households that existed before this. A household with no zone holds no appointments: adding the first one asks for the zone, so nothing calls `toUtcRange` without one.
+- `url` accepts only `http` and `https`, and `title` is trimmed before it is checked.
 
 ## Review Focus
 
@@ -55,7 +58,7 @@ Tests sit beside each file as `<name>.test.ts`, or `<name>.int.test.ts` when the
 
 **Files:**
 - Create: `packages/schema/src/calendar/{time-zone,local-time,index}.ts`, `time-zone.test.ts`, `local-time.test.ts`
-- Modify: `packages/schema/src/index.ts`, `packages/library/src/core/schedule.ts`
+- Modify: `packages/schema/src/index.ts`, `packages/library/src/core/schedule.ts`, `packages/schema/src/identity/{member,fixtures}.ts`
 
 **Interfaces — Produces:**
 - `isTimeZone(name: string): boolean`, `TimeZoneSchema` (message `"Choose a time zone"`)
@@ -63,6 +66,7 @@ Tests sit beside each file as `<name>.test.ts`, or `<name>.int.test.ts` when the
 - `localToUtc(local: string, timeZone: string): Date | null`: null when the clock skips that time; the first of two when it repeats
 - `startOfLocalDay(date: string, timeZone: string): Date`
 - `addDays(date: string, days: number): string`
+- `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`; `Household.timeZone: string | null`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -114,8 +118,9 @@ const found = [guess - DAY, guess + DAY]
 ```
 
 - [ ] **Step 4: Use it in the schedule.** In `schedule.ts`, delete `isTimeZone` and set `timeZone: TimeZoneSchema.meta({ title: "Time zone", input: "timeZone" })`.
-- [ ] **Step 5: Run** `npm run build -w @maple/schema && npm test -w @maple/schema && npm test -w @maple/library && npm test -w @maple/web`. Expected: PASS, with no change to the schedule or form tests.
-- [ ] **Step 6: Commit** `feat(schema): time zones and local times`
+- [ ] **Step 5: The household's time zone.** `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`, and `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`. Nothing parses `HouseholdSchema` from a client today; `fixtures.ts` is its only user. Add a test in `fixtures.test.ts` that it accepts null and refuses `"Mars/Base"`. The schema change goes in this PR, not with the tables (`.claude/rules/workflow.md`).
+- [ ] **Step 6: Run** `npm run build -w @maple/schema && npm test -w @maple/schema && npm test -w @maple/library && npm test -w @maple/web`. Expected: PASS, with no change to the schedule or form tests.
+- [ ] **Step 7: Commit** `feat(schema): time zones and local times`
 
 ### Task 2: The appointment shape
 
@@ -170,7 +175,7 @@ it("leaves no-school days to day facts", () =>
 **Files:** Create `packages/schema/src/calendar/range.ts`, `range.test.ts`
 
 **Interfaces — Produces:**
-- `toUtcRange(timing: Timing, householdTimeZone: string): { start: Date; end: Date }`. `end` is exclusive. An all-day event uses the household's zone, the others their own; a timed event with no end has `end` equal to `start`; `timeTbd` covers its whole day.
+- `toUtcRange(timing: Timing, householdTimeZone: string): { start: Date; end: Date }`. `end` is exclusive. An all-day event uses the household's zone, the others their own; a timed event with no end has `end` equal to `start` (on purpose: the deferred publishing spec writes a one-hour `DTEND` for outside calendars only, and the calendar screen shows no end); `timeTbd` covers its whole day.
 - `timingDates(timing: Timing): { start: string; end: string }`: the first and last local dates it touches
 
 - [ ] **Step 1: Write the failing tests**
@@ -223,16 +228,18 @@ it("refuses anything but ids", () =>
 
 In `roles.test.ts`, add both permissions to the pinned catalog. The existing tests then check that parents get them, kids do not, and each has a description.
 
+`createEvent` accepts this id: `CloudEventSchema.id` is any non-empty string, not a UUID.
+
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run** the tests, typecheck and lint for `@maple/schema`, and the tests for `@maple/functions` and `@maple/web`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(schema): the calendar's event and permissions`, with a changeset.
 
 ### Task 5: Tables, the household's time zone, and existing parents
 
 **Files:**
-- Modify: `packages/prisma/prisma/schema.prisma`, `packages/prisma/src/seed.ts`, `packages/prisma/CLAUDE.md`, `packages/schema/src/identity/{member,fixtures}.ts`, `packages/identity/src/aws/{accounts,accounts.test}.ts`, `packages/identity/scripts/{aws-deps,add-member}.ts`, `packages/identity/CLAUDE.md`
+- Modify: `packages/prisma/prisma/schema.prisma`, `packages/prisma/src/seed.ts`, `packages/prisma/CLAUDE.md`, `packages/identity/src/aws/{accounts,accounts.test}.ts`, `packages/identity/scripts/{aws-deps,add-member}.ts`, `packages/identity/CLAUDE.md`
 - Create: the `appointments` migration, `packages/prisma/src/appointments-migration.int.test.ts`
 
-**Interfaces — Produces:** the models below; `Household.timeZone: string | null` in both the database and `HouseholdSchema`.
+**Interfaces — Consumes:** `HouseholdSchema.timeZone` (Task 1). **Produces:** the models below; `Household.timeZone String?` in the database.
 
 - [ ] **Step 1: Add the models**, with the matching relations on `Household`, `Principal` and `Member`
 
@@ -293,8 +300,8 @@ WHERE "name" = 'parent';
 
 Start the file with a comment, as the `rooms` migration does, saying why the previous release keeps working.
 
-- [ ] **Step 3: Write the migration test** on the pattern of `rooms-migration.int.test.ts`. It asserts: a parent role gains both permissions and keeps its own; one that already held `read:calendar@household` holds it once; a kid role and a role named "sitter" are unchanged; an existing household's `timeZone` is null.
-- [ ] **Step 4: The time zone.** `HouseholdSchema` gains `timeZone: TimeZoneSchema.nullable()`. `PLACEHOLDER_HOUSEHOLD` uses `"America/Detroit"`, and the seed's update sets it too. `add-member` takes `--time-zone <IANA name>`: required with `--new-household`, refused with `--household`, and checked with `TimeZoneSchema` before anything is created. Add a test in `accounts.test.ts` for each of those three rules, and update the command in `packages/identity/CLAUDE.md`.
+- [ ] **Step 3: Write the migration test** on the pattern of `rooms-migration.int.test.ts`. It asserts: a parent role gains both permissions and keeps its own; one that already held `read:calendar@household` holds it once; a kid role and a role named "sitter" are unchanged; an existing household's `timeZone` is null. Only roles named `parent` gain the permissions. That is an accepted gap: nothing can rename or add a role yet, so every household still has one named `parent`.
+- [ ] **Step 4: The time zone.** The seed writes `PLACEHOLDER_HOUSEHOLD.timeZone`, on create and on update. `add-member` takes `--time-zone <IANA name>`: required with `--new-household`, refused with `--household`, and checked with `TimeZoneSchema` before anything is created. Add a test in `accounts.test.ts` for each of those three rules, and update the command in `packages/identity/CLAUDE.md`.
 - [ ] **Step 5: Run** `npm run db:migrate && npm run db:seed` twice, then the tests for `@maple/prisma` and `@maple/identity`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(prisma): appointment tables and the household's time zone`
 
@@ -373,6 +380,7 @@ it("describes the trigger", () => {
   expect(appointmentConfirmed.data).toBe(AppointmentConfirmedDataSchema);
   expect(createRegistries([...libraries, calendar]).events.has(APPOINTMENT_CONFIRMED)).toBe(true);
 });
+// `registries` is the one `packages/library/src/index.ts` exports, built from `libraries`.
 it("is not offered until something emits it", () => expect(registries.events.has(APPOINTMENT_CONFIRMED)).toBe(false));
 ```
 

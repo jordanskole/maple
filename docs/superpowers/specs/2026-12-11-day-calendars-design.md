@@ -143,7 +143,7 @@ Returns one `DayState` per calendar the member belongs to, so school and soccer 
 For each `institution` or `activity` calendar that lists the member:
 
 1. **Chain:** the calendar and its parents, most general first: district, school, class. Nothing outside the chain can change this calendar's `open`, `start` or `end`.
-2. **Base:** the most specific calendar in the chain with a recorded rule covering `date`, at its latest version. If the weekday is listed, the rule's `values` apply; if not, `{ open: false }`. With no covering rule and no covering fact, the calendar has nothing to say about that date and is left out (school in July).
+2. **Base:** the most specific calendar in the chain with a recorded rule covering `date`, at its latest version. If the weekday is listed, the rule's `values` apply; if not, `{ open: false }`. With no covering rule and no covering fact, the calendar has nothing to say about that date and is left out (school in July). With a covering fact but no covering rule, the base is `{ open: false }` and the facts apply to it (a summer fair at the school).
 3. **Facts:** every recorded fact in the chain that covers `date`, applies to the member (`memberIds` empty or containing them), and is not superseded or retracted by another recorded fact.
 4. **Apply** them from general to specific, then by `recordedAt`, each patch overwriting only the fields it sets. **One exception:** a closure (`open: false`) from higher up the chain is undone only by a fact recorded after it. This morning's district snow day beats a school's make-up day announced in September.
 5. **Hours:** when the result is closed, `start` and `end` are null.
@@ -221,6 +221,7 @@ Recommended answers are assumed in this draft. Approving the spec confirms them.
 ## Tests (`packages/schema`, pure)
 
 - A rule alone: weekday in range is open with its hours; weekend is closed; out of range, with no fact, the calendar is left out.
+- Out of the rule's range, a fact with `open: true` gives an open day with `deviates` true; a fact that sets only `label` gives a closed day with that label.
 - A half-day fact patches only `end`.
 - A multi-day break covers every day in range and only those.
 - Inheritance: a school fact overrides the district rule; a class fact overrides a school fact on the same day; a district closure reaches every school and class under it.
