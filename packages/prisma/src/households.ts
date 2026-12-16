@@ -52,5 +52,6 @@ export async function calendarMembers(
 /** The household's current members, by name: who a new appointment can be about. */
 export async function currentMembers(prisma: PrismaClient, householdId: string): Promise<CalendarPerson[]> {
   const members = await prisma.member.findMany({ where: { householdId, removedAt: null }, select: { id: true, displayName: true } });
-  return members.sort(byName);
+  // Mapped, not returned as rows, so a column added to the select can't reach the API's answer.
+  return members.map(({ id, displayName }) => ({ id, displayName })).sort(byName);
 }
