@@ -84,6 +84,17 @@ describe.skipIf(!process.env.DATABASE_URL)("the calendar API (local Postgres)", 
     expect((await list(home, "2026-12-18", "2026-12-18")).appointments).toEqual([maybe]);
   });
 
+  it("cancelling a listed appointment takes it off the list, and it reads back cancelled", async () => {
+    const home = await households.create();
+    const added = await add(home, dentist(home));
+    const path = `/v1/calendar/appointments/${added.id}`;
+    const res = await send(home.parentId, "PUT", path, changeBody(dentist(home, { status: "cancelled" }), 1));
+    expect(res.status).toBe(200);
+    expect((await list(home, "2026-12-18", "2026-12-18")).appointments).toEqual([]);
+    const read = AppointmentResponseSchema.parse(await (await send(home.parentId, "GET", path)).json()).appointment;
+    expect(read).toMatchObject({ version: 2, status: "cancelled" });
+  });
+
   it("a household with no zone lists nothing", async () => {
     const home = await households.create({ timeZone: null });
     expect(await list(home, "2026-12-18", "2026-12-18")).toEqual({ timeZone: null, appointments: [], members: [] });

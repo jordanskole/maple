@@ -22,7 +22,8 @@ export const handler = lambdaHandler(async () => {
   });
   const lambda = new LambdaClient({});
   const prisma = await loadPrisma();
-  return createApi<TeamDeps & AutomationDeps>([...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES], {
+  const routes = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES];
+  return createApi<TeamDeps & AutomationDeps>(routes, {
     prisma,
     accounts: { store: cognitoAccountStore({ userPoolId }), links: prismaLinkStore(prisma), generatePassword },
     ...schedules,
