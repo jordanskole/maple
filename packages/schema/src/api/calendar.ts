@@ -20,7 +20,7 @@ export const ListAppointmentsQuerySchema = z
   });
 export type ListAppointmentsQuery = z.infer<typeof ListAppointmentsQuerySchema>;
 
-/** A person the calendar can name. */
+/** A person the calendar can name. `displayName` is read as any string, not `MemberSchema`'s non-empty one: a read shape never refuses what was stored. */
 export const CalendarPersonSchema = z.object({ id: MemberIdSchema, displayName: z.string() });
 export type CalendarPerson = z.infer<typeof CalendarPersonSchema>;
 
