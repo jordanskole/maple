@@ -6,6 +6,12 @@ export function zoneCity(timeZone: string): string {
   return (timeZone.split("/").pop() ?? timeZone).replaceAll("_", " ");
 }
 
+/** Every zone this browser knows, for a picker, with `current` first when the browser doesn't list it. */
+export function timeZoneOptions(current: string): { value: string; label: string }[] {
+  const all = Intl.supportedValuesOf("timeZone");
+  return (all.includes(current) ? all : [current, ...all]).map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }));
+}
+
 /** A row's time: on the household's clock, naming another zone's city. */
 export function formatEntryTime(entry: AgendaEntry, timeZone: string): string {
   const { timing } = entry.appointment;

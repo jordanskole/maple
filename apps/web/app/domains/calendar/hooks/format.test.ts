@@ -1,7 +1,7 @@
 import type { AgendaEntry } from "@maple/calendar";
 import type { Appointment, Timing } from "@maple/schema";
 import { describe, expect, it } from "vitest";
-import { formatDayHeading, formatEntryTime } from "./format";
+import { formatDayHeading, formatEntryTime, timeZoneOptions } from "./format";
 
 const DETROIT = "America/Detroit";
 const entry = (timing: Timing, changes: Partial<AgendaEntry> = {}): AgendaEntry => {
@@ -52,4 +52,14 @@ describe("formatEntryTime", () => {
 describe("formatDayHeading", () => {
   it("marks today", () => expect(formatDayHeading("2026-12-15", "2026-12-15")).toBe("Today · Tue Dec 15"));
   it("names another day", () => expect(formatDayHeading("2026-12-16", "2026-12-15")).toBe("Wed Dec 16"));
+});
+
+describe("timeZoneOptions", () => {
+  it("lists the browser's zones, worded with spaces", () => {
+    expect(timeZoneOptions("America/Detroit")).toContainEqual({ value: "America/Los_Angeles", label: "America/Los Angeles" });
+  });
+
+  it("puts a zone the browser doesn't list first, so the one in use is still a choice", () => {
+    expect(timeZoneOptions("Mars/Olympus")[0]).toEqual({ value: "Mars/Olympus", label: "Mars/Olympus" });
+  });
 });

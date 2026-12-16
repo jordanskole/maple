@@ -3,12 +3,12 @@ import { useSetHouseholdTimeZone } from "@maple/calendar";
 import { useState, type FormEvent } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
+import { timeZoneOptions } from "../hooks/format";
 
 /** Every zone this browser knows, and the one it is in. */
-function zoneChoices(): { zones: string[]; browser: string } {
+function zoneChoices() {
   const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const zones = Intl.supportedValuesOf("timeZone");
-  return { zones: zones.includes(browser) ? zones : [browser, ...zones], browser };
+  return { zones: timeZoneOptions(browser), browser };
 }
 
 /** For a parent, in place of the list, while the household has no time zone. */
@@ -34,9 +34,9 @@ export default function TimeZonePanel() {
         <Field.Label>Time zone</Field.Label>
         <NativeSelect.Root>
           <NativeSelect.Field value={zone} onChange={(event) => setZone(event.target.value)}>
-            {zones.map((name) => (
-              <option key={name} value={name}>
-                {name.replaceAll("_", " ")}
+            {zones.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </NativeSelect.Field>
