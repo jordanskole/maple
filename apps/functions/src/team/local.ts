@@ -17,6 +17,7 @@ const { localFileStore } = await import("@maple/datasets");
 const { AUTOMATION_ROUTES } = await import("../automations/routes.js");
 const { CHAT_ROUTES } = await import("../chat/routes.js");
 const { HOUSEHOLD_ROUTES } = await import("../household/routes.js");
+const { CALENDAR_ROUTES } = await import("../calendar/routes.js");
 const { RUNS_ROUTES } = await import("../automations/runs-routes.js");
 const { createApi } = await import("../shared/api.js");
 const { TEAM_ROUTES } = await import("./app.js");
@@ -36,6 +37,7 @@ const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps>([
   ...RUNS_ROUTES,
   ...CHAT_ROUTES,
   ...HOUSEHOLD_ROUTES,
+  ...CALENDAR_ROUTES,
 ], {
   prisma,
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
