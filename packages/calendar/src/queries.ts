@@ -8,7 +8,7 @@ import {
   type CalendarPeopleResponse,
   type HouseholdResponse,
 } from "@maple/schema";
-import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCalendarClient } from "./context.js";
 
 export const HOUSEHOLD_KEY = ["household"] as const;
@@ -22,7 +22,11 @@ export const appointmentPath = (id: string) => `/v1/calendar/appointments/${enco
  */
 export const CONNECTION = { networkMode: "always", refetchOnReconnect: true } as const;
 
-/** The API refused (a 401 or 403 won't change on its own). Matched by name: this package imports only types from the client's. */
+/**
+ * The API answered with an error body, whatever its status (a 401, 403 or 409 won't change on its own, and a 5xx the
+ * API reports isn't retried either). Matched by name: this package imports only types from the client's, and
+ * `@maple/identity` has a test that pins the name.
+ */
 const isRefusal = (error: Error) => error.name === "ApiRequestError";
 
 /** A refusal is not retried; anything else follows the app's own default for queries. */
@@ -69,8 +73,7 @@ export function useAppointment(id: string | null): UseQueryResult<AppointmentRes
     ...CONNECTION,
     queryKey: [...CALENDAR_KEY, "appointment", id],
     // A form adding a new appointment has no id yet, so it asks for nothing.
-    enabled: id !== null,
-    queryFn: () => client.request("GET", appointmentPath(id ?? ""), { schema: AppointmentResponseSchema }),
+    queryFn: id === null ? skipToken : () => client.request("GET", appointmentPath(id), { schema: AppointmentResponseSchema }),
     retry: retryPolicy(queryClient),
   });
 }

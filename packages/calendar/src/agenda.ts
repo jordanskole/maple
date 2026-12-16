@@ -60,14 +60,15 @@ export function agendaDays(appointments: Appointment[], timeZone: string, range:
   for (const appointment of appointments) {
     for (const { date, entry } of daysOf(appointment, timeZone)) {
       if (date < range.from || date > range.to) continue;
-      byDate.set(date, [...(byDate.get(date) ?? []), entry]);
+      const entries = byDate.get(date);
+      if (entries) entries.push(entry);
+      else byDate.set(date, [entry]);
     }
   }
   const startOf = (entry: AgendaEntry) => toUtcRange(entry.appointment.timing, timeZone).start.getTime();
-  return [...byDate.keys()].sort().map((date) => ({
+  return [...byDate.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, entries]) => ({
     date,
-    entries: byDate
-      .get(date)!
+    entries: entries
       .sort(
         (a, b) =>
           KIND_ORDER[a.appointment.timing.kind] - KIND_ORDER[b.appointment.timing.kind] ||

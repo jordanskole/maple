@@ -12,7 +12,7 @@ import type { ZodType } from "zod";
 import { useCalendarClient } from "./context.js";
 import { appointmentPath, CALENDAR_KEY, HOUSEHOLD_KEY } from "./queries.js";
 
-type Send<B> = { method: string; path: string; body: B };
+type Send<B> = { method: "POST" | "PUT" | "PATCH"; path: string; body: B };
 
 /**
  * One mutation. Never retried and not optimistic. In `onSettled`, success or failure, it starts refetching `refresh`
