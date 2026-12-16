@@ -27,6 +27,12 @@ describe("ListAppointmentsQuerySchema", () => {
     expect(result.error?.issues[0]).toMatchObject({ path: ["to"], message: "The end is before the start" });
   });
 
+  it("refuses a malformed date on its own field, without throwing", () => {
+    const result = ListAppointmentsQuerySchema.safeParse({ from: "abc", to: "abd" });
+    expect(result.success).toBe(false);
+    expect(new Set(result.error?.issues.map((issue) => issue.path.join(".")))).toEqual(new Set(["from", "to"]));
+  });
+
   it("allows 62 days and refuses 63", () => {
     expect(MAX_LIST_DAYS).toBe(62);
     expect(ListAppointmentsQuerySchema.safeParse({ from: "2026-01-01", to: "2026-03-03" }).success).toBe(true);
@@ -37,6 +43,13 @@ describe("ListAppointmentsQuerySchema", () => {
 });
 
 describe("ChangeAppointmentRequestSchema", () => {
+  it("refuses a version below 1 or a fraction, and a missing content", () => {
+    for (const fromVersion of [0, -1, 1.5]) {
+      expect(ChangeAppointmentRequestSchema.safeParse({ fromVersion, content: validContent }).success).toBe(false);
+    }
+    expect(ChangeAppointmentRequestSchema.safeParse({ fromVersion: 1 }).success).toBe(false);
+  });
+
   it("refuses a skipped time in a change", () => {
     const result = ChangeAppointmentRequestSchema.safeParse({
       fromVersion: 1,

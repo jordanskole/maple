@@ -7,6 +7,11 @@ describe("household shapes", () => {
     expect(HouseholdResponseSchema.parse(household)).toEqual(household);
   });
 
+  it("refuses a household whose zone is left out", () => {
+    const result = HouseholdResponseSchema.safeParse({ id: "0190a000-0000-7000-8000-0000000000a0", name: "Placeholder" });
+    expect(result.error?.issues[0]?.path).toEqual(["timeZone"]);
+  });
+
   it("refuses setting an unknown zone", () => {
     const result = SetHouseholdTimeZoneRequestSchema.safeParse({ timeZone: "Mars/Olympus" });
     expect(result.success).toBe(false);

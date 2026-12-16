@@ -1,15 +1,12 @@
 import { z } from "zod";
 import { TimeZoneSchema } from "../calendar/time-zone.js";
+import { HouseholdSchema } from "../identity/member.js";
 
 /**
  * The caller's household. `timeZone` is null when it has none yet, or when the stored one is
  * a zone this runtime doesn't know (`storedTimeZone`): either way it must be chosen again.
  */
-export const HouseholdResponseSchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  timeZone: z.string().nullable(),
-});
+export const HouseholdResponseSchema = HouseholdSchema.extend({ timeZone: z.string().nullable() });
 export type HouseholdResponse = z.infer<typeof HouseholdResponseSchema>;
 
 /** `PATCH /v1/household`: set the household's time zone. */
