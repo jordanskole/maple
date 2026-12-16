@@ -9,9 +9,19 @@ describe("starter roles", () => {
     expect(effectivePermissions([{ permissions: ["a:b", "c:d"] }, { permissions: ["c:d"] }])).toEqual(["a:b", "c:d"]);
   });
 
-  it("gives the parent starter role the whole catalog and the kid only create:message@self", () => {
+  it("gives the parent starter role the whole catalog, and the kid chat and the calendar to read", () => {
     expect([...STARTER_ROLES.parent].sort()).toEqual([...allPermissions].sort());
-    expect(STARTER_ROLES.kid).toEqual(["create:message@self"]);
+    expect(STARTER_ROLES.kid).toEqual(["create:message@self", "read:calendar@household"]);
+  });
+
+  it("lets a parent change the household's settings", () => {
+    expect(STARTER_ROLES.parent).toContain("update:household@household");
+    expect(PERMISSION_DESCRIPTIONS["update:household@household"]).toBe("Change the household's settings, such as its time zone.");
+  });
+
+  it("lets a kid see the calendar but not change it", () => {
+    expect(STARTER_ROLES.kid).toContain("read:calendar@household");
+    expect(STARTER_ROLES.kid).not.toContain("update:calendar@household");
   });
 });
 
@@ -28,6 +38,7 @@ describe("PERMISSIONS", () => {
       ASSIGN_ROLE_HOUSEHOLD: "assign:role@household",
       READ_CALENDAR_HOUSEHOLD: "read:calendar@household",
       UPDATE_CALENDAR_HOUSEHOLD: "update:calendar@household",
+      UPDATE_HOUSEHOLD_HOUSEHOLD: "update:household@household",
     });
   });
 
