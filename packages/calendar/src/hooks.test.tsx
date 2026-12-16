@@ -93,6 +93,15 @@ describe("@maple/calendar hooks", () => {
     expect(calls.map((c) => c.path).sort()).toEqual([`/v1/calendar/appointments/${APPOINTMENT}`, "/v1/calendar/people", "/v1/household"]);
   });
 
+  it("asks for no appointment when there is no id", async () => {
+    const { client, calls } = fakeClient(answers);
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => [useAppointment(null), useHousehold()] as const, { wrapper });
+    await waitFor(() => expect(result.current[1].isSuccess).toBe(true));
+    expect(result.current[0].fetchStatus).toBe("idle");
+    expect(calls.map((c) => c.path)).toEqual(["/v1/household"]);
+  });
+
   it("a change PUTs to the appointment and refetches the calendar", async () => {
     const { client, calls } = fakeClient(answers);
     const { wrapper } = setup(client);

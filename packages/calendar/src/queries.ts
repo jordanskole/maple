@@ -61,14 +61,16 @@ export function useAppointments({ from, to }: { from: string; to: string }): Use
   });
 }
 
-/** One appointment's latest version, with the people it names. */
-export function useAppointment(id: string): UseQueryResult<AppointmentResponse> {
+/** One appointment's latest version, with the people it names. Null asks for nothing, as when adding one. */
+export function useAppointment(id: string | null): UseQueryResult<AppointmentResponse> {
   const client = useCalendarClient();
   const queryClient = useQueryClient();
   return useQuery({
     ...CONNECTION,
     queryKey: [...CALENDAR_KEY, "appointment", id],
-    queryFn: () => client.request("GET", appointmentPath(id), { schema: AppointmentResponseSchema }),
+    // A form adding a new appointment has no id yet, so it asks for nothing.
+    enabled: id !== null,
+    queryFn: () => client.request("GET", appointmentPath(id ?? ""), { schema: AppointmentResponseSchema }),
     retry: retryPolicy(queryClient),
   });
 }
