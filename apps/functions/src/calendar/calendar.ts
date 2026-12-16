@@ -78,10 +78,11 @@ export async function listCalendar(
 ): Promise<AppointmentListResponse> {
   const timeZone = (await findHousehold(prisma, caller.householdId))?.timeZone ?? null;
   if (timeZone === null) return { timeZone: null, appointments: [], members: [] };
-  // Listed by each appointment's own-zone dates, so a day either side, then cut on the household's clock.
+  // Listed by each appointment's own-zone dates, then cut on the household's clock. Zones are up to 26 hours apart
+  // (UTC-12 to UTC+14), so an appointment's own date can be two days off the household's: two days either side.
   const nearby = await listAppointments(prisma, caller.householdId, {
-    from: addDays(range.from, -1),
-    to: addDays(range.to, 1),
+    from: addDays(range.from, -2),
+    to: addDays(range.to, 2),
     statuses: ["confirmed", "tentative"],
   });
   const appointments = agendaWindow(nearby, timeZone, range);

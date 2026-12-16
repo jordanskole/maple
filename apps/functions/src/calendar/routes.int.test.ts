@@ -77,6 +77,13 @@ describe.skipIf(!process.env.DATABASE_URL)("the calendar API (local Postgres)", 
     expect((await list(home, "2026-12-19", "2026-12-19")).appointments).toEqual([late]);
   });
 
+  it("an appointment from a zone 25 hours ahead lists on the household's day, two days earlier by its own clock", async () => {
+    const home = await households.create({ timeZone: "Pacific/Pago_Pago" });
+    const timing = { kind: "timed", start: "2026-12-19T00:30", end: null, timeZone: "Pacific/Kiritimati" } as const;
+    const far = await add(home, dentist(home, { title: "Call", timing }));
+    expect((await list(home, "2026-12-17", "2026-12-17")).appointments).toEqual([far]);
+  });
+
   it("lists tentative, leaves cancelled out", async () => {
     const home = await households.create();
     const maybe = await add(home, dentist(home, { title: "Maybe", status: "tentative" }));
