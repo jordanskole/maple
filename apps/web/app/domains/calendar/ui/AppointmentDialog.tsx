@@ -100,6 +100,7 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
   function save() {
+    setReloadError(null);
     setChecked(NO_PROBLEMS);
     // An empty date or time would reach the schema as a malformed string, whose message is a pattern.
     const missing =
@@ -130,6 +131,7 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
 
   function cancelAppointment() {
     if (!base) return;
+    setReloadError(null);
     // The version as it is, not the edits: cancelling changes only the status. Checked like a save, so what the
     // server would refuse (a stored time the clock now skips) is said on its field.
     const parsed = AppointmentChangeContentSchema.safeParse({ ...toContent(draftFrom(base, timeZone)), status: "cancelled" });
@@ -404,7 +406,7 @@ function TextInput({
   error?: string;
   help?: ReactNode;
   required?: boolean;
-  type?: string;
+  type?: "text" | "date" | "time" | "url";
   value: string;
   onValueChange: (value: string) => void;
 }) {

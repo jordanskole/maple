@@ -213,6 +213,30 @@ describe("AppointmentDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Load their version" })).toBeTruthy();
   });
 
+  it("saving again clears the note that their version couldn't be loaded", async () => {
+    let changed = false;
+    renderCalendar(
+      server({
+        listed: [dentist()],
+        reply: (r) => {
+          if (r.method === "PUT") {
+            changed = true;
+            return refuse(409, "CONFLICT", "Someone changed this appointment while you were editing it.");
+          }
+          if (r.method === "GET" && r.path === `/v1/calendar/appointments/${ID}` && changed)
+            return refuse(503, "INTERNAL_ERROR", "The calendar is unavailable.");
+          return undefined;
+        },
+      }),
+    );
+    const dialog = await openEdit();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Load their version" }));
+    await within(dialog).findByText(/Their version couldn't be loaded/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(dialog).queryByText(/Their version couldn't be loaded/)).toBeNull());
+  });
+
   it("an end date with no end time says to choose one", async () => {
     const { requests } = renderCalendar(server());
     await openAdd();
