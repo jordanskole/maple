@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  AppointmentListResponseSchema,
+  ChangeAppointmentRequestSchema,
+  ListAppointmentsQuerySchema,
+  MAX_LIST_DAYS,
+} from "./calendar.js";
+
+const KID = "0190a000-0000-7000-8000-0000000000b1";
+const APPOINTMENT = "0190a000-0000-7000-8000-0000000000c1";
+
+const validContent = {
+  title: "Dentist",
+  description: null,
+  location: null,
+  url: null,
+  timing: { kind: "timed", start: "2026-12-18T15:30", end: null, timeZone: "America/Detroit" },
+  status: "confirmed",
+  memberIds: [KID],
+  extensions: {},
+} as const;
+
+describe("ListAppointmentsQuerySchema", () => {
+  it("refuses a range that ends before it starts", () => {
+    const result = ListAppointmentsQuerySchema.safeParse({ from: "2026-12-20", to: "2026-12-19" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ path: ["to"], message: "The end is before the start" });
+  });
+
+  it("allows 62 days and refuses 63", () => {
+    expect(MAX_LIST_DAYS).toBe(62);
+    expect(ListAppointmentsQuerySchema.safeParse({ from: "2026-01-01", to: "2026-03-03" }).success).toBe(true);
+    const result = ListAppointmentsQuerySchema.safeParse({ from: "2026-01-01", to: "2026-03-04" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ path: ["to"], message: "Ask for 62 days or fewer" });
+  });
+});
+
+describe("ChangeAppointmentRequestSchema", () => {
+  it("refuses a skipped time in a change", () => {
+    const result = ChangeAppointmentRequestSchema.safeParse({
+      fromVersion: 1,
+      content: { ...validContent, timing: { ...validContent.timing, start: "2027-03-14T02:30" } },
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ["content", "timing", "start"],
+      message: "The clock skips this time that day",
+    });
+  });
+
+  it("a change carries no extensions", () => {
+    const parsed = ChangeAppointmentRequestSchema.parse({
+      fromVersion: 1,
+      content: { ...validContent, extensions: { school: { kind: "conference", parentAttendance: "required" } } },
+    });
+    expect(parsed.content).not.toHaveProperty("extensions");
+  });
+});
+
+describe("AppointmentListResponseSchema", () => {
+  it("reads back a stored skipped time", () => {
+    const appointment = { ...validContent, id: APPOINTMENT, version: 1, timing: { ...validContent.timing, start: "2027-03-14T02:30" } };
+    const parsed = AppointmentListResponseSchema.parse({
+      timeZone: "America/Detroit",
+      appointments: [appointment],
+      members: [{ id: KID, displayName: "Kid A", removed: false }],
+    });
+    expect(parsed.appointments).toHaveLength(1);
+  });
+});

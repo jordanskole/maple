@@ -288,8 +288,14 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
 
     it("refuses to add or assign a role the caller doesn't fully hold", async () => {
       const t = await newTeam();
-      const { CREATE_MEMBER_HOUSEHOLD, ASSIGN_ROLE_HOUSEHOLD, CREATE_MESSAGE_SELF } = PERMISSIONS;
-      const helperRole = await t.newRole("helper", [CREATE_MEMBER_HOUSEHOLD, ASSIGN_ROLE_HOUSEHOLD, CREATE_MESSAGE_SELF]);
+      const { CREATE_MEMBER_HOUSEHOLD, ASSIGN_ROLE_HOUSEHOLD, CREATE_MESSAGE_SELF, READ_CALENDAR_HOUSEHOLD } = PERMISSIONS;
+      // Holds everything the kid role has, and nothing of the parent's beyond adding people.
+      const helperRole = await t.newRole("helper", [
+        CREATE_MEMBER_HOUSEHOLD,
+        ASSIGN_ROLE_HOUSEHOLD,
+        CREATE_MESSAGE_SELF,
+        READ_CALENDAR_HOUSEHOLD,
+      ]);
       const helper = await t.person("Helper", [helperRole]);
 
       const body = { displayName: "Kid 2", username: "kid-2", roleIds: [t.kidRole, t.parentRole] };

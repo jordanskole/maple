@@ -85,7 +85,20 @@ export type Appointment = z.infer<typeof AppointmentSchema>;
  * What an appointment says: everything but its id and version, which the store gives it.
  * Parse what is written with this: it also refuses a time the clock skips.
  */
-export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, version: true }).superRefine(({ timing }, ctx) => {
+export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, version: true }).superRefine(refuseSkippedTimes);
+export type AppointmentContent = z.infer<typeof AppointmentContentSchema>;
+
+/**
+ * What a change says: the content without `extensions`, which the browser can't round-trip
+ * (unknown keys are dropped), so the store keeps the stored ones. Also refuses a skipped time.
+ */
+export const AppointmentChangeContentSchema = AppointmentSchema.omit({ id: true, version: true, extensions: true }).superRefine(
+  refuseSkippedTimes,
+);
+export type AppointmentChangeContent = z.infer<typeof AppointmentChangeContentSchema>;
+
+/** Refuses a timed start or end the clock skips in its zone, on `timing.start` or `timing.end`. */
+function refuseSkippedTimes({ timing }: { timing: Timing }, ctx: z.RefinementCtx): void {
   // Zod runs this even when the timing has issues; check only one that parsed, or a bad value throws in `Intl`.
   if (timing.kind !== "timed" || !TimedTimingSchema.safeParse(timing).success) return;
   for (const field of ["start", "end"] as const) {
@@ -93,5 +106,4 @@ export const AppointmentContentSchema = AppointmentSchema.omit({ id: true, versi
     if (local !== null && localToUtc(local, timing.timeZone) === null)
       ctx.addIssue({ code: "custom", message: SKIPPED, path: ["timing", field] });
   }
-});
-export type AppointmentContent = z.infer<typeof AppointmentContentSchema>;
+}

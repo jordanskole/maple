@@ -48,7 +48,9 @@ describe.skipIf(!process.env.DATABASE_URL)("members and roles (local Postgres)",
 
     const member = await findMember(prisma, id);
     expect(member?.roles.map((r) => r.name).sort()).toEqual(["helper", "kid"]);
-    expect([...member!.permissions].sort()).toEqual([PERMISSIONS.CREATE_MESSAGE_SELF, PERMISSIONS.READ_MEMBER_HOUSEHOLD].sort());
+    expect([...member!.permissions].sort()).toEqual(
+      [PERMISSIONS.CREATE_MESSAGE_SELF, PERMISSIONS.READ_CALENDAR_HOUSEHOLD, PERMISSIONS.READ_MEMBER_HOUSEHOLD].sort(),
+    );
   });
 
   it("createMember refuses a role from another household", async () => {
