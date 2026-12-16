@@ -26,6 +26,7 @@ import {
 import { useState, type FormEvent, type ReactNode } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { mayHaveWorked, readError } from "~/lib/readError";
+import { timeZoneOptions } from "../hooks/format";
 import { draftFrom, emptyDraft, fieldOf, isWhen, moveStart, toContent, type Draft, type FieldName, type When } from "../hooks/draft";
 
 export type DialogTarget = { action: "add"; date: string } | { action: "edit"; appointment: Appointment; members: CalendarMember[] };
@@ -43,6 +44,14 @@ function placeIssues(issues: Readonly<FieldErrors>, message: string): Problems {
     else allShown = false;
   }
   return { message: allShown ? null : message, fields };
+}
+
+/** A schema's issues with the form's content, on their fields. */
+function schemaProblems(issues: readonly { path: readonly PropertyKey[]; message: string }[]): Problems {
+  return placeIssues(
+    issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+    "Check the form.",
+  );
 }
 
 /** A failed save, in words, with field errors placed. */
@@ -63,10 +72,6 @@ const WHEN: { value: When; label: string }[] = [
   { value: "timeTbd", label: "Time not known yet" },
 ];
 
-function zones(current: string): string[] {
-  const all = Intl.supportedValuesOf("timeZone");
-  return all.includes(current) ? all : [current, ...all];
-}
 
 /** Adds an appointment, or changes or cancels one. Belongs to the page, so the list can refresh under it. */
 export default function AppointmentDialog({ target, timeZone, onClose }: { target: DialogTarget; timeZone: string; onClose: () => void }) {
@@ -113,31 +118,23 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
     if (base) {
       const parsed = AppointmentChangeContentSchema.safeParse(content);
       if (!parsed.success)
-        return setChecked(
-          placeIssues(
-            parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-            "Check the form.",
-          ),
-        );
+        return setChecked(schemaProblems(parsed.error.issues));
       change.mutate({ id: base.id, fromVersion: base.version, content: parsed.data }, { onSuccess: onClose });
     } else {
       const parsed = AppointmentContentSchema.safeParse({ ...content, extensions: {} });
       if (!parsed.success)
-        return setChecked(
-          placeIssues(
-            parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-            "Check the form.",
-          ),
-        );
+        return setChecked(schemaProblems(parsed.error.issues));
       add.mutate(parsed.data, { onSuccess: onClose });
     }
   }
 
   function cancelAppointment() {
     if (!base) return;
-    // The version as it is, not the edits: cancelling changes only the status.
-    const content = { ...toContent(draftFrom(base, timeZone)), status: "cancelled" as const };
-    change.mutate({ id: base.id, fromVersion: base.version, content }, { onSuccess: onClose });
+    // The version as it is, not the edits: cancelling changes only the status. Checked like a save, so what the
+    // server would refuse (a stored time the clock now skips) is said on its field.
+    const parsed = AppointmentChangeContentSchema.safeParse({ ...toContent(draftFrom(base, timeZone)), status: "cancelled" });
+    if (!parsed.success) return setChecked(schemaProblems(parsed.error.issues));
+    change.mutate({ id: base.id, fromVersion: base.version, content: parsed.data }, { onSuccess: onClose });
   }
 
   async function loadTheirVersion() {
@@ -287,9 +284,9 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
                           <Field.Label>Time zone</Field.Label>
                           <NativeSelect.Root>
                             <NativeSelect.Field value={draft.timeZone} onChange={(e) => set("timeZone", e.target.value)}>
-                              {zones(draft.timeZone).map((zone) => (
-                                <option key={zone} value={zone}>
-                                  {zone.replaceAll("_", " ")}
+                              {timeZoneOptions(draft.timeZone).map(({ value, label }) => (
+                                <option key={value} value={value}>
+                                  {label}
                                 </option>
                               ))}
                             </NativeSelect.Field>

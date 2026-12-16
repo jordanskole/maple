@@ -269,6 +269,17 @@ describe("AppointmentDialog", () => {
     expect(body).toMatchObject({ fromVersion: 1, content: { status: "cancelled", title: "Dentist" } });
   });
 
+  it("cancelling is checked like a save: a stored time the clock now skips is said on its field, and nothing is sent", async () => {
+    vi.setSystemTime(new Date("2027-03-12T17:00:00Z"));
+    const skipped = { kind: "timed", start: "2027-03-14T02:30", end: null, timeZone: DETROIT } as const;
+    const { requests } = renderCalendar(server({ listed: [dentist({ timing: skipped })] }));
+    const dialog = await openEdit();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel appointment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, cancel it" }));
+    expect(field("Start time").getAttribute("aria-invalid")).toBe("true");
+    expect(sent(requests, "PUT")).toEqual([]);
+  });
+
   it("a removed person it already names stays checked and is marked removed", async () => {
     renderCalendar(server({ listed: [dentist({ memberIds: [KID_B, KID_C] })], members: named([KID_C]) }));
     const dialog = await openEdit();
