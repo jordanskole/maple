@@ -21,14 +21,16 @@ const entry = (timing: Timing, changes: Partial<AgendaEntry> = {}): AgendaEntry 
 };
 
 describe("formatEntryTime", () => {
-  it("says All day", () => expect(formatEntryTime(entry({ kind: "allDay", start: "2026-12-18", endInclusive: "2026-12-18" }), DETROIT)).toBe("All day"));
+  it("says All day", () =>
+    expect(formatEntryTime(entry({ kind: "allDay", start: "2026-12-18", endInclusive: "2026-12-18" }), DETROIT)).toBe("All day"));
 
   it("numbers the days of a multi-day one", () =>
     expect(
       formatEntryTime(entry({ kind: "allDay", start: "2026-12-17", endInclusive: "2026-12-19" }, { part: { day: 2, of: 3 } }), DETROIT),
     ).toBe("All day (2 of 3)"));
 
-  it("says Time TBD", () => expect(formatEntryTime(entry({ kind: "timeTbd", date: "2026-12-18", timeZone: DETROIT }), DETROIT)).toBe("Time TBD"));
+  it("says Time TBD", () =>
+    expect(formatEntryTime(entry({ kind: "timeTbd", date: "2026-12-18", timeZone: DETROIT }), DETROIT)).toBe("Time TBD"));
 
   it("gives a time on the household's clock", () =>
     expect(formatEntryTime(entry({ kind: "timed", start: "2026-12-18T15:30", end: null, timeZone: DETROIT }), DETROIT)).toBe("3:30 PM"));
@@ -45,7 +47,10 @@ describe("formatEntryTime", () => {
 
   it("says Continues on a later day", () =>
     expect(
-      formatEntryTime(entry({ kind: "timed", start: "2026-12-18T19:00", end: "2026-12-19T10:00", timeZone: DETROIT }, { continues: true }), DETROIT),
+      formatEntryTime(
+        entry({ kind: "timed", start: "2026-12-18T19:00", end: "2026-12-19T10:00", timeZone: DETROIT }, { continues: true }),
+        DETROIT,
+      ),
     ).toBe("Continues"));
 });
 
