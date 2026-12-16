@@ -1,0 +1,118 @@
+import { Button, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
+import { agendaDays, localDate, useAppointments, useHousehold } from "@maple/calendar";
+import { addDays, PERMISSIONS, type Appointment } from "@maple/schema";
+import { useState } from "react";
+import { RequirePermission, useSession } from "~/domains/identity";
+import ErrorAlert from "~/lib/ErrorAlert";
+import { readError } from "~/lib/readError";
+import { formatDayHeading } from "../hooks/format";
+import AgendaDay from "./AgendaDay";
+import TimeZonePanel from "./TimeZonePanel";
+
+/** Days in one page of the agenda: three weeks. */
+const WEEKS = 3;
+const PAGE_DAYS = WEEKS * 7;
+
+export default function CalendarPage() {
+  return (
+    <RequirePermission permission={PERMISSIONS.READ_CALENDAR_HOUSEHOLD}>
+      <Calendar />
+    </RequirePermission>
+  );
+}
+
+export type OpenDialog = { action: "add" } | { action: "edit"; appointment: Appointment };
+
+function Calendar() {
+  const { can } = useSession();
+  const household = useHousehold();
+  const [, setDialog] = useState<OpenDialog | null>(null);
+  const canEdit = can(PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD);
+  const timeZone = household.data?.timeZone ?? null;
+  const { message } = readError(household.error);
+
+  return (
+    <Stack direction="column" gap="6" p={{ base: "4", md: "6" }} maxW="4xl" mx="auto">
+      <Stack direction="row" wrap="wrap" justify="space-between" align="center" gap="3">
+        <Heading as="h1" size="lg">
+          Calendar
+        </Heading>
+        {canEdit && timeZone && <Button onClick={() => setDialog({ action: "add" })}>Add</Button>}
+      </Stack>
+
+      {message && (
+        <ErrorAlert message={message}>
+          <Button size="xs" variant="outline" loading={household.isFetching} onClick={() => void household.refetch()}>
+            Retry
+          </Button>
+        </ErrorAlert>
+      )}
+      {!household.data && !message && <Spinner aria-label="Loading the calendar" />}
+
+      {household.data &&
+        timeZone === null &&
+        (can(PERMISSIONS.UPDATE_HOUSEHOLD_HOUSEHOLD) ? <TimeZonePanel /> : <Text color="fg.muted">Your calendar isn't set up yet.</Text>)}
+      {timeZone && (
+        <Agenda timeZone={timeZone} onOpen={canEdit ? (appointment) => setDialog({ action: "edit", appointment }) : undefined} />
+      )}
+    </Stack>
+  );
+}
+
+/** From today on the household's clock, three weeks a page. "Show more" adds a page. */
+function Agenda({ timeZone, onOpen }: { timeZone: string; onOpen?: (appointment: Appointment) => void }) {
+  const [today] = useState(() => localDate(new Date(), timeZone));
+  const [pages, setPages] = useState(1);
+  return (
+    <Stack direction="column" gap="6">
+      {Array.from({ length: pages }, (_, page) => {
+        const from = addDays(today, page * PAGE_DAYS);
+        return <AgendaPage key={from} from={from} to={addDays(from, PAGE_DAYS - 1)} today={today} timeZone={timeZone} onOpen={onOpen} />;
+      })}
+      <Button variant="outline" alignSelf="center" onClick={() => setPages((count) => count + 1)}>
+        Show more
+      </Button>
+    </Stack>
+  );
+}
+
+function AgendaPage({
+  from,
+  to,
+  today,
+  timeZone,
+  onOpen,
+}: {
+  from: string;
+  to: string;
+  today: string;
+  timeZone: string;
+  onOpen?: (appointment: Appointment) => void;
+}) {
+  const list = useAppointments({ from, to });
+  const { message } = readError(list.error);
+  if (message)
+    return (
+      <ErrorAlert message={message}>
+        <Button size="xs" variant="outline" loading={list.isFetching} onClick={() => void list.refetch()}>
+          Retry
+        </Button>
+      </ErrorAlert>
+    );
+  if (!list.data) return <Spinner aria-label="Loading appointments" />;
+
+  const days = agendaDays(list.data.appointments, timeZone, { from, to });
+  if (days.length === 0)
+    return (
+      <Text color="fg.muted">
+        Nothing on from {formatDayHeading(from, "")} to {formatDayHeading(to, "")}.
+      </Text>
+    );
+  return (
+    <Stack direction="column" gap="5">
+      {days.map((day) => (
+        <AgendaDay key={day.date} day={day} today={today} timeZone={timeZone} members={list.data.members} onOpen={onOpen} />
+      ))}
+    </Stack>
+  );
+}
