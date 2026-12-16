@@ -6,11 +6,11 @@ import { MemberIdSchema } from "../identity/member.js";
 /** The most days one list may cover, counting both ends: two months, so a page can't ask for years. */
 export const MAX_LIST_DAYS = 62;
 
-/** `GET /v1/calendar/appointments?from&to`: the household's days, both ends included. */
 // Zod runs these even when a date has failed its own check, and `addDays` throws on a bad one, so each refine skips the range until both dates are real.
 const realDates = (q: { from: string; to: string }) =>
   LocalDateSchema.safeParse(q.from).success && LocalDateSchema.safeParse(q.to).success;
 
+/** `GET /v1/calendar/appointments?from&to`: the household's days, both ends included. */
 export const ListAppointmentsQuerySchema = z
   .object({ from: LocalDateSchema, to: LocalDateSchema })
   .refine((q) => !realDates(q) || q.to >= q.from, { message: "The end is before the start", path: ["to"] })
@@ -21,7 +21,8 @@ export const ListAppointmentsQuerySchema = z
 export type ListAppointmentsQuery = z.infer<typeof ListAppointmentsQuerySchema>;
 
 /** A person the calendar can name. */
-const CalendarPersonSchema = z.object({ id: MemberIdSchema, displayName: z.string() });
+export const CalendarPersonSchema = z.object({ id: MemberIdSchema, displayName: z.string() });
+export type CalendarPerson = z.infer<typeof CalendarPersonSchema>;
 
 /** A person an appointment names. `removed` people stay named on what already names them. */
 export const CalendarMemberSchema = CalendarPersonSchema.extend({ removed: z.boolean() });
@@ -48,7 +49,7 @@ export type CreateAppointmentRequest = z.infer<typeof CreateAppointmentRequestSc
 
 /** `PUT /v1/calendar/appointments/:id`: a new version, made from `fromVersion`. The stored extensions are kept. */
 export const ChangeAppointmentRequestSchema = z.object({
-  fromVersion: z.number().int().positive(),
+  fromVersion: AppointmentSchema.shape.version,
   content: AppointmentChangeContentSchema,
 });
 export type ChangeAppointmentRequest = z.infer<typeof ChangeAppointmentRequestSchema>;
