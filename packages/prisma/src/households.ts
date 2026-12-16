@@ -1,7 +1,8 @@
-import { storedTimeZone, TimeZoneSchema } from "@maple/schema";
+import { storedTimeZone, TimeZoneSchema, type CalendarMember, type CalendarPerson, type HouseholdResponse } from "@maple/schema";
 import type { PrismaClient } from "./generated/client.js";
 
-export type HouseholdSettings = { id: string; name: string; timeZone: string | null };
+/** The household as the API answers it: the shapes come from `@maple/schema`, so a field added there reaches here. */
+export type HouseholdSettings = HouseholdResponse;
 
 /**
  * The household, with its zone read through `storedTimeZone`: null when it has none yet, or
@@ -16,7 +17,11 @@ export async function findHousehold(prisma: PrismaClient, id: string): Promise<H
   return { id: household.id, name: household.name, timeZone };
 }
 
-/** Sets the household's zone. Throws the `ZodError` for a zone that isn't one, writing nothing. The caller checks permissions. */
+/**
+ * Sets the household's zone. Throws the `ZodError` for a zone that isn't one, writing nothing, and Prisma's
+ * not-found error (P2025) for an unknown household, unlike `findHousehold`. The caller checks permissions and
+ * passes the signed-in member's own household.
+ */
 export async function setHouseholdTimeZone(
   prisma: PrismaClient,
   id: string,
@@ -35,7 +40,7 @@ export async function calendarMembers(
   prisma: PrismaClient,
   householdId: string,
   ids: readonly string[],
-): Promise<{ id: string; displayName: string; removed: boolean }[]> {
+): Promise<CalendarMember[]> {
   if (ids.length === 0) return [];
   const members = await prisma.member.findMany({
     where: { householdId, id: { in: [...ids] } },
@@ -45,7 +50,7 @@ export async function calendarMembers(
 }
 
 /** The household's current members, by name: who a new appointment can be about. */
-export async function currentMembers(prisma: PrismaClient, householdId: string): Promise<{ id: string; displayName: string }[]> {
+export async function currentMembers(prisma: PrismaClient, householdId: string): Promise<CalendarPerson[]> {
   const members = await prisma.member.findMany({ where: { householdId, removedAt: null }, select: { id: true, displayName: true } });
   return members.sort(byName);
 }

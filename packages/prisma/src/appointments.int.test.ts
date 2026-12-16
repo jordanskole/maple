@@ -166,6 +166,7 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     await expect(add(h, concert(h))).rejects.toBeInstanceOf(HouseholdNeedsTimeZone);
     expect(await versionsIn(h)).toBe(0);
   });
+
   describe("who an appointment names, and what it keeps", () => {
     const removed = (memberId: string) => prisma.member.update({ where: { id: memberId }, data: { removedAt: new Date() } });
 

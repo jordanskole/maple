@@ -56,7 +56,8 @@ export type SaveAppointment = {
   /**
    * Leave out to add one. To change one, say which version the change was made from.
    * `keepExtensions` writes the latest version's stored extensions unchanged, keys this
-   * build doesn't know included, and ignores `content.extensions`.
+   * build doesn't know included, in place of `content.extensions`. When the latest has none
+   * stored (null), there is nothing to keep and `content.extensions` is written.
    */
   change?: { id: string; fromVersion: number; keepExtensions?: boolean };
 };
