@@ -16,6 +16,7 @@ const { createLocalStarter } = await import("@maple/durable-functions/local");
 const { localFileStore } = await import("@maple/datasets");
 const { AUTOMATION_ROUTES } = await import("../automations/routes.js");
 const { CHAT_ROUTES } = await import("../chat/routes.js");
+const { HOUSEHOLD_ROUTES } = await import("../household/routes.js");
 const { RUNS_ROUTES } = await import("../automations/runs-routes.js");
 const { createApi } = await import("../shared/api.js");
 const { TEAM_ROUTES } = await import("./app.js");
@@ -29,7 +30,13 @@ const prisma = createPrismaClient();
 const store = localFileStore(path.resolve(import.meta.dirname, "../../../../.data/datasets"));
 const startLocalRun = createLocalStarter({ prisma, store });
 
-const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps>([...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...RUNS_ROUTES, ...CHAT_ROUTES], {
+const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps>([
+  ...TEAM_ROUTES,
+  ...AUTOMATION_ROUTES,
+  ...RUNS_ROUTES,
+  ...CHAT_ROUTES,
+  ...HOUSEHOLD_ROUTES,
+], {
   prisma,
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
   accounts: { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => crypto.randomUUID() },
