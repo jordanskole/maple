@@ -1,0 +1,12 @@
+# @maple/calendar
+
+React hooks for the household's calendar and its time zone, on TanStack Query. The web screen is `apps/web`'s `calendar` domain; mobile or a kiosk would use the same hooks. This package sits between the screen and the API (`packages/schema/src/api/calendar.ts` and `household.ts`, routes in `apps/functions/src/calendar/` and `src/household/`).
+
+- `CalendarProvider({ client, children })` takes the `ApiClient` for the current session (`@maple/identity`), inside a `QueryClientProvider`. Hooks outside it throw.
+- Queries: `useHousehold` (`["household"]`), `useAppointments({ from, to })` (`["calendar","appointments",from,to]`), `useAppointment(id)` (`["calendar","appointment",id]`), `useCalendarPeople` (`["calendar","people"]`, needs `update:calendar@household`). A refusal (`ApiRequestError`, matched by name) is not retried; other errors follow the app's default.
+- Mutations: `useSetHouseholdTimeZone` (invalidates `["household"]` and `["calendar"]`), `useAddAppointment` and `useChangeAppointment` (invalidate `["calendar"]`). Cancelling is a change to `status: "cancelled"`. Never retried, no optimistic updates; the refetch is started in `onSettled`, not awaited, and can't fail the mutation.
+- `agendaDays(appointments, timeZone, range)` groups a list into the household's days for an agenda.
+- **Offline** is a failure, not a wait: `networkMode: "always"`, and queries load again on reconnect.
+- Responses are parsed with `@maple/schema` through `ApiClient.request`; errors reach the caller unchanged. Ids go into paths with `encodeURIComponent`.
+- No Chakra, no router, no DOM or `window`, no identity provider: only types from `@maple/identity`. A test reads the sources to check. Lint gives this package no browser globals.
+- React and `@tanstack/react-query` are peer dependencies, at the versions `apps/web` uses.

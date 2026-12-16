@@ -91,6 +91,12 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
+    // @maple/calendar is React hooks for any screen (web, mobile, a kiosk): no browser globals.
+    files: ["packages/calendar/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: { ...reactHooks.configs.recommended.rules },
+  },
+  {
     // TanStack route files export a `Route` object alongside their components.
     files: ["apps/web/app/routes/**/*.tsx"],
     rules: {
