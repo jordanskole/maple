@@ -1,7 +1,7 @@
 import {
   AppointmentResponseSchema,
   HouseholdResponseSchema,
-  type AppointmentChangeContent,
+  type ChangeAppointmentRequest,
   type AppointmentContent,
   type AppointmentResponse,
   type HouseholdResponse,
@@ -59,8 +59,8 @@ export function useAddAppointment() {
 
 /** Writes an appointment's next version, made from `fromVersion`. Cancelling is a change to `status: "cancelled"`. */
 export function useChangeAppointment() {
-  type Change = { id: string; fromVersion: number; content: AppointmentChangeContent };
-  return useCalendarMutation<Change, Omit<Change, "id">, AppointmentResponse>(
+  type Change = { id: string } & ChangeAppointmentRequest;
+  return useCalendarMutation<Change, ChangeAppointmentRequest, AppointmentResponse>(
     AppointmentResponseSchema,
     ({ id, ...body }) => ({ method: "PUT", path: appointmentPath(id), body }),
     [CALENDAR_KEY],
