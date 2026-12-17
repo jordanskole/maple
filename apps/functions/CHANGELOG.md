@@ -1,5 +1,23 @@
 # @maple/functions
 
+## 0.11.0
+
+### Minor Changes
+
+- 51624b3: The household routes (read it, set its time zone) and the calendar API: list by the household's days, read, add, change and cancel appointments, and the people to choose from
+
+### Patch Changes
+
+- Updated dependencies [544605e]
+- Updated dependencies [42c08da]
+  - @maple/schema@0.11.0
+  - @maple/prisma@0.11.0
+  - @maple/durable-functions@0.11.0
+  - @maple/chat@0.11.0
+  - @maple/datasets@0.11.0
+  - @maple/identity@0.11.0
+  - @maple/library@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

@@ -1,5 +1,24 @@
 # @maple/web
 
+## 0.11.0
+
+### Minor Changes
+
+- 127bff4: `@maple/calendar`: React hooks for the calendar API and the household's zone, and `agendaDays` to group appointments into the household's days
+- 038d3c8: The Calendar screen's agenda: the household's appointments by day, a panel to set the household's time zone, and a Calendar link in the sidebar.
+- e392b31: The appointment form's state: a draft from an appointment or a blank one, turning it into content to save, and placing an issue on its field.
+- 7745bb1: The calendar screen's form: add, change and cancel appointments from the agenda
+
+### Patch Changes
+
+- Updated dependencies [544605e]
+- Updated dependencies [127bff4]
+  - @maple/schema@0.11.0
+  - @maple/calendar@0.11.0
+  - @maple/identity@0.11.0
+  - @maple/library@0.11.0
+  - @maple/team@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

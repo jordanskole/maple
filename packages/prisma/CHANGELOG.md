@@ -1,5 +1,16 @@
 # @maple/prisma
 
+## 0.11.0
+
+### Minor Changes
+
+- 42c08da: Parents settle the household's zone and kids read the calendar; named save refusals, removed people kept off new appointments, stored extensions kept on change; read and set the household's zone and name calendar members
+
+### Patch Changes
+
+- Updated dependencies [544605e]
+  - @maple/schema@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @maple/library
 
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [544605e]
+  - @maple/schema@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

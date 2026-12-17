@@ -1,5 +1,16 @@
 # @maple/agents
 
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [544605e]
+- Updated dependencies [42c08da]
+  - @maple/schema@0.11.0
+  - @maple/prisma@0.11.0
+  - @maple/chat@0.11.0
+  - @maple/datasets@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes
