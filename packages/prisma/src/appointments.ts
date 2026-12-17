@@ -26,14 +26,40 @@ export class HouseholdNeedsTimeZone extends Error {
   }
 }
 
+/** There is no such appointment in this household (or the id is not one an appointment could have). */
+export class AppointmentNotFound extends Error {
+  constructor(id: string) {
+    super(`There is no appointment ${id} in this household`);
+    this.name = "AppointmentNotFound";
+  }
+}
+
+/**
+ * Some of the people it names can't be named: they are not in the household, or they were
+ * removed and the version being changed doesn't already name them. `memberIds` lists them.
+ */
+export class AppointmentMembersRefused extends Error {
+  readonly memberIds: string[];
+  constructor(memberIds: string[]) {
+    super("Everyone an appointment is about must be a current member of its household");
+    this.name = "AppointmentMembersRefused";
+    this.memberIds = memberIds;
+  }
+}
+
 export type SaveAppointment = {
   householdId: string;
   /** The principal (a member or an agent) saving it. */
   createdById: string;
   content: AppointmentContent;
   changeNote?: string;
-  /** Leave out to add one. To change one, say which version the change was made from. */
-  change?: { id: string; fromVersion: number };
+  /**
+   * Leave out to add one. To change one, say which version the change was made from.
+   * `keepExtensions` writes the latest version's stored extensions unchanged, keys this
+   * build doesn't know included, in place of `content.extensions`. When the latest has none
+   * stored (null), there is nothing to keep and `content.extensions` is written.
+   */
+  change?: { id: string; fromVersion: number; keepExtensions?: boolean };
 };
 
 const withMembers = { members: { select: { memberId: true } } } as const;
@@ -63,9 +89,12 @@ const asDate = (local: string) => new Date(`${local}T00:00:00Z`);
  * the caller emits `Calendar.Appointment.Confirmed` then. The caller checks permissions.
  *
  * Throws `HouseholdNeedsTimeZone` for a household with no zone, `AppointmentConflict`
- * when the change was made from a version that is no longer the latest, and an
- * `Error` for content that does not parse or an id from another household. Nothing
- * is written when it throws.
+ * when the change was made from a version that is no longer the latest,
+ * `AppointmentNotFound` for an appointment not in the household,
+ * `AppointmentMembersRefused` for people who can't be named (a removed person stays only
+ * on what already names them, so it can still be changed or cancelled), and an `Error`
+ * for content that does not parse or a creator from another household. Nothing is
+ * written when it throws.
  */
 export async function saveAppointment(
   prisma: PrismaClient,
@@ -84,30 +113,41 @@ export async function saveAppointment(
 
       const creator = await tx.principal.count({ where: { id: input.createdById, householdId } });
       if (creator === 0) throw new Error("Whoever saves an appointment must be in its household");
-      const members = await tx.member.count({ where: { id: { in: memberIds }, householdId } });
-      if (members !== memberIds.length) throw new Error("Everyone an appointment is about must be in its household");
-
-      let appointmentId: string;
       let previousStatus: AppointmentStatus | null = null;
       let version = 1;
+      let alreadyNamed: string[] = [];
+      let extensions: Prisma.InputJsonValue = content.extensions;
       if (change) {
         // An id that is not a UUID names no appointment; Postgres would only say it can't cast it.
-        if (!AppointmentSchema.shape.id.safeParse(change.id).success) throw new Error(`There is no appointment ${change.id} in this household`);
+        if (!AppointmentSchema.shape.id.safeParse(change.id).success) throw new AppointmentNotFound(change.id);
         // Changes to one appointment take turns, so each compares against the latest version.
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "Appointment" WHERE "id" = ${change.id}::uuid AND "householdId" = ${householdId}::uuid FOR UPDATE`;
-        if (locked.length === 0) throw new Error(`There is no appointment ${change.id} in this household`);
+        if (locked.length === 0) throw new AppointmentNotFound(change.id);
         const latest = await tx.appointmentVersion.findFirstOrThrow({
           where: { appointmentId: change.id },
           orderBy: { version: "desc" },
+          include: withMembers,
         });
         if (latest.version !== change.fromVersion) throw new AppointmentConflict();
-        appointmentId = change.id;
         previousStatus = latest.status;
         version = latest.version + 1;
-      } else {
-        appointmentId = (await tx.appointment.create({ data: { householdId } })).id;
+        alreadyNamed = latest.members.map((m) => m.memberId);
+        // As stored, not as parsed: parsing drops the keys a later release added.
+        if (change.keepExtensions && latest.extensions !== null) extensions = latest.extensions;
       }
+
+      const found = await tx.member.findMany({
+        where: { id: { in: memberIds }, householdId },
+        select: { id: true, removedAt: true },
+      });
+      const refused = memberIds.filter((id) => {
+        const member = found.find((m) => m.id === id);
+        return !member || (member.removedAt !== null && !alreadyNamed.includes(id));
+      });
+      if (refused.length > 0) throw new AppointmentMembersRefused(refused);
+
+      const appointmentId = change ? change.id : (await tx.appointment.create({ data: { householdId } })).id;
 
       const row = await tx.appointmentVersion.create({
         data: {
@@ -121,7 +161,7 @@ export async function saveAppointment(
           timing: content.timing,
           startDate: asDate(dates.start),
           endDate: asDate(dates.end),
-          extensions: content.extensions,
+          extensions,
           createdById: input.createdById,
           changeNote: input.changeNote ?? null,
           members: { create: memberIds.map((memberId) => ({ memberId })) },

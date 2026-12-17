@@ -135,7 +135,7 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
 
   it("says there is no such appointment for an id that is not a UUID, instead of a database error", async () => {
     const h = await newHousehold();
-    await expect(change(h, "not-a-uuid", 1, concert(h))).rejects.toThrow("There is no appointment not-a-uuid in this household");
+    await expect(change(h, "not-a-uuid", 1, concert(h))).rejects.toMatchObject({ name: "AppointmentNotFound" });
   });
 
   it("refuses a change made from a version that is no longer the latest", async () => {
@@ -166,6 +166,69 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
     await expect(add(h, concert(h))).rejects.toBeInstanceOf(HouseholdNeedsTimeZone);
     expect(await versionsIn(h)).toBe(0);
   });
+
+  describe("who an appointment names, and what it keeps", () => {
+    const removed = (memberId: string) => prisma.member.update({ where: { id: memberId }, data: { removedAt: new Date() } });
+
+    it("refuses a removed member on a new appointment", async () => {
+      const h = await newHousehold();
+      await removed(h.kidId);
+      await expect(add(h, concert(h))).rejects.toMatchObject({ name: "AppointmentMembersRefused", memberIds: [h.kidId] });
+      expect(await versionsIn(h)).toBe(0);
+    });
+
+    it("keeps a removed member an appointment already names, so it can still be cancelled", async () => {
+      const h = await newHousehold();
+      const { appointment } = await add(h, concert(h));
+      await removed(h.kidId);
+      const { appointment: cancelled } = await change(h, appointment.id, 1, concert(h, "cancelled"));
+      expect(cancelled.memberIds).toEqual([h.kidId]);
+    });
+
+    it("refuses a removed member a change adds", async () => {
+      const h = await newHousehold();
+      const { appointment } = await add(h, { ...concert(h), memberIds: [] });
+      await removed(h.kidId);
+      await expect(change(h, appointment.id, 1, concert(h))).rejects.toMatchObject({
+        name: "AppointmentMembersRefused",
+        memberIds: [h.kidId],
+      });
+    });
+
+    it("refuses a member from another household by name", async () => {
+      const h = await newHousehold();
+      const other = await newHousehold();
+      await expect(add(h, { ...concert(h), memberIds: [other.kidId] })).rejects.toMatchObject({
+        name: "AppointmentMembersRefused",
+        memberIds: [other.kidId],
+      });
+    });
+
+    it("says an unknown appointment is not found", async () => {
+      const h = await newHousehold();
+      await expect(change(h, "not-a-uuid", 1, concert(h))).rejects.toMatchObject({ name: "AppointmentNotFound" });
+      await expect(change(h, randomUUID(), 1, concert(h))).rejects.toMatchObject({ name: "AppointmentNotFound" });
+    });
+
+    it("keeps the stored extensions, even keys this build doesn't know", async () => {
+      const h = await newHousehold();
+      const school = { kind: "conference", parentAttendance: "required" } as const;
+      const { appointment } = await add(h, { ...concert(h), extensions: { school } });
+      // A later release's key, written straight to the row.
+      await prisma.$executeRaw`UPDATE "AppointmentVersion" SET "extensions" = "extensions" || '{"later":{"x":1}}'::jsonb WHERE "appointmentId" = ${appointment.id}::uuid`;
+      const { appointment: next } = await saveAppointment(prisma, {
+        householdId: h.id,
+        createdById: h.parentId,
+        content: { ...concert(h), title: "Conference (moved)", extensions: {} },
+        change: { id: appointment.id, fromVersion: 1, keepExtensions: true },
+      });
+      expect(next.extensions.school).toEqual(school);
+      const [row] = await prisma.$queryRaw<{ extensions: { later?: { x: number } } }[]>`
+        SELECT "extensions" FROM "AppointmentVersion" WHERE "appointmentId" = ${appointment.id}::uuid AND "version" = 2`;
+      expect(row!.extensions).toMatchObject({ later: { x: 1 } });
+    });
+  });
+
   describe("listing", () => {
     const at = (h: Household, title: string, timing: AppointmentContent["timing"], status: AppointmentStatus = "confirmed") =>
       add(h, { ...concert(h), title, timing, status }).then((saved) => saved.appointment);
