@@ -5,7 +5,7 @@ import { IconTopologyStar3 } from "@tabler/icons-react";
 import { RequirePermission, useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
-import { formatTime } from "../hooks/describe";
+import { formatTime } from "@maple/automations";
 import { useAutomations } from "../hooks/queries";
 import StatusBadge from "./StatusBadge";
 

@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-export type SettingsValues = Record<string, unknown>;
+/** A setting's value, as JSON can hold it. */
+export type SettingValue = string | number | boolean | null | SettingValue[] | { [key: string]: SettingValue };
+/** A form's values by setting name; an empty input is undefined. */
+export type SettingsValues = Record<string, SettingValue | undefined>;
 
 /** One input of a settings form. */
 export type SettingsField = {
@@ -8,7 +11,7 @@ export type SettingsField = {
   title: string;
   description?: string;
   required: boolean;
-  default?: unknown;
+  default?: SettingValue;
   input: "text" | "number" | "duration" | "select" | "multiSelect" | "time" | "timeZone";
   options?: string[];
 };
@@ -18,7 +21,7 @@ type Property = {
   type?: string;
   title?: string;
   description?: string;
-  default?: unknown;
+  default?: SettingValue;
   enum?: string[];
   items?: Property;
   input?: string;

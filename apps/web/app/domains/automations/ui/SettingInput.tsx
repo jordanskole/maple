@@ -1,5 +1,5 @@
 import { Checkbox, CheckboxGroup, Field, Fieldset, Input, NativeSelect, Stack } from "@chakra-ui/react";
-import type { SettingsField } from "../hooks/settingsFields";
+import type { SettingsField, SettingValue } from "@maple/automations";
 import DurationInput from "./DurationInput";
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -18,9 +18,9 @@ export default function SettingInput({
   onBlur,
 }: {
   field: SettingsField;
-  value: unknown;
+  value: SettingValue | undefined;
   error?: string;
-  onChange: (value: unknown) => void;
+  onChange: (value: SettingValue | undefined) => void;
   onBlur: () => void;
 }) {
   const { title, description, input, options = [] } = field;

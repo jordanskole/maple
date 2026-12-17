@@ -6,7 +6,7 @@ import { useState } from "react";
 import { RequirePermission } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { useSaveAutomation } from "../hooks/mutations";
-import { useAutomationDraft, type CardId } from "../hooks/useAutomationDraft";
+import { useAutomationDraft, type CardId } from "@maple/automations";
 import AutomationCanvas from "./AutomationCanvas";
 import PickerPanel, { type PickerEntry } from "./PickerPanel";
 import SettingsPanel from "./SettingsPanel";

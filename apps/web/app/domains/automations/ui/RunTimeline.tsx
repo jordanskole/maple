@@ -1,6 +1,6 @@
 import { Text, Timeline } from "@chakra-ui/react";
 import type { AutomationRun } from "@maple/schema";
-import { describeStart, formatDuration, formatTime, labelOf } from "../hooks/describe";
+import { describeStart, formatDuration, formatTime, labelOf } from "@maple/automations";
 import ActionResult from "./ActionResult";
 import RunStep from "./RunStep";
 

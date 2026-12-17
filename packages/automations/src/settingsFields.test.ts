@@ -1,7 +1,7 @@
 import { registries, ScheduleSettingsSchema } from "@maple/library";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { durationFields, settingsFields, startingValues } from "./settingsFields";
+import { durationFields, settingsFields, startingValues } from "./settingsFields.js";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
