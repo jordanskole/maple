@@ -40,6 +40,14 @@ describe("buildRequest", () => {
     expect(unreadFiles).toEqual([]);
   });
 
+  it("says when a file's full text could not be fetched, but not for a deleted file", () => {
+    const gone = { ...file("gone.ts", "PATCH-GONE"), status: "removed" };
+    const { content, unreadFiles } = buildRequest(pr(file("a.ts", "PATCH-A"), gone), "");
+    expect(content).toMatch(/diff only.*\n- a\.ts\n/i);
+    expect(content).not.toContain("- gone.ts");
+    expect(unreadFiles).toEqual([]);
+  });
+
   it("reports diffs that do not fit", () => {
     const files = pr(file("big.ts", "B".repeat(9000), "TEXT-BIG"), file("small.ts", "S".repeat(3000)));
     const all = bytes(buildRequest(files, ""));

@@ -66,7 +66,7 @@ It sends one Converse request holding, in order:
 Parts 3 and 4 are marked as data, not instructions. Lockfiles and generated files are left out.
 
 - **Size.** The request is capped at 600 KB, roughly 150,000 tokens. Full files are dropped first, largest first. If the diff itself does not fit, the files left out are reported as unread, which marks the review as a split request as it does today.
-- **Output.** At most 30,000 tokens, reasoning included, with reasoning effort `medium`. Kimi used 5,000 to 13,500 in the quality check. If the model runs out of room before answering, the script tries once more at `low`. If that fails too, the job fails and nothing is posted.
+- **Output.** At most 30,000 tokens, reasoning included, with reasoning effort `medium`. Kimi used 5,000 to 13,500 in the quality check. If the model runs out of room, even partway through its answer, the script discards that and tries once more at `low`. If that fails too, the job fails and nothing is posted.
 - **Result.** The same two fields the Claude reviews return: `report` and `unreadFiles`.
 
 The checklist asks about concurrency, permissions, what a half-finished failure leaves behind, unparsed input, contracts between parts, deployment needs, and tests that would not catch a break. It asks for under 600 words, a file, a line and a failing sequence for each finding, and a list of what could not be checked.

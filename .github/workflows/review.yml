@@ -7,7 +7,9 @@
 #   review         every PR, with the pr-reviewer skill;
 #   schema-review  PRs whose own diff touches packages/schema, on Fable;
 #   seam-review    PRs whose own diff touches TypeScript source or the recorded lint
-#                  exceptions.
+#                  exceptions;
+#   second-opinion the PRs that get a schema or seam review, by another vendor's model
+#                  on Amazon Bedrock. How it runs is in bedrock-review.yml.
 #
 # Pull requests from forks and drafts are skipped: forks get no secrets, and
 # their text is untrusted input to an agent.
@@ -107,3 +109,18 @@ jobs:
       skill: seam-reviewer
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  second-opinion:
+    name: second opinion
+    needs: scope
+    if: ${{ needs.scope.outputs.schema == 'true' || needs.scope.outputs.seams == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: ./.github/workflows/bedrock-review.yml
+    with:
+      title: Second opinion
+      reviewer: second-opinion
+      model: us.moonshotai.kimi-k3.1
+      model-name: Kimi K3.1
