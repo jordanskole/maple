@@ -1,5 +1,11 @@
 # @maple/schema
 
+## 0.11.0
+
+### Minor Changes
+
+- 544605e: A household settings permission (`update:household@household`), kids see the calendar, and the calendar and household API shapes
+
 ## 0.10.0
 
 ### Minor Changes
