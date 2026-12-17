@@ -1,4 +1,5 @@
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { AutomationsProvider } from "@maple/automations";
 import { createApiClient, type ApiClient, type IdentityProvider } from "@maple/identity";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from "@tanstack/react-router";
@@ -8,7 +9,6 @@ import ToasterHost from "~/lib/ToasterHost";
 import AutomationBuilder from "./AutomationBuilder";
 import AutomationPage from "./AutomationPage";
 import AutomationsPage from "./AutomationsPage";
-import AutomationsProvider from "./AutomationsProvider";
 
 const ME = {
   memberId: "0190a000-0000-7000-8000-000000000001",

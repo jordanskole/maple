@@ -1,61 +1,57 @@
-import type { AutomationDetail, SaveAutomationRequest } from "@maple/schema";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useRunNow as useRunNowRequest,
+  useSaveAutomation as useSaveRequest,
+  useSetEnabled as useSetEnabledRequest,
+  type MutationCallbacks,
+} from "@maple/automations";
+import type { AutomationDetail, SaveAutomationRequest, SaveAutomationResponse } from "@maple/schema";
+import type { UseMutationResult } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { mayHaveWorked, readError } from "~/lib/readError";
 import { toaster } from "~/lib/toaster";
-import { useAutomationsApi } from "./automationsContext";
-import { automationKey, AUTOMATIONS_KEY } from "./queries";
 
 /**
- * A change to automations. `send` ignores a second click while the first is on its way (`isPending` alone is a render
- * late), and until `onSuccess` has finished. A failure is shown as a toast, and everything is refetched either way.
- * With `onUnclear`, a failure after which the change may have been made goes there instead.
+ * How a screen makes a change to automations with one of `@maple/automations`' mutations: pass `callbacks` to the
+ * mutation, then `guard` it. `send` ignores a second click while the first is on its way (`isPending` alone is a render
+ * late), and until `onSuccess` has finished. A failure is shown as a toast. With `onUnclear`, a failure after which the
+ * change may have been made goes there instead.
  */
-function useChange<V, R>(
-  title: string,
-  change: (variables: V) => Promise<R>,
-  onSuccess?: (result: R) => unknown,
-  onUnclear?: (message: string) => void,
-) {
-  const queryClient = useQueryClient();
+function useChange<V, R>(title: string, onSuccess?: (result: R) => void | Promise<void>, onUnclear?: (message: string) => void) {
   const busy = useRef(false);
-  const mutation = useMutation({
-    mutationFn: change,
-    retry: false,
-    // Offline, fail now rather than send it when the connection returns.
-    networkMode: "always",
-    onSuccess,
+  const callbacks: MutationCallbacks<R, V> = {
+    onSuccess: async (result) => {
+      try {
+        await onSuccess?.(result);
+      } finally {
+        busy.current = false;
+      }
+    },
     onError: (error) => {
+      busy.current = false;
       const { message } = readError(error);
       if (onUnclear && mayHaveWorked(error)) return onUnclear(message ?? "Something went wrong.");
       if (message) toaster.create({ type: "error", title, description: message });
     },
-    onSettled: () => {
-      busy.current = false;
-      void queryClient.invalidateQueries({ queryKey: AUTOMATIONS_KEY });
-    },
-  });
-  const send = (variables: V) => {
-    if (busy.current) return;
-    busy.current = true;
-    mutation.mutate(variables);
   };
-  return { send, isPending: mutation.isPending };
+  const guard = (mutation: UseMutationResult<R, Error, V>) => ({
+    send: (variables: V) => {
+      if (busy.current) return;
+      busy.current = true;
+      mutation.mutate(variables);
+    },
+    isPending: mutation.isPending,
+  });
+  return { callbacks, guard };
 }
 
 export function useSetEnabled(id: string) {
-  const api = useAutomationsApi();
-  const queryClient = useQueryClient();
-  return useChange(
-    "Couldn't change the automation",
-    (enabled: boolean) => api.setEnabled(id, enabled),
-    (automation: AutomationDetail) => queryClient.setQueryData(automationKey(id), automation),
-  );
+  const { callbacks, guard } = useChange<boolean, AutomationDetail>("Couldn't change the automation");
+  return guard(useSetEnabledRequest(id, callbacks));
 }
 
 export function useRunNow(id: string, onStarted: () => void) {
-  const api = useAutomationsApi();
-  return useChange("Couldn't run the automation", () => api.runNow(id), onStarted);
+  const { callbacks, guard } = useChange<void, void>("Couldn't run the automation", onStarted);
+  return guard(useRunNowRequest(id, callbacks));
 }
 
 /**
@@ -63,11 +59,9 @@ export function useRunNow(id: string, onStarted: () => void) {
  * could make a second automation. It stays set when a later try is refused: the first may still have been saved.
  */
 export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Promise<void>) {
-  const api = useAutomationsApi();
   const [maybeSaved, setMaybeSaved] = useState<{ message: string } | null>(null);
-  const { send, isPending } = useChange(
+  const { callbacks, guard } = useChange<SaveAutomationRequest, SaveAutomationResponse>(
     "Couldn't save the automation",
-    (request: SaveAutomationRequest) => api.save(request),
     ({ automation, switchOnError }) => {
       if (switchOnError) toaster.create({ type: "warning", title: automation.name, description: switchOnError });
       // Waits for the page to open: until then a second click would save a second automation.
@@ -77,5 +71,5 @@ export function useSaveAutomation(onSaved: (automation: AutomationDetail) => Pro
     },
     (message) => setMaybeSaved({ message }),
   );
-  return { send, isPending, maybeSaved };
+  return { ...guard(useSaveRequest(callbacks)), maybeSaved };
 }

@@ -97,6 +97,7 @@ npm run test
 | `packages/datasets` | `@maple/datasets` | What happened, as Parquet files read with DuckDB: the automation run log and the chat's events |
 | `packages/chat` | `@maple/chat` | The server side of chat, shared by the API and the agent runner: who may read a room, saving and reading messages |
 | `packages/team` | `@maple/team` | React hooks for managing the household's people through the API |
+| `packages/automations` | `@maple/automations` | React hooks and logic for listing, running and building automations, for any screen |
 | `packages/calendar` | `@maple/calendar` | React hooks for the calendar and the household's time zone, for any screen |
 | `packages/identity` | `@maple/identity` | The identity-provider interface, Cognito and a local dev stand-in, the API client and the account logic |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |

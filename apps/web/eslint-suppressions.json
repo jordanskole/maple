@@ -1,14 +1,4 @@
 {
-  "app/domains/automations/api/client.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "app/domains/automations/hooks/mutations.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "app/domains/automations/ui/ActionResult.tsx": {
     "no-restricted-syntax": {
       "count": 2

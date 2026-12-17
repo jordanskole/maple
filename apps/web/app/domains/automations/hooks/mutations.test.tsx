@@ -1,23 +1,35 @@
 // @vitest-environment jsdom
+import { AutomationsProvider } from "@maple/automations";
+import type { ApiClient } from "@maple/identity";
 import type { SaveAutomationRequest } from "@maple/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toaster } from "~/lib/toaster";
-import type { AutomationsApi } from "../api/client";
-import { AutomationsContext } from "./automationsContext";
 import { useSaveAutomation } from "./mutations";
 
 afterEach(cleanup);
 
-const request = { name: "x" } as SaveAutomationRequest;
+const request: SaveAutomationRequest = { name: "x", config: {} };
+const automation = {
+  id: "0190a000-0000-7000-8000-0000000000d1",
+  name: "x",
+  enabled: true,
+  version: 1,
+  config: { trigger: { eventType: "Schedule.Time.Fired" }, actions: [{ order: 0, action: { type: "wait" } }] },
+};
 
 function setup(open: () => Promise<void>) {
-  const save = vi.fn(async () => ({ automation: { id: "a", name: "x" }, switchOnError: null }));
+  const save = vi.fn(() => ({ automation, switchOnError: null }));
+  const client: ApiClient = {
+    async request(_method, _path, { schema }) {
+      return schema.parse(save());
+    },
+  };
   const { result } = renderHook(() => useSaveAutomation(open), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={new QueryClient()}>
-        <AutomationsContext.Provider value={{ save } as unknown as AutomationsApi}>{children}</AutomationsContext.Provider>
+        <AutomationsProvider client={client}>{children}</AutomationsProvider>
       </QueryClientProvider>
     ),
   });

@@ -39,6 +39,7 @@ packages/library    @maple/library   the triggers and actions automations are bu
 packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log and the chat's events)
 packages/chat       @maple/chat      the server side of chat: who may read a room, saving and reading messages (private; the API and the runner share it)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
+packages/automations @maple/automations React hooks and logic for listing, running and building automations, for any screen
 packages/calendar   @maple/calendar  React hooks for the calendar and the household's zone, for any screen (web now; mobile or a kiosk later)
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/reviewer   @maple/reviewer  a second opinion on pull requests, from a model on Bedrock (run by CI only)
