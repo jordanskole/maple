@@ -1,7 +1,7 @@
 import { Badge, Button, Stack, VisuallyHidden } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
-import { IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
+import { IconCalendar, IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
 import { useUnread } from "~/domains/chat";
 import { useSession } from "~/domains/identity";
 
@@ -24,6 +24,14 @@ export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           )}
         </Link>
       </Button>
+      {can(PERMISSIONS.READ_CALENDAR_HOUSEHOLD) && (
+        <Button asChild variant="ghost" justifyContent="flex-start">
+          <Link to="/calendar" onClick={onNavigate}>
+            <IconCalendar />
+            Calendar
+          </Link>
+        </Button>
+      )}
       {can("read:automation@household") && (
         <Button asChild variant="ghost" justifyContent="flex-start">
           <Link to="/automations" onClick={onNavigate}>

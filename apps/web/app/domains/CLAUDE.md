@@ -29,5 +29,6 @@ Add `hooks/`, `ui/` and `api/` only as a domain needs them.
 | `menu` | Sidebar navigation |
 | `identity` | The signed-in member, sign-in picker, permission gating |
 | `chat` | Rooms, messages, threads, reactions and read markers |
+| `calendar` | The household's agenda by day, its time zone panel, and the form that adds, changes and cancels appointments |
 | `automations` | The automations list and the builder canvas |
 | `team` | The household's people: the list, and the dialogs that add and manage them |

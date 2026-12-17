@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LayoutRouteImport } from './routes/_layout'
 import { Route as LayoutIndexRouteImport } from './routes/_layout.index'
+import { Route as LayoutCalendarRouteImport } from './routes/_layout.calendar'
 import { Route as LayoutChatRouteImport } from './routes/_layout.chat'
 import { Route as LayoutTeamRouteImport } from './routes/_layout.team'
 import { Route as LayoutAutomationsIndexRouteImport } from './routes/_layout.automations.index'
@@ -26,6 +27,11 @@ const LayoutRoute = LayoutRouteImport.update({
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCalendarRoute = LayoutCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutChatRoute = LayoutChatRouteImport.update({
@@ -66,6 +72,7 @@ const LayoutChatRoomIdRoute = LayoutChatRoomIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
+  '/calendar': typeof LayoutCalendarRoute
   '/chat': typeof LayoutChatRouteWithChildren
   '/team': typeof LayoutTeamRoute
   '/automations/$id': typeof LayoutAutomationsIdRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/chat/': typeof LayoutChatIndexRoute
 }
 export interface FileRoutesByTo {
+  '/calendar': typeof LayoutCalendarRoute
   '/team': typeof LayoutTeamRoute
   '/': typeof LayoutIndexRoute
   '/automations/$id': typeof LayoutAutomationsIdRoute
@@ -86,6 +94,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
+  '/_layout/calendar': typeof LayoutCalendarRoute
   '/_layout/chat': typeof LayoutChatRouteWithChildren
   '/_layout/team': typeof LayoutTeamRoute
   '/_layout/': typeof LayoutIndexRoute
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/calendar'
     | '/chat'
     | '/team'
     | '/automations/$id'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
     | '/chat/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/calendar'
     | '/team'
     | '/'
     | '/automations/$id'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_layout'
+    | '/_layout/calendar'
     | '/_layout/chat'
     | '/_layout/team'
     | '/_layout/'
@@ -146,6 +158,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof LayoutIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/calendar': {
+      id: '/_layout/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof LayoutCalendarRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/chat': {
@@ -215,6 +234,7 @@ const LayoutChatRouteWithChildren = LayoutChatRoute._addFileChildren(
 )
 
 interface LayoutRouteChildren {
+  LayoutCalendarRoute: typeof LayoutCalendarRoute
   LayoutChatRoute: typeof LayoutChatRouteWithChildren
   LayoutTeamRoute: typeof LayoutTeamRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
@@ -224,6 +244,7 @@ interface LayoutRouteChildren {
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
+  LayoutCalendarRoute: LayoutCalendarRoute,
   LayoutChatRoute: LayoutChatRouteWithChildren,
   LayoutTeamRoute: LayoutTeamRoute,
   LayoutIndexRoute: LayoutIndexRoute,

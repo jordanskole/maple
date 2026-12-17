@@ -1,3 +1,4 @@
+import { CalendarProvider } from "@maple/calendar";
 import { TeamProvider } from "@maple/team";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AutomationsProvider } from "~/domains/automations";
@@ -14,9 +15,11 @@ function LayoutRoute() {
     <TeamProvider client={getApiClient()}>
       <AutomationsProvider client={getApiClient()}>
         <ChatProvider client={getApiClient()}>
-          <Layout>
-            <Outlet />
-          </Layout>
+          <CalendarProvider client={getApiClient()}>
+            <Layout>
+              <Outlet />
+            </Layout>
+          </CalendarProvider>
         </ChatProvider>
       </AutomationsProvider>
     </TeamProvider>
