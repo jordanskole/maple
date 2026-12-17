@@ -132,6 +132,7 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
   function cancelAppointment() {
     if (!base) return;
     setReloadError(null);
+    setChecked(NO_PROBLEMS);
     // The version as it is, not the edits: cancelling changes only the status. Checked like a save, so what the
     // server would refuse (a stored time the clock now skips) is said on its field.
     const parsed = AppointmentChangeContentSchema.safeParse({ ...toContent(draftFrom(base, timeZone)), status: "cancelled" });

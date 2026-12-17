@@ -304,6 +304,23 @@ describe("AppointmentDialog", () => {
     expect(sent(requests, "PUT")).toEqual([]);
   });
 
+  it("cancelling clears the form's own problems, so only the cancel's result shows", async () => {
+    renderCalendar(
+      server({
+        listed: [dentist()],
+        reply: (r) => (r.method === "PUT" ? refuse(503, "INTERNAL_ERROR", "The calendar is unavailable.") : undefined),
+      }),
+    );
+    const dialog = await openEdit();
+    type("Start time", "");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Choose a start time")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel appointment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, cancel it" }));
+    expect(await within(dialog).findByText("The calendar is unavailable.")).toBeTruthy();
+    expect(within(dialog).queryByText("Choose a start time")).toBeNull();
+  });
+
   it("a removed person it already names stays checked and is marked removed", async () => {
     renderCalendar(server({ listed: [dentist({ memberIds: [KID_B, KID_C] })], members: named([KID_C]) }));
     const dialog = await openEdit();
