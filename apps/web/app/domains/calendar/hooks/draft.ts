@@ -36,6 +36,8 @@ export type Draft = {
   description: string;
   url: string;
   tentative: boolean;
+  /** Not a field of the form: carried so that a draft of a cancelled appointment saves as cancelled, never revived. */
+  cancelled: boolean;
 };
 
 /** A new appointment on `date`, at a time still to fill in, on the household's clock. */
@@ -53,6 +55,7 @@ export function emptyDraft(householdTimeZone: string, date: string): Draft {
     description: "",
     url: "",
     tentative: false,
+    cancelled: false,
   };
 }
 
@@ -66,6 +69,7 @@ export function draftFrom(appointment: Appointment, householdTimeZone: string): 
     description: appointment.description ?? "",
     url: appointment.url ?? "",
     tentative: appointment.status === "tentative",
+    cancelled: appointment.status === "cancelled",
   };
   switch (timing.kind) {
     case "allDay":
@@ -123,7 +127,7 @@ export function toContent(draft: Draft): AppointmentChangeContent {
     location: orNull(draft.location),
     url: orNull(draft.url.trim()),
     timing,
-    status: draft.tentative ? "tentative" : "confirmed",
+    status: draft.cancelled ? "cancelled" : draft.tentative ? "tentative" : "confirmed",
     memberIds: draft.memberIds,
   };
 }

@@ -28,6 +28,7 @@ describe("drafts", () => {
     ],
     ["all day", appointment({ timing: { kind: "allDay", start: "2026-12-18", endInclusive: "2026-12-20" } })],
     ["time TBD", appointment({ timing: { kind: "timeTbd", date: "2026-12-18", timeZone: DETROIT } })],
+    ["cancelled", appointment({ status: "cancelled" })],
   ])("a draft from an appointment and back is the same content, less extensions (%s)", (_, from) => {
     const { id: _id, version: _version, extensions: _extensions, ...content } = from;
     expect(toContent(draftFrom(from, DETROIT))).toEqual(content);
