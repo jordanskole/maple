@@ -1,7 +1,7 @@
 import { Stack, Text } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import type { z } from "zod";
-import { settingsFields, settingsProblems, type SettingsValues } from "../hooks/settingsFields";
+import { settingsFields, settingsProblems, type SettingsValues } from "@maple/automations";
 import SettingInput from "./SettingInput";
 
 /** The form for a trigger or action, made from its schema. A problem shows once the person has been to that field. */

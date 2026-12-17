@@ -1,8 +1,6 @@
 import { Button, CloseButton, Drawer, Portal, Stack, Text } from "@chakra-ui/react";
 import { registries } from "@maple/library";
-import { labelOf } from "../hooks/describe";
-import { schemaFor, type CardId, type DraftStep } from "../hooks/useAutomationDraft";
-import type { SettingsValues } from "../hooks/settingsFields";
+import { labelOf, schemaFor, type CardId, type DraftStep, type SettingsValues } from "@maple/automations";
 import SettingsForm from "./SettingsForm";
 
 /** The settings of one card. Changes apply as they are made, so closing it loses nothing. */

@@ -15,6 +15,7 @@
     "@chakra-ui/react": "^3.38.0",
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@emotion/react": "^11.14.0",
+    "@maple/automations": "*",
     "@maple/calendar": "*",
     "@maple/identity": "*",
     "@maple/library": "*",

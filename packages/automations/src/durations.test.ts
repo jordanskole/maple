@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeDuration, splitDuration } from "./durations";
+import { describeDuration, splitDuration } from "./durations.js";
 
 it.each([
   [1000, 1, "seconds", "1 second"],

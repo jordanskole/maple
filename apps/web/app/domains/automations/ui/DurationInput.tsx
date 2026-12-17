@@ -1,7 +1,6 @@
 import { Field, Input, NativeSelect, Stack } from "@chakra-ui/react";
 import { useId, useState } from "react";
-import { splitDuration, UNIT_MS, UNITS, type DurationUnit } from "../hooks/durations";
-import type { SettingsField } from "../hooks/settingsFields";
+import { splitDuration, UNIT_MS, UNITS, type DurationUnit, type SettingsField } from "@maple/automations";
 
 /** A time in milliseconds, entered as a number and a unit. The unit stays while the number is empty. */
 export default function DurationInput({

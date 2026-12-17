@@ -1,7 +1,7 @@
 import { describeSchedule, registries, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
 import type { AutomationConfig, AutomationRun } from "@maple/schema";
-import { describeDuration } from "./durations";
-import { durationFields } from "./settingsFields";
+import { describeDuration } from "./durations.js";
+import { durationFields } from "./settingsFields.js";
 
 /** What people call a trigger or action: its label, or its type when the libraries don't have it. */
 export function labelOf(kind: "event" | "action", type: string): string {
@@ -28,7 +28,7 @@ export function describeStart({ type, data }: AutomationRun["trigger"]): string 
 }
 
 /** An action's settings on one line: `Chicago, IL, fahrenheit`, or `1 minute` for a wait. */
-export function describeParams({ type, ...params }: { type: string } & Record<string, unknown>): string {
+export function describeParams({ type, ...params }: AutomationConfig["actions"][number]["action"]): string {
   const schema = registries.actions.get(type)?.params;
   const durations = new Set(schema ? durationFields(schema) : []);
   return Object.entries(params)

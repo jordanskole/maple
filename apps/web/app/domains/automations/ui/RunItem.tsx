@@ -1,7 +1,7 @@
 import { Box, Button, Collapsible, Text } from "@chakra-ui/react";
 import type { AutomationRun } from "@maple/schema";
 import { IconChevronRight } from "@tabler/icons-react";
-import { formatTime } from "../hooks/describe";
+import { formatTime } from "@maple/automations";
 import RunTimeline from "./RunTimeline";
 import StatusBadge from "./StatusBadge";
 

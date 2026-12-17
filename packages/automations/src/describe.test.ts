@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeParams, describeStart, formatDuration, labelOf } from "./describe";
+import { describeParams, describeStart, formatDuration, labelOf } from "./describe.js";
 
 const START = "2026-12-12T14:00:00.000Z";
 

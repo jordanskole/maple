@@ -2,7 +2,7 @@ import { registries } from "@maple/library";
 import { validateAutomationConfig, type AutomationValidation } from "@maple/schema";
 import { useCallback, useMemo, useState } from "react";
 import type { z } from "zod";
-import { settingsProblems, startingValues, type SettingsValues } from "./settingsFields";
+import { settingsProblems, startingValues, type SettingsValues } from "./settingsFields.js";
 
 /** One step on the canvas: the trigger, or an action. */
 export type DraftStep = { type: string; values: SettingsValues };

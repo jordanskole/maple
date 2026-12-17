@@ -2,9 +2,7 @@ import { Background, ReactFlow, type Edge, type Node, type NodeMouseHandler } fr
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
 import { useColorMode } from "~/lib/useColorMode";
-import { describeParams, describeTrigger, labelOf } from "../hooks/describe";
-import { settingsFields } from "../hooks/settingsFields";
-import { problemsOf, schemaFor, type CardId, type DraftStep } from "../hooks/useAutomationDraft";
+import { describeParams, describeTrigger, labelOf, problemsOf, schemaFor, settingsFields, type CardId, type DraftStep } from "@maple/automations";
 import ActionNode from "./ActionNode";
 import AddActionNode from "./AddActionNode";
 import type { StepCardData } from "./StepCard";

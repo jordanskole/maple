@@ -1,7 +1,7 @@
+import { AutomationsProvider } from "@maple/automations";
 import { CalendarProvider } from "@maple/calendar";
 import { TeamProvider } from "@maple/team";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { AutomationsProvider } from "~/domains/automations";
 import { ChatProvider } from "~/domains/chat";
 import { Layout } from "~/domains/layout";
 import { getApiClient } from "~/lib/api";

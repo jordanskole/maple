@@ -3,9 +3,8 @@ import { PERMISSIONS, type AutomationDetail } from "@maple/schema";
 import { RequirePermission, useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
-import { describeParams, describeTrigger, labelOf, scheduleOf } from "../hooks/describe";
+import { describeParams, describeTrigger, labelOf, scheduleOf, useAutomation, useRuns } from "@maple/automations";
 import { useRunNow, useSetEnabled } from "../hooks/mutations";
-import { useAutomation, useRuns } from "../hooks/queries";
 import RunList from "./RunList";
 
 export default function AutomationPage({ id }: { id: string }) {
