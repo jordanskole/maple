@@ -1,12 +1,13 @@
 import { Button, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
 import { agendaDays, localDate, useAppointments, useHousehold } from "@maple/calendar";
-import { addDays, PERMISSIONS, type Appointment } from "@maple/schema";
+import { addDays, PERMISSIONS, type Appointment, type CalendarMember } from "@maple/schema";
 import { useState } from "react";
 import { RequirePermission, useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
 import { formatDayHeading } from "../hooks/format";
 import AgendaDay from "./AgendaDay";
+import AppointmentDialog, { type DialogTarget } from "./AppointmentDialog";
 import TimeZonePanel from "./TimeZonePanel";
 
 /** Days in one page of the agenda: three weeks. */
@@ -21,12 +22,13 @@ export default function CalendarPage() {
   );
 }
 
-export type OpenDialog = { action: "add" } | { action: "edit"; appointment: Appointment };
+type Open = (appointment: Appointment, members: CalendarMember[]) => void;
 
 function Calendar() {
   const { can } = useSession();
   const household = useHousehold();
-  const [, setDialog] = useState<OpenDialog | null>(null);
+  // The dialog belongs to the page, not a row: the list refreshes under it.
+  const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const canEdit = can(PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD);
   const timeZone = household.data?.timeZone ?? null;
   const { message } = readError(household.error);
@@ -37,7 +39,7 @@ function Calendar() {
         <Heading as="h1" size="lg">
           Calendar
         </Heading>
-        {canEdit && timeZone && <Button onClick={() => setDialog({ action: "add" })}>Add</Button>}
+        {canEdit && timeZone && <Button onClick={() => setDialog({ action: "add", date: localDate(new Date(), timeZone) })}>Add</Button>}
       </Stack>
 
       {message && (
@@ -53,14 +55,18 @@ function Calendar() {
         timeZone === null &&
         (can(PERMISSIONS.UPDATE_HOUSEHOLD_HOUSEHOLD) ? <TimeZonePanel /> : <Text color="fg.muted">Your calendar isn't set up yet.</Text>)}
       {timeZone && (
-        <Agenda timeZone={timeZone} onOpen={canEdit ? (appointment) => setDialog({ action: "edit", appointment }) : undefined} />
+        <Agenda
+          timeZone={timeZone}
+          onOpen={canEdit ? (appointment, members) => setDialog({ action: "edit", appointment, members }) : undefined}
+        />
       )}
+      {dialog && timeZone && <AppointmentDialog target={dialog} timeZone={timeZone} onClose={() => setDialog(null)} />}
     </Stack>
   );
 }
 
 /** From today on the household's clock, three weeks a page. "Show more" adds a page. */
-function Agenda({ timeZone, onOpen }: { timeZone: string; onOpen?: (appointment: Appointment) => void }) {
+function Agenda({ timeZone, onOpen }: { timeZone: string; onOpen?: Open }) {
   const [today] = useState(() => localDate(new Date(), timeZone));
   const [pages, setPages] = useState(1);
   return (
@@ -76,19 +82,7 @@ function Agenda({ timeZone, onOpen }: { timeZone: string; onOpen?: (appointment:
   );
 }
 
-function AgendaPage({
-  from,
-  to,
-  today,
-  timeZone,
-  onOpen,
-}: {
-  from: string;
-  to: string;
-  today: string;
-  timeZone: string;
-  onOpen?: (appointment: Appointment) => void;
-}) {
+function AgendaPage({ from, to, today, timeZone, onOpen }: { from: string; to: string; today: string; timeZone: string; onOpen?: Open }) {
   const list = useAppointments({ from, to });
   const { message } = readError(list.error);
   if (message)
@@ -111,7 +105,14 @@ function AgendaPage({
   return (
     <Stack direction="column" gap="5">
       {days.map((day) => (
-        <AgendaDay key={day.date} day={day} today={today} timeZone={timeZone} members={list.data.members} onOpen={onOpen} />
+        <AgendaDay
+          key={day.date}
+          day={day}
+          today={today}
+          timeZone={timeZone}
+          members={list.data.members}
+          onOpen={onOpen && ((appointment) => onOpen(appointment, list.data.members))}
+        />
       ))}
     </Stack>
   );

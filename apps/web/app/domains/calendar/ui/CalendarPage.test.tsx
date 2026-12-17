@@ -27,7 +27,9 @@ const MEMBERS = [
 ];
 
 /** A server with a household and one list for every range, unless `extra` answers first. */
-function server(options: { timeZone?: string | null; appointments?: Appointment[]; extra?: (r: TestRequest) => TestReply | undefined } = {}) {
+function server(
+  options: { timeZone?: string | null; appointments?: Appointment[]; extra?: (r: TestRequest) => TestReply | undefined } = {},
+) {
   let timeZone = options.timeZone === undefined ? DETROIT : options.timeZone;
   return (request: TestRequest): TestReply => {
     const extra = options.extra?.(request);
@@ -62,7 +64,11 @@ describe("CalendarPage", () => {
       server({
         appointments: [
           appointment(),
-          appointment({ title: "Field trip forms due", timing: { kind: "timeTbd", date: "2026-12-15", timeZone: DETROIT }, memberIds: [KID_A] }),
+          appointment({
+            title: "Field trip forms due",
+            timing: { kind: "timeTbd", date: "2026-12-15", timeZone: DETROIT },
+            memberIds: [KID_A],
+          }),
           appointment({ title: "Holiday concert", timing: { kind: "timed", start: "2026-12-16T18:00", end: null, timeZone: DETROIT } }),
         ],
       }),
@@ -94,7 +100,9 @@ describe("CalendarPage", () => {
 
   it("names another zone's city", async () => {
     renderCalendar(
-      server({ appointments: [appointment({ timing: { kind: "timed", start: "2026-12-15T14:00", end: null, timeZone: "America/Chicago" } })] }),
+      server({
+        appointments: [appointment({ timing: { kind: "timed", start: "2026-12-15T14:00", end: null, timeZone: "America/Chicago" } })],
+      }),
     );
     expect(await screen.findByText("3:00 PM (Chicago)")).toBeTruthy();
   });
