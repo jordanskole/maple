@@ -54,7 +54,7 @@ describe("createApiClient", () => {
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
-  it("names its refusals ApiRequestError, the string @maple/team matches on to not retry them", () => {
+  it("names its refusals ApiRequestError, the string @maple/team and @maple/calendar match on to not retry them", () => {
     // packages/team/src/queries.ts imports only types from here, so nothing else ties the two together.
     expect(new ApiRequestError({ status: 403, code: "FORBIDDEN", message: "No" }).name).toBe("ApiRequestError");
   });

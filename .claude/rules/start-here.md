@@ -12,9 +12,9 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 | `identity/fixtures.ts`: the placeholder household | The dev sign-in (`@maple/identity`) and the database seed (`@maple/prisma`) |
 | `automations/`: the library format, `AutomationConfigSchema`, the XState factory | `@maple/library`; the builder canvas's pickers, forms and Save check; the API's check; the runner (`apps/durable-functions`) |
 | `events/`: the CloudEvents envelope and the run log's records | Every event we store: the runner, the starter, `@maple/datasets` |
-| `calendar/`: appointments, their timing in wall-clock time plus a zone, and turning them into instants | Schedules' time and zone checks; the household's zone; saving and listing appointments (`@maple/prisma`); the calendar API and screen come next |
+| `calendar/`: appointments, their timing in wall-clock time plus a zone, and turning them into instants | Schedules' time and zone checks; the household's zone; saving and listing appointments (`@maple/prisma`); the calendar API (`apps/functions`), the hooks (`@maple/calendar`) and the calendar screen |
 | `chat/`: rooms and who may read them, the chat events and their fold into messages, the Markdown, the run stream | `@maple/chat`, the chat API (`apps/functions`), the chat screen, the agent runner |
-| `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`) and the session (`@maple/identity`) |
+| `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`, `@maple/calendar`) and the session (`@maple/identity`) |
 
 ## Rules that are hard to change later
 
@@ -39,6 +39,7 @@ packages/library    @maple/library   the triggers and actions automations are bu
 packages/datasets   @maple/datasets  what happened, as Parquet on S3 read with DuckDB (the run log and the chat's events)
 packages/chat       @maple/chat      the server side of chat: who may read a room, saving and reading messages (private; the API and the runner share it)
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
+packages/calendar   @maple/calendar  React hooks for the calendar and the household's zone, for any screen (web now; mobile or a kiosk later)
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/reviewer   @maple/reviewer  a second opinion on pull requests, from a model on Bedrock (run by CI only)
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)
