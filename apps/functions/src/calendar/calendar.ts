@@ -30,7 +30,7 @@ import { ApiError } from "../shared/errors.js";
 /**
  * The appointments that happen during `from` to `to` (inclusive) on the household's clock.
  * `listAppointments` matches each appointment's own-zone dates, so a 10:30 PM Los Angeles one is on
- * the 18th there but the 19th in Detroit: list a day either side, then keep what this says.
+ * the 18th there but the 19th in Detroit: list two days either side (zones are up to 26 hours apart), then keep what this says.
  * A timed one with no end is an instant, kept when it starts inside. Keeps the input order.
  */
 export function agendaWindow(
