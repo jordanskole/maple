@@ -5,6 +5,8 @@ import { cognitoAccountStore, generatePassword, loadPrisma, prismaLinkStore } fr
 import type { AutomationDeps } from "../automations/automations.js";
 import { AUTOMATION_ROUTES } from "../automations/routes.js";
 import { awsSchedules, schedulerClient } from "../automations/schedules.js";
+import { CALENDAR_ROUTES } from "../calendar/routes.js";
+import { HOUSEHOLD_ROUTES } from "../household/routes.js";
 import { createApi } from "../shared/api.js";
 import { lambdaHandler, memberIdOf, requireEnv } from "../shared/lambda.js";
 import { TEAM_ROUTES } from "./app.js";
@@ -20,7 +22,8 @@ export const handler = lambdaHandler(async () => {
   });
   const lambda = new LambdaClient({});
   const prisma = await loadPrisma();
-  return createApi<TeamDeps & AutomationDeps>([...TEAM_ROUTES, ...AUTOMATION_ROUTES], {
+  const routes = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES];
+  return createApi<TeamDeps & AutomationDeps>(routes, {
     prisma,
     accounts: { store: cognitoAccountStore({ userPoolId }), links: prismaLinkStore(prisma), generatePassword },
     ...schedules,

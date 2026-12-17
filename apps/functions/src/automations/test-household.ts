@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { createMember, ensureStarterRoles, type PrismaClient } from "@maple/prisma";
 
-/** For tests: households of their own in local Postgres, each with a parent and a kid, deleted by `cleanUp`. */
+/**
+ * For tests: households of their own in local Postgres, each with a parent and a kid, deleted by `cleanUp`.
+ * Each is in Detroit's zone unless `timeZone` says otherwise (null: not chosen yet).
+ */
 export function testHouseholds(prisma: PrismaClient) {
   const ids: string[] = [];
   return {
-    async create() {
-      const { id } = await prisma.household.create({ data: { name: `Test household ${randomUUID()}` } });
+    async create({ timeZone = "America/Detroit" }: { timeZone?: string | null } = {}) {
+      const { id } = await prisma.household.create({ data: { name: `Test household ${randomUUID()}`, timeZone } });
       ids.push(id);
       await ensureStarterRoles(prisma, id);
       const add = async (name: string) => {
@@ -17,6 +20,9 @@ export function testHouseholds(prisma: PrismaClient) {
     },
     async cleanUp() {
       const where = { householdId: { in: ids } };
+      await prisma.appointmentVersionMember.deleteMany({ where: { version: { appointment: where } } });
+      await prisma.appointmentVersion.deleteMany({ where: { appointment: where } });
+      await prisma.appointment.deleteMany({ where });
       await prisma.automationInstance.deleteMany({ where });
       await prisma.automationVersion.deleteMany({ where: { definition: where } });
       await prisma.automationDefinition.deleteMany({ where });
