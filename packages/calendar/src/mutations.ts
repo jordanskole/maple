@@ -1,9 +1,9 @@
 import {
   AppointmentResponseSchema,
   HouseholdResponseSchema,
-  type ChangeAppointmentRequest,
-  type AppointmentContent,
   type AppointmentResponse,
+  type ChangeAppointmentRequest,
+  type CreateAppointmentRequest,
   type HouseholdResponse,
   type SetHouseholdTimeZoneRequest,
 } from "@maple/schema";
@@ -50,7 +50,7 @@ export function useSetHouseholdTimeZone() {
 
 /** Adds an appointment. */
 export function useAddAppointment() {
-  return useCalendarMutation<AppointmentContent, AppointmentContent, AppointmentResponse>(
+  return useCalendarMutation<CreateAppointmentRequest, CreateAppointmentRequest, AppointmentResponse>(
     AppointmentResponseSchema,
     (body) => ({ method: "POST", path: "/v1/calendar/appointments", body }),
     [CALENDAR_KEY],
