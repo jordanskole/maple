@@ -60,7 +60,7 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
         actions: [{ order: 0, action: { type: "postMessage", room: roomId, text: "Good morning" } }],
       };
       const automation = await createAutomation(prisma, { householdId, name: "local post", createdById: parent.id, config, roomIds: [roomId], ids });
-      principalId = automation.principalId!;
+      principalId = automation.principalId;
     });
 
     afterAll(async () => {
