@@ -1,5 +1,17 @@
 # @maple/identity
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [153041d]
+- Updated dependencies [2676934]
+- Updated dependencies [392fca6]
+- Updated dependencies [c073a66]
+- Updated dependencies [80a2e9e]
+  - @maple/schema@0.12.0
+  - @maple/prisma@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

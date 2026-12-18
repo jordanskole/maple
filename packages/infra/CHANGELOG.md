@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.12.0
+
+### Minor Changes
+
+- 80a2e9e: The automation runner fills a step's settings with earlier steps' results, and lets an action post in chat and read the household's calendar. The "Post a message" and "Get the day's appointments" actions are written but can't be picked yet.
+
 ## 0.11.0
 
 No changes in this release.

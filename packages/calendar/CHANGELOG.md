@@ -1,5 +1,19 @@
 # @maple/calendar
 
+## 0.12.0
+
+### Minor Changes
+
+- c073a66: The schema for using earlier steps' results in an automation: a step may have a name, and a text setting may hold `{{name.field}}` and `{{#each list}}…{{/each}}`, which the save check reads. Nothing fills them yet.
+
+### Patch Changes
+
+- Updated dependencies [153041d]
+- Updated dependencies [392fca6]
+- Updated dependencies [c073a66]
+- Updated dependencies [80a2e9e]
+  - @maple/schema@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes
