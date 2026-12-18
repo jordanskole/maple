@@ -1,4 +1,4 @@
-import { addDays, toUtcRange, type Appointment } from "@maple/schema";
+import { addDays, localDate, toUtcRange, type Appointment } from "@maple/schema";
 
 /**
  * One row of a day. `part` numbers the days of an all-day appointment over several days (from its own start, even
@@ -9,15 +9,6 @@ export type AgendaEntry = { appointment: Appointment; part: { day: number; of: n
 export type AgendaDay = { date: string; entries: AgendaEntry[] };
 
 const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
-
-/** The local date of an instant on `timeZone`'s clock, as `YYYY-MM-DD`: `localDate(new Date(), zone)` is today there. */
-export function localDate(instant: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(
-    instant,
-  );
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
 
 /** Every date from `first` to `last`, inclusive. */
 function datesFrom(first: string, last: string): string[] {

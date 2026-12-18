@@ -1,5 +1,6 @@
 export * from "./mentions.js";
 export * from "./runEvents.js";
+export * from "./card.js";
 export * from "./events.js";
 export * from "./messages.js";
 export * from "./rooms.js";
