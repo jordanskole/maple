@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
-import { createRegistries } from "@maple/schema";
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { describeProblem, problemAt, problemsUnder } from "./draft.js";
 import { useAutomationDraft } from "./useAutomationDraft.js";
-
-// The chat library isn't installed yet.
-vi.mock("@maple/library", async (importOriginal) => {
-  const library = await importOriginal<typeof import("@maple/library")>();
-  return { ...library, registries: createRegistries([...library.libraries, library.chat]) };
-});
 
 const ROOM = "01a252f3-3503-7000-8000-000000000001";
 

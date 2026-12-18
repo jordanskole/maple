@@ -96,14 +96,10 @@ function Builder() {
       {card !== null && step && (
         <SettingsPanel
           key={card}
+          draft={draft}
           card={card}
           step={step}
-          onChange={(values) => draft.setValues(card, values)}
           onClose={() => setCard(null)}
-          onRemove={() => {
-            if (card !== "trigger") draft.removeAction(card);
-            setCard(null);
-          }}
           onChangeTrigger={() => {
             setCard(null);
             setPicker("trigger");

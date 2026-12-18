@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toaster } from "~/lib/toaster";
-import { ok, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
+import { FAMILY, ok, PARENTS, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
 
 const ID = "0190a000-0000-7000-8000-0000000000b1";
 
-function setup(reply: (request: TestRequest) => TestReply | Promise<TestReply> | undefined = () => undefined) {
+function setup(reply: (request: TestRequest) => TestReply | Promise<TestReply> | undefined = () => undefined, chat: Parameters<typeof renderApp>[3] = {}) {
   let saved: unknown;
   return renderApp("/automations/new", (request) => {
     const own = reply(request);
@@ -16,7 +16,7 @@ function setup(reply: (request: TestRequest) => TestReply | Promise<TestReply> |
       return ok({ automation: saved, switchOnError: null }, 201);
     }
     return ok(request.path.endsWith("/runs") ? [] : saved);
-  });
+  }, undefined, chat);
 }
 
 /** The canvas hides its cards until it has measured them, which jsdom can't do, so find them by their text. */
@@ -41,9 +41,14 @@ async function addForecast(place: string) {
   await click("Done");
 }
 
-beforeEach(() => void vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  // jsdom has none, and a menu asks for it a moment after it opens.
+  Element.prototype.scrollIntoView = () => {};
+});
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -241,5 +246,283 @@ describe("the builder", () => {
     expect(await screen.findByText("You can't do that.")).toBeTruthy();
     expect(screen.queryByText(/It may have been saved/)).toBeNull();
     expect(saveButton().disabled).toBe(false);
+  });
+});
+
+const box = (label: string | RegExp) => screen.findByLabelText<HTMLTextAreaElement | HTMLInputElement>(label);
+/** A menu that has closed stays in the page for a moment. */
+const openMenu = () =>
+  waitFor(() => {
+    const menu = screen.queryAllByRole("menu", { hidden: true }).find((each) => each.dataset["state"] === "open");
+    if (!menu) throw new Error("No menu is open");
+    return menu;
+  });
+/** Opens a field's menu, chooses from it, and waits for the focus to be back in the field. */
+async function insert(into: string, from: string, choice: string, field: HTMLElement) {
+  const button = await screen.findByRole("button", { name: `Insert a result into ${into}`, hidden: true });
+  // As a browser does on a click, so the field has to get the focus back.
+  act(() => button.focus());
+  fireEvent.click(button);
+  fireEvent.click(within(within(await openMenu()).getByRole("group", { name: from, hidden: true })).getByRole("menuitem", { name: choice, hidden: true }));
+  await waitFor(() => expect(document.activeElement).toBe(field));
+}
+const write = (field: HTMLTextAreaElement | HTMLInputElement, more: string) => {
+  const { selectionStart: at, value } = field;
+  fireEvent.change(field, { target: { value: value.slice(0, at!) + more + value.slice(at!) } });
+};
+const block = (name: string) => screen.findByRole("group", { name, hidden: true });
+const blocks = () => screen.queryAllByRole("group", { name: /^Block \d/, hidden: true }).map((each) => each.getAttribute("aria-label"));
+
+async function addPost() {
+  await clickCard("Add action");
+  await click(/^Post a message/);
+  await type(/^Room/, FAMILY);
+}
+
+describe("a post", () => {
+  it("builds the morning brief with results from earlier steps", async () => {
+    const { requests } = setup();
+    await pickSchedule();
+    await addForecast("Chicago, IL");
+    await clickCard("Add action");
+    await click(/^Get the day's appointments/);
+    await click("Done");
+    await addPost();
+
+    const message = await box(/^Message/);
+    await type(/^Message/, "Today: ");
+    await insert("Message", "Get the forecast", "Summary", message);
+    expect(message.value).toBe("Today: {{forecast.summary}}");
+    expect(message.selectionStart).toBe(message.value.length);
+
+    await click("Add heading");
+    await type(/^Heading$/, "Good morning");
+    await click("Add text");
+    const text = within(await block("Block 2 of 2: Text")).getByRole<HTMLTextAreaElement>("textbox", { hidden: true });
+    await insert("Text, block 2", "Get the forecast", "Summary", text);
+
+    await click("Add list");
+    const items = within(await block("Block 3 of 3: List")).getByRole<HTMLTextAreaElement>("textbox", { hidden: true });
+    await insert("Items, block 3", "Get the day's appointments", "Appointments: repeat for each…", items);
+    expect(items.selectionStart).toBe("{{#each appointments.items}}".length);
+    await insert("Items, block 3", "Each item", "Time", items);
+    write(items, " ");
+    items.setSelectionRange(items.value.indexOf("\n"), items.value.indexOf("\n"));
+    await insert("Items, block 3", "Each item", "Title", items);
+    await click("Done");
+
+    await type(/^Name/, "Morning brief");
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    expect(requests.find((r) => r.method === "POST")?.body).toEqual({
+      name: "Morning brief",
+      config: {
+        trigger: { eventType: "Core.Schedule.Fired", time: "08:00", days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], timeZone: "America/Chicago" },
+        actions: [
+          { order: 0, name: "forecast", action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } },
+          { order: 1, name: "appointments", action: { type: "getAppointments", day: "today" } },
+          {
+            order: 2,
+            name: "message",
+            action: {
+              type: "postMessage",
+              room: FAMILY,
+              text: "Today: {{forecast.summary}}",
+              card: {
+                v: 1,
+                blocks: [
+                  { type: "heading", text: "Good morning" },
+                  { type: "text", text: "{{forecast.summary}}" },
+                  { type: "list", items: "{{#each appointments.items}}{{this.time}} {{this.title}}\n{{/each}}" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("says on the step, and beside the setting, which placeholder is misspelled", async () => {
+    setup();
+    await pickSchedule();
+    await addForecast("Chicago, IL");
+    await addPost();
+    await type(/^Message/, "{{forecast.sumary}}");
+    expect(screen.queryByText("{{forecast.sumary}} isn't a result of an earlier step")).toBeNull();
+    fireEvent.blur(await box(/^Message/));
+    const message = "{{forecast.sumary}} isn't a result of an earlier step";
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(await (await canvas()).findByText(`Message: ${message}`)).toBeTruthy();
+    await type(/^Name/, "x");
+    expect(saveButton().disabled).toBe(true);
+
+    // Opened again, it says so straight away.
+    await click("Done");
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+    await clickCard("Post a message");
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+
+  it("says which block of the card is wrong", async () => {
+    setup();
+    await pickSchedule();
+    await addPost();
+    await type(/^Message/, "Hi");
+    await click("Add text");
+    const text = await box(/^Text$/);
+    fireEvent.change(text, { target: { value: "{{weather.high}}" } });
+    fireEvent.blur(text);
+    expect(await (await canvas()).findByText("Card, block 1 (Text): {{weather.high}} isn't a result of an earlier step")).toBeTruthy();
+    expect(within(await block("Block 1 of 1: Text")).getByText("{{weather.high}} isn't a result of an earlier step")).toBeTruthy();
+  });
+
+  it("offers only results from before the step", async () => {
+    setup();
+    await pickSchedule();
+    await addForecast("Chicago, IL");
+    await addForecast("Boston, MA");
+    await clickCard("Boston, MA, fahrenheit");
+    await click("Insert a result into Place");
+    const groups = within(await openMenu()).getAllByRole("group", { hidden: true });
+    expect(groups.map((group) => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["On a schedule", "Get the forecast"]);
+  });
+
+  it("chooses a room by name, marks a private one, and shows its name on the card", async () => {
+    setup();
+    await clickCard("Add action");
+    await click(/^Post a message/);
+    const room = await screen.findByLabelText<HTMLSelectElement>(/^Room/);
+    expect([...room.options].map((option) => option.text)).toEqual(["Choose", "Family", "Parents (private)"]);
+    expect(await (await canvas()).findByText("Room: Choose a room")).toBeTruthy();
+    await type(/^Room/, PARENTS);
+    await type(/^Message/, "Hi");
+    expect(await (await canvas()).findByText("Parents, Hi")).toBeTruthy();
+  });
+
+  it.each([
+    [{ rooms: [], caughtUp: false }, "Loading rooms…"],
+    [{ rooms: [] }, "There are no chat rooms you can read yet."],
+    [{ rooms: [], caughtUp: false, status: "failed" }, "The chat rooms couldn't be loaded."],
+    [{ rooms: [], caughtUp: false, offline: true }, "The chat rooms couldn't be loaded."],
+  ] as const)("says so when there are no rooms to choose from: %j", async ({ rooms, ...chat }, words) => {
+    setup(undefined, { ...chat, rooms: [...rooms] });
+    await clickCard("Add action");
+    await click(/^Post a message/);
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>(/^Room/).disabled).toBe(true);
+    if (words !== "Loading rooms…") expect(screen.queryByText("Loading rooms…")).toBeNull();
+  });
+
+  it("still offers the rooms it knows when chat is offline", async () => {
+    setup(undefined, { caughtUp: false, offline: true });
+    await clickCard("Add action");
+    await click(/^Post a message/);
+    await type(/^Room/, FAMILY);
+    expect(screen.queryByText("The chat rooms couldn't be loaded.")).toBeNull();
+  });
+});
+
+describe("the card editor", () => {
+  async function openCard(...types: string[]) {
+    const app = setup();
+    await pickSchedule();
+    await addPost();
+    await type(/^Message/, "Hi");
+    for (const each of types) await click(`Add ${each}`);
+    return app;
+  }
+  const focused = () => document.activeElement;
+
+  it("adds a block and puts the focus in it", async () => {
+    await openCard("heading");
+    await waitFor(async () => expect(focused()).toBe(await box(/^Heading$/)));
+    await click("Add divider");
+    await waitFor(async () => expect(focused()).toBe(await block("Block 2 of 2: Divider")));
+  });
+
+  it("moves a block with its text, and keeps the focus on what moved it", async () => {
+    await openCard("heading", "divider", "text");
+    await type(/^Heading$/, "Good morning");
+    await click("Move block 1 down");
+    expect(blocks()).toEqual(["Block 1 of 3: Divider", "Block 2 of 3: Heading", "Block 3 of 3: Text"]);
+    expect((await box(/^Heading$/)).value).toBe("Good morning");
+    await waitFor(() => expect(focused()).toBe(screen.getByRole("button", { name: "Move block 2 down", hidden: true })));
+    await click("Move block 2 down");
+    // It can't go further down, so the other way is next.
+    await waitFor(() => expect(focused()).toBe(screen.getByRole("button", { name: "Move block 3 up", hidden: true })));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Move block 3 down", hidden: true }).disabled).toBe(true);
+  });
+
+  it("removes blocks, moving the focus to the next one, and sends no card without any", async () => {
+    const { requests } = await openCard("heading", "divider");
+    await click("Remove block 1");
+    expect(blocks()).toEqual(["Block 1 of 1: Divider"]);
+    await waitFor(async () => expect(focused()).toBe(await block("Block 1 of 1: Divider")));
+    await click("Remove block 1");
+    await waitFor(() => expect(focused()).toBe(screen.getByRole("button", { name: "Add heading", hidden: true })));
+    expect(await (await canvas()).findByText("Family, Hi")).toBeTruthy();
+    await click("Done");
+    await type(/^Name/, "x");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    const { config } = requests.find((r) => r.method === "POST")!.body as { config: { actions: { action: object }[] } };
+    expect(config.actions[0]!.action).toEqual({ type: "postMessage", room: FAMILY, text: "Hi" });
+  });
+
+  it("adds and removes facts, and flags one that would be left out", async () => {
+    await openCard("facts");
+    await type(/^Value$/, "9:00 AM");
+    expect(await screen.findByText("Add a label, or this fact is left out of the message.")).toBeTruthy();
+    await type(/^Label$/, "Dentist");
+    expect(screen.queryByText("Add a label, or this fact is left out of the message.")).toBeNull();
+    await click("Add a fact");
+    const second = within(await screen.findByRole("group", { name: "Fact 2", hidden: true }));
+    await waitFor(() => expect(focused()).toBe(second.getByLabelText("Label")));
+    await click("Remove fact 1");
+    await waitFor(async () => expect(focused()).toBe(await box(/^Label$/)));
+    expect((await box(/^Label$/)).value).toBe("");
+  });
+});
+
+describe("a step's name", () => {
+  it.each([
+    ["Get the forecast", undefined, /^Place/],
+    ["Post a message", undefined, /^Room/],
+    // The room can't have the focus while there are none to choose from.
+    ["Post a message", { rooms: [] }, /^Message/],
+  ])("is not what a new step starts in, so typing straight away doesn't change it: %s, %j", async (action, chat, first) => {
+    // jsdom lays nothing out, and the drawer gives the focus only to what takes up room.
+    const rects: DOMRectList = Object.assign([document.body.getBoundingClientRect()], { item: () => null });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue(rects);
+    setup(undefined, chat);
+    await clickCard("Add action");
+    await click(new RegExp(`^${action}`));
+    await waitFor(async () => expect(document.activeElement).toBe(await box(first)));
+  });
+
+  it("renames the step in later steps once it is a name it can have", async () => {
+    setup();
+    await pickSchedule();
+    await addForecast("Chicago, IL");
+    await addPost();
+    await type(/^Message/, "{{forecast.summary}} {{forecasts.x}}");
+    await click("Done");
+
+    await clickCard("Get the forecast");
+    expect((await box(/^Step name/)).value).toBe("forecast");
+    for (const [name, problem] of [["message", 'Another step is called "message"'], ["My step", "Start with a lowercase letter, then use only letters and numbers"]] as const) {
+      await type(/^Step name/, name);
+      expect((await screen.findAllByText(new RegExp(problem))).length).toBeGreaterThan(0);
+      fireEvent.blur(await box(/^Step name/));
+      expect((await canvas()).getByText("Then · forecast")).toBeTruthy();
+    }
+    // Going through another name on the way changes nothing until the person is done.
+    await type(/^Step name/, "forecasts");
+    await type(/^Step name/, "weather");
+    await click("Done");
+    await clickCard("Post a message");
+    expect((await box(/^Message/)).value).toBe("{{weather.summary}} {{forecasts.x}}");
   });
 });

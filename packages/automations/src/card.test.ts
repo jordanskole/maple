@@ -1,4 +1,4 @@
-import { postMessage } from "@maple/library";
+import { registries } from "@maple/library";
 import { expect, it } from "vitest";
 import { addBlock, BLOCK_LABELS, BLOCK_TYPES, isDroppedFact, moveBlock, removeBlock, setBlock } from "./card.js";
 
@@ -10,7 +10,7 @@ it("starts a card with its first block, and ends it with its last", () => {
 });
 
 it("makes every type of block in a shape the action takes", () => {
-  const { params } = postMessage;
+  const params = registries.actions.get("postMessage")!.params;
   for (const type of BLOCK_TYPES) {
     const card = addBlock(undefined, type);
     expect(params.safeParse({ room: "01a252f3-3503-7000-8000-000000000001", text: "x", card }).success).toBe(true);

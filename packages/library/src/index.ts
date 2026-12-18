@@ -9,8 +9,8 @@ export { appointmentConfirmed } from "./calendar/index.js";
 export { postMessage, type CardParams } from "./chat/post-message.js";
 export { calendar, chat, core, weather };
 
-/** Every library Maple ships. Adding one here is all it takes to install it. `calendar` and `chat` are not in it yet. */
-export const libraries: readonly Library[] = [core, weather];
+/** Every library Maple ships. Adding one here is all it takes to install it. */
+export const libraries: readonly Library[] = [core, weather, calendar, chat];
 
 /** What an automation may use: the builder's pickers, the API's check and the runner all read this. */
 export const registries: Registries = createRegistries(libraries);

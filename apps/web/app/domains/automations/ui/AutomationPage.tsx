@@ -5,6 +5,7 @@ import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
 import { describeParams, describeTrigger, labelOf, scheduleOf, useAutomation, useRuns } from "@maple/automations";
 import { useRunNow, useSetEnabled } from "../hooks/mutations";
+import { useRoomName } from "../hooks/useRoomName";
 import RunList from "./RunList";
 
 export default function AutomationPage({ id }: { id: string }) {
@@ -39,6 +40,7 @@ function Automation({ automation: { id, name, enabled, config } }: { automation:
   const { runs, watch } = useRuns(id);
   const setEnabled = useSetEnabled(id);
   const runNow = useRunNow(id, watch);
+  const roomName = useRoomName();
   const schedule = scheduleOf(config.trigger);
 
   return (
@@ -69,7 +71,9 @@ function Automation({ automation: { id, name, enabled, config } }: { automation:
           {config.actions.map(({ order, action }) => (
             <Stack key={order} direction="row" wrap="wrap" gap="3">
               <Text fontWeight="medium">{`${order + 1}. ${labelOf("action", action.type)}`}</Text>
-              <Text color="fg.muted">{describeParams(action)}</Text>
+              <Text color="fg.muted" lineClamp="3" overflowWrap="anywhere">
+                {describeParams(action, roomName)}
+              </Text>
             </Stack>
           ))}
         </Stack>

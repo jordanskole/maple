@@ -12,6 +12,7 @@ import {
   type DraftStep,
   type SettingsProblem,
 } from "@maple/automations";
+import { useRoomName } from "../hooks/useRoomName";
 import ActionNode from "./ActionNode";
 import AddActionNode from "./AddActionNode";
 import type { StepCardData } from "./StepCard";
@@ -21,10 +22,10 @@ const nodeTypes = { trigger: TriggerNode, action: ActionNode, addAction: AddActi
 
 const ROW_HEIGHT = 140;
 
-function cardData(card: CardId, step: DraftStep, [problem]: SettingsProblem[]): StepCardData {
+function cardData(card: CardId, step: DraftStep, [problem]: SettingsProblem[], roomName: (id: string) => string | undefined): StepCardData {
   const { type, values } = step;
   const title = labelOf(card === "trigger" ? "event" : "action", type);
-  const summary = card === "trigger" ? describeTrigger({ ...values, eventType: type }) : describeParams({ ...values, type });
+  const summary = card === "trigger" ? describeTrigger({ ...values, eventType: type }) : describeParams({ ...values, type }, roomName);
   return { title, summary: summary === title ? null : summary, problem: problem ? describeProblem(card, step, problem) : null };
 }
 
@@ -38,6 +39,7 @@ export default function AutomationCanvas({
   onAddAction: () => void;
 }) {
   const { colorMode } = useColorMode();
+  const roomName = useRoomName();
 
   const { nodes, edges } = useMemo(() => {
     const nodes: Node[] = [
@@ -45,13 +47,13 @@ export default function AutomationCanvas({
         id: "trigger",
         type: "trigger",
         position: { x: 0, y: 0 },
-        data: trigger ? cardData("trigger", trigger, problemsOf("trigger")) : { title: "Choose a trigger", summary: null, problem: null },
+        data: trigger ? cardData("trigger", trigger, problemsOf("trigger"), roomName) : { title: "Choose a trigger", summary: null, problem: null },
       },
       ...actions.map((step, index) => ({
         id: `action-${index}`,
         type: "action",
         position: { x: 0, y: (index + 1) * ROW_HEIGHT },
-        data: cardData(index, step, problemsOf(index)),
+        data: { ...cardData(index, step, problemsOf(index), roomName), name: step.name },
       })),
       { id: "add-action", type: "addAction", position: { x: 0, y: (actions.length + 1) * ROW_HEIGHT }, data: {} },
     ];
@@ -61,7 +63,7 @@ export default function AutomationCanvas({
       target: node.id,
     }));
     return { nodes, edges };
-  }, [trigger, actions, problemsOf]);
+  }, [trigger, actions, problemsOf, roomName]);
 
   const onNodeClick: NodeMouseHandler = (_event, node) => {
     if (node.type === "trigger") onOpen("trigger");

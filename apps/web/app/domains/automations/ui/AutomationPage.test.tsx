@@ -2,7 +2,7 @@
 import type { AutomationDetail, AutomationRun } from "@maple/schema";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ok, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
+import { FAMILY, ok, refuse, renderApp, type TestReply, type TestRequest } from "./testApp";
 
 const ID = "0190a000-0000-7000-8000-0000000000b1";
 const runId = (n: number) => `0190a000-0000-7000-8000-0000000000c${n}`;
@@ -100,6 +100,16 @@ describe("an automation's page", () => {
   it("shows the output itself when there is no summary", async () => {
     setup({ runs: [run({ actions: [action({ output: { high: 56 } })] })] });
     expect(await screen.findByText(/"high": 56/)).toBeTruthy();
+  });
+
+  it("shows a post by its room's name, and neither ids nor JSON", async () => {
+    const post = { type: "postMessage", room: FAMILY, text: "Good morning", card: { v: 1, blocks: [{ type: "divider" }] } };
+    const posted = action({ type: "postMessage", output: { messageId: runId(8) } });
+    setup({ automation: { ...weather, config: { ...weather.config, actions: [{ order: 0, name: "message", action: post }] } }, runs: [run({ actions: [posted] })] });
+    expect(await screen.findByText("Family, Good morning, a card with 1 block")).toBeTruthy();
+    expect(await screen.findByText("Posted the message")).toBeTruthy();
+    expect(document.body.textContent).not.toContain(FAMILY);
+    expect(document.body.textContent).not.toContain(runId(8));
   });
 
   it("opens the newest run, and others when asked", async () => {

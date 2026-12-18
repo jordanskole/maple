@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { registries, scheduleFired, ScheduleSettingsSchema, type ScheduleSettings } from "@maple/library";
+import { postMessage, registries, scheduleFired, ScheduleSettingsSchema, type ScheduleSettings } from "@maple/library";
 import { createAutomation, type Prisma, type PrismaClient } from "@maple/prisma";
 import {
   AutomationConfigSchema,
   AutomationInstanceStatusSchema,
+  canReadRoom,
   validateAutomationConfig,
   type ActionRegistry,
   type AutomationConfig,
@@ -108,20 +109,48 @@ export function assertMayUse(caller: Caller, config: AutomationConfig, actions: 
   assertHolds(caller, config.actions.flatMap(({ action }) => actions.get(action.type)?.permission ?? []));
 }
 
+const notValid = (messages: string[]): ApiError => {
+  const details: FieldErrors = messages.map((message) => ({ path: "config", message }));
+  return new ApiError("VALIDATION_ERROR", "The automation is not valid.", details);
+};
+
+/**
+ * The rooms its steps post in, for it to join. Refuses, naming every such step, unless the caller can read the room now:
+ * they put it there. A room that doesn't exist is refused in the same words.
+ */
+async function roomsToJoin(prisma: PrismaClient, caller: Caller, config: AutomationConfig): Promise<string[]> {
+  const posts = config.actions.flatMap(({ order, action }) =>
+    // In lower case, as Postgres writes it.
+    action.type === postMessage.type ? [{ order, roomId: postMessage.params.shape.room.parse(action.room).toLowerCase() }] : [],
+  );
+  if (posts.length === 0) return [];
+  const rooms = await prisma.room.findMany({
+    where: { id: { in: posts.map(({ roomId }) => roomId) }, householdId: caller.householdId },
+    select: { id: true, householdId: true, visibility: true, members: { select: { principalId: true } } },
+  });
+  const reader = { id: caller.id, kind: "member", householdId: caller.householdId, removed: caller.removedAt !== null } as const;
+  const readable = new Set(
+    rooms
+      .filter(({ members, ...room }) => canReadRoom({ ...room, memberIds: members.map(({ principalId }) => principalId) }, reader))
+      .map(({ id }) => id),
+  );
+  const refused = posts.filter(({ roomId }) => !readable.has(roomId));
+  if (refused.length > 0) throw notValid(refused.map(({ order }) => `Action at order ${order} (${postMessage.type}): you can't post in that room`));
+  return [...readable];
+}
+
 export async function saveAutomation(deps: AutomationDeps, caller: Caller, input: SaveAutomationRequest): Promise<SaveAutomationResponse> {
   const result = validateAutomationConfig(input.config, registries);
-  if (!result.ok) {
-    const details: FieldErrors = result.issues.map((message) => ({ path: "config", message }));
-    throw new ApiError("VALIDATION_ERROR", "The automation is not valid.", details);
-  }
+  if (!result.ok) throw notValid(result.issues);
   assertMayUse(caller, result.config, registries.actions);
 
+  const roomIds = await roomsToJoin(deps.prisma, caller, result.config);
   const row = await createAutomation(deps.prisma, {
     householdId: caller.householdId,
     name: input.name,
     createdById: caller.id,
     config: result.config,
-    roomIds: [],
+    roomIds,
   });
   const automation = toDetail(row);
   try {

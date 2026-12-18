@@ -1,4 +1,4 @@
-import { postMessage, registries, ScheduleSettingsSchema } from "@maple/library";
+import { registries, ScheduleSettingsSchema } from "@maple/library";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { durationFields, settingsFields, startingValues } from "./settingsFields.js";
@@ -23,7 +23,7 @@ describe("settingsFields", () => {
   });
 
   it("reads the post action's room, Markdown and card", () => {
-    expect(settingsFields(postMessage.params)).toEqual([
+    expect(settingsFields(registries.actions.get("postMessage")!.params)).toEqual([
       { name: "room", title: "Room", required: true, input: "room" },
       { name: "text", title: "Message", description: expect.stringContaining("notifications"), required: true, input: "markdown" },
       { name: "card", title: "Card", required: false, input: "card" },

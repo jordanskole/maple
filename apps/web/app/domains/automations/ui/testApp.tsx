@@ -4,6 +4,8 @@ import { createApiClient, type ApiClient, type IdentityProvider } from "@maple/i
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { ChatProvider } from "~/domains/chat";
 import { SessionProvider } from "~/domains/identity";
 import ToasterHost from "~/lib/ToasterHost";
 import AutomationBuilder from "./AutomationBuilder";
@@ -21,12 +23,51 @@ export type TestReply = { status: number; body: unknown };
 export const ok = (body: unknown, status = 200): TestReply => ({ status, body });
 export const refuse = (status: number, code: string, message: string): TestReply => ({ status, body: { error: { code, message } } });
 
+type ChatStore = ReturnType<NonNullable<ComponentProps<typeof ChatProvider>["open"]>>;
+type ChatState = ReturnType<ChatStore["getState"]>;
+
+const room = (id: string, name: string, visibility: "public" | "private"): ChatState["rooms"][number] => ({
+  id,
+  name,
+  visibility,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  from: "2026-12-01T00:00:00.000Z",
+  atStart: true,
+  members: [],
+  messages: [],
+  unread: 0,
+});
+export const FAMILY = "0190a000-0000-7000-8000-00000000000a";
+export const PARENTS = "0190a000-0000-7000-8000-00000000000b";
+const ROOMS = [room(FAMILY, "Family", "public"), room(PARENTS, "Parents", "private")];
+
+/** A chat that only knows its rooms. */
+function chatWith(changes: Partial<ChatState>): ChatStore {
+  const state: ChatState = { status: "ready", offline: false, caughtUp: true, rooms: ROOMS, sending: [], ...changes };
+  return {
+    getState: () => state,
+    subscribe: () => () => {},
+    start: async () => {},
+    stop: () => {},
+    setWatching: () => {},
+    post: async () => null,
+    retry: async () => null,
+    discard: () => {},
+    react: async () => {},
+    loadOlder: async () => {},
+    markRead: async () => {},
+    join: async () => {},
+  };
+}
+
 /** For tests: the automations pages under the real session, API client and router, over a fake server. */
 export function renderApp(
   path: string,
   answer: (request: TestRequest) => TestReply | Promise<TestReply>,
   permissions = ["read:automation@household", "create:automation@household"],
+  chat: Partial<ChatState> = {},
 ) {
+  const store = chatWith(chat);
   const requests: TestRequest[] = [];
   const provider: IdentityProvider = {
     getIdentity: async () => ME,
@@ -64,7 +105,9 @@ export function renderApp(
   function AutomationsHost() {
     return (
       <AutomationsProvider client={client}>
-        <Outlet />
+        <ChatProvider client={client} open={() => store}>
+          <Outlet />
+        </ChatProvider>
       </AutomationsProvider>
     );
   }

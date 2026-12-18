@@ -1,6 +1,10 @@
 import { Checkbox, CheckboxGroup, Field, Fieldset, Input, NativeSelect, Stack } from "@chakra-ui/react";
 import type { SettingsField, SettingValue } from "@maple/automations";
+import type { AvailableResults } from "@maple/schema";
+import { useShownProblem } from "../hooks/useShownProblem";
 import DurationInput from "./DurationInput";
+import ResultTextInput from "./ResultTextInput";
+import RoomInput from "./RoomInput";
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -13,17 +17,21 @@ const timeZones = (current: string) => (current === "" || ZONES.includes(current
 export default function SettingInput({
   field,
   value,
-  error,
+  problem,
+  results,
   onChange,
-  onBlur,
 }: {
   field: SettingsField;
   value: SettingValue | undefined;
-  error?: string;
+  problem?: string;
+  /** What a text may use from the steps before this one. */
+  results: AvailableResults;
   onChange: (value: SettingValue | undefined) => void;
-  onBlur: () => void;
 }) {
   const { title, description, input, options = [] } = field;
+  const { shown, visit: onBlur } = useShownProblem(problem, value === undefined || value === "");
+  // The checkboxes are never left half filled in, so there is no need to wait.
+  const error = input === "multiSelect" ? problem : shown;
   if (input === "multiSelect") {
     const chosen = Array.isArray(value) ? (value as string[]) : [];
     return (
@@ -52,6 +60,22 @@ export default function SettingInput({
   }
 
   const text = value === undefined ? "" : String(value);
+  if (input === "text" || input === "markdown" || input === "markdownList") {
+    return (
+      <ResultTextInput
+        label={title}
+        value={text}
+        multiline={input !== "text"}
+        linePerItem={input === "markdownList"}
+        results={results}
+        problem={problem}
+        help={description}
+        onChange={onChange}
+      />
+    );
+  }
+  if (input === "room") return <RoomInput title={title} description={description} value={text} error={error} onChange={onChange} onBlur={onBlur} />;
+
   const choices = input === "timeZone" ? timeZones(text) : options;
   return (
     <Field.Root invalid={!!error}>

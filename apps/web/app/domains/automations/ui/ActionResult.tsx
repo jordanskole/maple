@@ -1,4 +1,5 @@
 import { Box, Button, Stack, Text } from "@chakra-ui/react";
+import { describeOutcome } from "@maple/automations";
 import { registries } from "@maple/library";
 import type { AutomationRun } from "@maple/schema";
 import { useState } from "react";
@@ -13,7 +14,7 @@ export default function ActionResult({ action: { type, output, error } }: { acti
   const [open, setOpen] = useState(false);
   if (error) return <Text color="fg.error">{error}</Text>;
   if (output === null || output === undefined) return null;
-  const summary = summaryOf(output);
+  const summary = summaryOf(output) ?? describeOutcome(type);
 
   return (
     <Stack direction="column" gap="1" align="flex-start">
