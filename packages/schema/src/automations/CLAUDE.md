@@ -47,5 +47,5 @@ The machine has a `failed` final state, reached from any action state on `{ type
 
 - `automationMachineTemplate` (`setup()`) is static: the guards and actions any machine may use.
 - `createMachineConfig(config)` produces the topology `idle → action_0 → … → done`; each action state advances on `action.completed`.
-- `getActionForState(state, config)` maps a state back to its action.
+- `getStepForState(state, config)` maps a state back to its step: the action, and the name later steps use.
 - All of a run's state lives in the machine's context. The runner (`apps/durable-functions`) runs these machines.

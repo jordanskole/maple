@@ -1,7 +1,7 @@
 import {
   ACTION_FINISHED,
   fillParams,
-  getActionForState,
+  getStepForState,
   RUN_FINISHED,
   ResultObjectSchema,
   ResultValueSchema,
@@ -130,8 +130,9 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
 
   while (machine.status === "running") {
     const n = actionIndex(machine.stateName);
-    const action = getActionForState(machine.stateName, config);
-    if (!action) throw new Error(`No action for state "${machine.stateName}"`);
+    const step = getStepForState(machine.stateName, config);
+    if (!step) throw new Error(`No action for state "${machine.stateName}"`);
+    const { name, action } = step;
     const { type, ...params } = action;
 
     const startedAt = log.lastWrittenAt();
@@ -151,7 +152,6 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
         // Outside the step, so a result of the wrong shape does not repeat the action.
         if (!def?.output?.safeParse(result).success) throw new Error(`Action "${type}" returned an unexpected result`);
         output = result;
-        const name = config.actions.find((entry) => entry.action === action)?.name;
         // The action has run and its result passed, so one that isn't JSON doesn't fail it: a placeholder for it says it has no value.
         const value = ResultValueSchema.safeParse(result);
         if (name !== undefined && value.success) scope[name] = value.data;
