@@ -29,6 +29,6 @@ export function cardSchemaOf<B extends z.ZodType>(block: B) {
     .refine((card) => JSON.stringify(card).length <= MAX_CARD_LENGTH, `A card may be at most ${MAX_CARD_LENGTH} characters as JSON`);
 }
 
-/** A small structured message an agent or an automation posts beside its `body`, which is Markdown. `v` is the card format's version. */
+/** A small structured message from an agent or an automation, shown in place of the message's Markdown `body`. `v` is the card format's version. */
 export const CardSchema = cardSchemaOf(CardBlockSchema);
 export type Card = z.infer<typeof CardSchema>;
