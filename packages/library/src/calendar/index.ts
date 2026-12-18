@@ -1,4 +1,5 @@
 import { APPOINTMENT_CONFIRMED, AppointmentConfirmedDataSchema, defineEvent, type Library } from "@maple/schema";
+import { getAppointments } from "./get-appointments.js";
 
 /** No settings yet: "only this calendar" and the like come with the calendar API. */
 export const appointmentConfirmed = defineEvent({
@@ -8,5 +9,5 @@ export const appointmentConfirmed = defineEvent({
   data: AppointmentConfirmedDataSchema,
 });
 
-/** Not in `libraries` yet: it joins them in the change that first emits the event. */
-export const calendar: Library = { name: "calendar", events: [appointmentConfirmed], actions: [] };
+/** Without the trigger: it joins `events` in the change that first emits it, so nobody picks one that never fires. */
+export const calendar: Library = { name: "calendar", events: [], actions: [getAppointments] };

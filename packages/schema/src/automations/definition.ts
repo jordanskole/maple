@@ -64,7 +64,8 @@ export const AutomationConfigSchema = z.object({
 });
 
 export type AutomationConfig = z.infer<typeof AutomationConfigSchema>;
-export type AutomationAction = AutomationConfig["actions"][number]["action"];
+/** One entry of `actions`: its place, the name later steps use, and the action itself. */
+export type AutomationStep = AutomationConfig["actions"][number];
 
 export type AutomationValidation =
   | { ok: true; config: AutomationConfig }

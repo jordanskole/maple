@@ -1,5 +1,5 @@
 import { assign, setup } from "xstate";
-import type { AutomationAction, AutomationConfig } from "./definition.js";
+import type { AutomationConfig, AutomationStep } from "./definition.js";
 
 export type TriggerEvent = { type: string; id: string; data: unknown };
 
@@ -33,8 +33,8 @@ type MachineConfig = Parameters<typeof automationMachineTemplate.createMachine>[
 
 const actionState = (index: number) => `action_${index}`;
 
-function sortedActions(config: AutomationConfig): AutomationAction[] {
-  return [...config.actions].sort((a, b) => a.order - b.order).map((entry) => entry.action);
+function sortedSteps(config: AutomationConfig): AutomationStep[] {
+  return [...config.actions].sort((a, b) => a.order - b.order);
 }
 
 /**
@@ -42,21 +42,21 @@ function sortedActions(config: AutomationConfig): AutomationAction[] {
  * Any action state goes to `failed` on `action.failed`, keeping the error in context.
  */
 export function createMachineConfig(config: AutomationConfig): MachineConfig {
-  const actions = sortedActions(config);
+  const steps = sortedSteps(config);
   const states: NonNullable<MachineConfig["states"]> = {
     idle: {
       on: {
         "trigger.received": {
-          target: actions.length > 0 ? actionState(0) : "done",
+          target: steps.length > 0 ? actionState(0) : "done",
           actions: "recordTrigger",
         },
       },
     },
   };
-  actions.forEach((_action, index) => {
+  steps.forEach((_step, index) => {
     states[actionState(index)] = {
       on: {
-        "action.completed": { target: index + 1 < actions.length ? actionState(index + 1) : "done" },
+        "action.completed": { target: index + 1 < steps.length ? actionState(index + 1) : "done" },
         "action.failed": { target: "failed", actions: "recordError" },
       },
     };
@@ -76,9 +76,9 @@ export function createAutomationMachine(config: AutomationConfig) {
   return automationMachineTemplate.createMachine(createMachineConfig(config));
 }
 
-/** The action a state stands for, or null for `idle`, `done`, `failed`, or an out-of-range state. */
-export function getActionForState(stateName: string, config: AutomationConfig): AutomationAction | null {
+/** The step a state stands for, with its name, or null for `idle`, `done`, `failed`, or an out-of-range state. */
+export function getStepForState(stateName: string, config: AutomationConfig): AutomationStep | null {
   const match = /^action_(\d+)$/.exec(stateName);
   if (!match) return null;
-  return sortedActions(config)[Number(match[1])] ?? null;
+  return sortedSteps(config)[Number(match[1])] ?? null;
 }

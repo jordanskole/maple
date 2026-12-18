@@ -2,7 +2,7 @@ import { runEventKey } from "@maple/datasets";
 import { createRunEvent, RUN_FINISHED } from "@maple/schema";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { RUN_RECORDS_PREFIX } from "../lib/node-function.js";
+import { CHAT_EVENTS_PREFIX, RUN_RECORDS_PREFIX } from "../lib/node-function.js";
 import { RunnerStack } from "../lib/runner-stack.js";
 import { statementsFor, unbundledApp } from "./helpers.js";
 
@@ -111,10 +111,13 @@ describe("RunnerStack", () => {
     template.resourceCountIs("Custom::S3AutoDeleteObjects", 0);
   });
 
-  it("lets the reactor add run records, and nothing else in S3", () => {
+  it("lets the reactor add run records and chat messages, and nothing else in S3", () => {
     const datasets = Object.keys(template.findResources("AWS::S3::Bucket")).find((id) => id.startsWith("Datasets"))!;
+    const under = (prefix: string) => ({ "Fn::Join": ["", [{ "Fn::GetAtt": [datasets, "Arn"] }, `/${prefix}*`]] });
+    // A message with no parent is only written: no read, no list, so no Get or ListBucket.
     expect(statementsFor(template, "Reactor").filter((s) => s.actions.some((a) => a.startsWith("s3:")))).toEqual([
-      { actions: ["s3:PutObject"], resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [datasets, "Arn"] }, "/automation-run-events/*"]] } },
+      { actions: ["s3:PutObject"], resource: under(RUN_RECORDS_PREFIX) },
+      { actions: ["s3:PutObject"], resource: under(CHAT_EVENTS_PREFIX) },
     ]);
     template.hasResourceProperties("AWS::Lambda::Function", {
       Environment: { Variables: Match.objectLike({ DATASETS_BUCKET: { Ref: datasets }, RUNNER_TEST_ENTRIES: "off" }) },

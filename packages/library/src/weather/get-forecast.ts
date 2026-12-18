@@ -21,13 +21,13 @@ export const getForecast = defineAction({
   }),
   permission: "create:automation@household",
   output: z.object({
-    place: z.string(),
-    high: z.number(),
-    low: z.number(),
-    units: UnitsSchema,
-    conditions: z.string(),
-    precipitationChance: z.number().nullable(),
-    summary: z.string(),
+    place: z.string().meta({ title: "Place" }),
+    high: z.number().meta({ title: "High" }),
+    low: z.number().meta({ title: "Low" }),
+    units: UnitsSchema.meta({ title: "Units" }),
+    conditions: z.string().meta({ title: "Conditions" }),
+    precipitationChance: z.number().nullable().meta({ title: "Chance of rain" }),
+    summary: z.string().meta({ title: "Summary" }),
   }),
   async run({ place: name, units }) {
     const found = await findPlace(name);

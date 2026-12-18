@@ -3,6 +3,7 @@ import { makeEvent, NOTES, TEST_HOUSEHOLD_ID, WAIT_SHORT } from "../test/fixture
 import { InMemoryRunner } from "./adapters/in-memory/run-context.js";
 import { InMemoryRunControl } from "./adapters/in-memory/run-control.js";
 import { runDispatcher, matchEvents } from "./dispatcher.js";
+import { createMemoryHouseholdAccess } from "./household/memory.js";
 import { createMemoryInstanceStore } from "./instances/memory-store.js";
 import type { AutomationRef, DispatcherInput } from "./run/types.js";
 import { createMemoryRecorder } from "./records/memory-recorder.js";
@@ -22,7 +23,7 @@ const ref = (automation: typeof NOTES, eventType?: string): AutomationRef => ({
 function setup() {
   const runner = new InMemoryRunner();
   const instances = createMemoryInstanceStore();
-  const control = new InMemoryRunControl({ runner, instances, registries: TEST_REGISTRIES, recorder: createMemoryRecorder() });
+  const control = new InMemoryRunControl({ runner, instances, registries: TEST_REGISTRIES, recorder: createMemoryRecorder(), household: () => createMemoryHouseholdAccess() });
   return { runner, instances, control };
 }
 

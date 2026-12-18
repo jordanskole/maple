@@ -9,7 +9,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as scheduler from "aws-cdk-lib/aws-scheduler";
 import type { Construct } from "constructs";
-import { DATABASE_URL_PARAMETER, duckDbBundling, nodeFunctionDefaults, readDatabaseUrlStatements, RUN_RECORDS_PREFIX } from "./node-function.js";
+import { CHAT_EVENTS_PREFIX, DATABASE_URL_PARAMETER, duckDbBundling, nodeFunctionDefaults, readDatabaseUrlStatements, RUN_RECORDS_PREFIX } from "./node-function.js";
 
 export { DATABASE_URL_PARAMETER };
 export const LIVE_ALIAS = "live";
@@ -93,6 +93,10 @@ export class RunnerStack extends Stack {
     );
     reactor.addToRolePolicy(
       new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [this.datasets.arnForObjects(`${RUN_RECORDS_PREFIX}*`)] }),
+    );
+    // A chat post from an automation is a new file and never a reply, so it needs no Get or ListBucket.
+    reactor.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [this.datasets.arnForObjects(`${CHAT_EVENTS_PREFIX}*`)] }),
     );
     const reactorLive = new lambda.Alias(this, "ReactorLive", { aliasName: LIVE_ALIAS, version: reactor.currentVersion });
 

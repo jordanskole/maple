@@ -1,19 +1,35 @@
 import {
   ACTION_FINISHED,
-  getActionForState,
+  fillParams,
+  getStepForState,
   RUN_FINISHED,
+  ResultObjectSchema,
+  ResultValueSchema,
   RUN_STARTED,
   validateAutomationConfig,
+  type ActionDef,
   type AutomationConfig,
+  type HouseholdAccess,
+  type PlaceholderScope,
   type Registries,
+  type ResultObject,
 } from "@maple/schema";
 import type { InstanceStore } from "./instances/store.js";
 import { runMachine, type RunMachineResult } from "./machine/run-machine.js";
 import { openRunLog, type RunRecorder } from "./records/recorder.js";
 import type { ReactorInput, ReactorResult, RunContext } from "./run/types.js";
 
-/** `registries` decide which events and actions a config may use (see runnerLibraries), and hold what each action does. */
-export type ReactorDeps = { instances: InstanceStore; registries: Registries; recorder: RunRecorder; executionName: string };
+/**
+ * `registries` decide which events and actions a config may use (see runnerLibraries), and hold what each action does.
+ * `household` gives a run's actions the household they act in; making it must do no I/O, since it is called on every replay.
+ */
+export type ReactorDeps = {
+  instances: InstanceStore;
+  registries: Registries;
+  recorder: RunRecorder;
+  executionName: string;
+  household(input: ReactorInput): HouseholdAccess;
+};
 
 type Validation = { ok: true; config: AutomationConfig } | { ok: false; issues: string[] };
 
@@ -29,6 +45,13 @@ function messageOf(error: unknown): string {
     return cause instanceof Error ? cause.message : error.message;
   }
   return String(error);
+}
+
+/** Checks a step's filled-in params, so a value from another step must pass the action's limits too. */
+function parseParams(def: ActionDef, params: ResultObject) {
+  const result = (def.filledParams ?? def.params).safeParse(params);
+  if (result.success) return result.data;
+  throw new Error(result.error.issues.map((issue) => `${issue.path.join(".") || "params"}: ${issue.message}`).join("; "));
 }
 
 /**
@@ -91,6 +114,11 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
       return null;
     });
 
+  const household = deps.household(input);
+  // What placeholders can read. Built only from the run's input and saved step results, so a replay rebuilds the same one.
+  // Event data that isn't a JSON object offers nothing but the time, and must not fail an automation that doesn't use it.
+  const scope: PlaceholderScope = { trigger: { ...ResultObjectSchema.safeParse(event.data).data, time: event.time } };
+
   let machine = await ctx.step("run-machine-trigger", async () =>
     runMachine({
       config,
@@ -102,8 +130,9 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
 
   while (machine.status === "running") {
     const n = actionIndex(machine.stateName);
-    const action = getActionForState(machine.stateName, config);
-    if (!action) throw new Error(`No action for state "${machine.stateName}"`);
+    const step = getStepForState(machine.stateName, config);
+    if (!step) throw new Error(`No action for state "${machine.stateName}"`);
+    const { name, action } = step;
     const { type, ...params } = action;
 
     const startedAt = log.lastWrittenAt();
@@ -117,11 +146,15 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
         const def = registries.actions.get(type);
         const result = await ctx.step(stepName, async () => {
           if (!def?.run) throw new Error(`Nothing runs action type "${type}"`);
-          return (await def.run(params, { event: input.event, idempotencyKey: `${executionName}:${stepName}` })) ?? null;
+          const filled = parseParams(def, fillParams(ResultObjectSchema.parse(params), scope, def.params));
+          return (await def.run(filled, { event, idempotencyKey: `${executionName}:${stepName}`, household })) ?? null;
         });
         // Outside the step, so a result of the wrong shape does not repeat the action.
         if (!def?.output?.safeParse(result).success) throw new Error(`Action "${type}" returned an unexpected result`);
         output = result;
+        // The action has run and its result passed, so one that isn't JSON doesn't fail it: a placeholder for it says it has no value.
+        const value = ResultValueSchema.safeParse(result);
+        if (name !== undefined && value.success) scope[name] = value.data;
       } catch (error) {
         failure = messageOf(error);
       }

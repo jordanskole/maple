@@ -3,6 +3,7 @@ import { appendRunEvent, type FileStore } from "@maple/datasets";
 import type { PrismaClient } from "@maple/prisma";
 import { InMemoryRunner } from "./adapters/in-memory/run-context.js";
 import { loadAutomation } from "./definitions/prisma-definitions.js";
+import { createHouseholdAccess } from "./household/access.js";
 import { createPrismaInstanceStore } from "./instances/prisma-store.js";
 import { runReactor } from "./reactor.js";
 import { runStarter, type StarterInput } from "./starter.js";
@@ -23,6 +24,7 @@ export function createLocalStarter({ prisma, store }: { prisma: PrismaClient; st
             registries,
             recorder: { append: (event, runStartedAt) => appendRunEvent(store, event, runStartedAt) },
             executionName,
+            household: (pinned) => createHouseholdAccess({ prisma, files: store }, pinned),
           }),
         ),
       now: () => new Date(),

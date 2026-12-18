@@ -39,6 +39,6 @@ export const scheduleFired = defineEvent({
   type: "Core.Schedule.Fired",
   label: "On a schedule",
   description: "At a set time, on the days you choose.",
-  data: z.object({ scheduledAt: z.iso.datetime(), manual: z.boolean() }),
+  data: z.object({ scheduledAt: z.iso.datetime().meta({ title: "Scheduled time" }), manual: z.boolean().meta({ title: "Started by hand" }) }),
   settings: ScheduleSettingsSchema,
 });
