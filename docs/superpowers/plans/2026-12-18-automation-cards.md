@@ -8,7 +8,9 @@
 
 **Tech Stack:** TypeScript, Zod 4 (`z.toJSONSchema`, `.meta()`), Prisma 7 / Postgres 18, Lambda durable functions, React 19, Chakra UI v3, TanStack Query 5, Vitest, AWS CDK.
 
-**Spec:** `docs/superpowers/specs/2026-12-18-automation-cards-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-18-automation-cards-design.md`. Where its "As built" section and this plan disagree, such as the reactor's S3 access in Task 7, "As built" is right.
+
+**Stack, bottom to top:** this document and the spec; step results in the schema (Tasks 1 and 2); automations as chat authors, with cards (3 and 4); the runner and the two actions, not installed (5 to 7); the builder's package (9); cards in chat (8); the builder's screens, and installing the actions (9).
 
 ## Global Constraints
 

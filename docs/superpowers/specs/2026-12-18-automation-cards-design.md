@@ -22,7 +22,7 @@ This is the first of three changes. It comes first because both of Jordan's exam
 - Buttons or inputs on cards (Adaptive Cards' `Action.*`). Cards are read-only for now.
 - Expressions in placeholders (math, conditions, formatting functions). The only things allowed are paths and `#each`.
 - Posting anywhere but Maple chat (Teams, Slack, email).
-- Cards from people or agents. Only automations post cards in this change, though the format is not tied to automations.
+- Cards from people, which are refused, or written by agents. The format isn't tied to automations, so chat keeps a card an agent sends, but nothing makes an agent send one yet.
 
 ## Anti-goals
 
@@ -103,8 +103,9 @@ Shaped like Adaptive Cards' `TextBlock` (heading and text), `FactSet` (facts) an
   - At every run, the runner checks again, against whoever saved the version being run, not the definition's creator. `AutomationVersion` has no author today, so it gains a nullable `createdById` (a `Principal`), written by every save; a version from before this change falls back to the definition's `createdById`. That person must still be a current member of the household and still hold `create:message@self`. Room access is *not* re-checked: an announcement may still reach a room its author has since left. If the check fails, the step fails with a clear reason in the run log, and nothing is posted.
   - This narrows a rule in `packages/prisma/CLAUDE.md` ("their automations keep running" after a person is removed): the automation still runs, but a post step fails. The doc is updated to say so.
   - The runner loads that person's roles and permissions for this, through `hasPermission` like everywhere else; it doesn't do that today.
+  - Two things are the author's responsibility, not checked at each run. The message may tell everyone in the room something they couldn't look up themselves, such as the day's appointments, as it would if the author had typed it. And only the post is re-checked: reading the calendar is checked at save.
   - Different rule for later: a trigger that *reads* messages ("when someone posts `x`", change 3) must re-check room access at run time, because that is reading the room, not announcing into it.
-- `canReadRoom`, `agentsToAnswer` and read markers already pick out `member` or `agent` by kind, so an automation is never asked to answer, and never counts as "seen by". A test pins each.
+- `canReadRoom`, `agentsToAnswer` and read markers already pick out `member` or `agent` by kind, so an automation is never asked to answer, and never counts as "seen by". A test pins each. Only a person's message can call an agent, so `@maple` in an appointment's title does nothing when an automation posts it.
 - Chat shows an automation author with its own icon (a lightning bolt, the one the Automations nav uses), its name and an "Automation" tag.
 
 ### 4. Actions reach the household (`@maple/schema`, runner)
@@ -165,7 +166,7 @@ The runner needs the datasets bucket (chat events live there) and its Lambda get
 
 ## As built
 
-Where the code differs from the design above:
+Where the code differs from the design above, and from the plan. The code is in the pull requests stacked on this one:
 
 - The reactor's role has `s3:PutObject` on the chat prefix only, not read and write: a post is a new file.
 - A card block that fills to nothing (a heading, a text, a fact without a label or value) is left out, and a card with nothing left to show isn't posted, so a quiet day still posts its text.
@@ -177,3 +178,7 @@ Where the code differs from the design above:
 - An automation joins its rooms when it is created. Leaving a room waits until automations can be edited or deleted.
 - `listAppointments` takes one local date, and `getAppointments` also returns `dateLabel` and `summary`. `time` can also be "Time TBD" or "Continues".
 - The calendar library ships with `getAppointments` only; its trigger stays out until something emits it.
+- `HouseholdAccess.postMessage` takes the step's idempotency key, and the runner derives the `clientId` from it. `timeZone()` is a call, because it reads the database.
+- A step that can't be filled, or whose post is refused, fails like any other failing step: the runner tries it three times over a few seconds first.
+- `{{this}}` is the innermost `#each`'s item; an inner block can't reach the outer one's.
+- A room is a UUID in the action's settings, so a placeholder there is refused at save. An automation can't choose its room while it runs.
