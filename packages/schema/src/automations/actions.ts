@@ -19,6 +19,7 @@ export type ActionDef<P extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   /** What people see: short and in sentence case. An action's starts with a verb ("Get the forecast"). */
   label: string;
   description: string;
+  /** What may be saved. What comes out of it is filled and parsed again at each run, so it must accept its own output: no `transform` to another type. */
   params: P;
   /**
    * What the params must be once their placeholders are filled, when that is less strict than `params`: a text that must
