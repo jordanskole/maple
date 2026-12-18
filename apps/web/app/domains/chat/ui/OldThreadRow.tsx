@@ -1,5 +1,5 @@
 import { Box, Button } from "@chakra-ui/react";
-import type { ChatMessage, RoomMember } from "@maple/schema";
+import { unescapeMarkdown, type ChatMessage, type RoomMember } from "@maple/schema";
 import { nameOf } from "../hooks/names";
 import { threadLinkId } from "../hooks/timeline";
 import ThreadLink from "./ThreadLink";
@@ -16,7 +16,7 @@ export default function OldThreadRow({
   threadId: string;
   members: readonly RoomMember[];
 }) {
-  const about = first?.body.split(/\r\n|\r|\n/, 1)[0] ?? "an older message";
+  const about = first ? unescapeMarkdown(first.body.split(/\r\n|\r|\n/, 1)[0]!) : "an older message";
 
   return (
     <Box as="li">

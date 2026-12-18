@@ -1,4 +1,5 @@
 import { VisuallyHidden } from "@chakra-ui/react";
+import { unescapeMarkdown } from "@maple/schema";
 import { useState } from "react";
 import { useSession } from "~/domains/identity";
 import { nameOf } from "../hooks/names";
@@ -12,7 +13,7 @@ export default function Announcer({ room }: { room: RoomView }) {
 
   return (
     <VisuallyHidden role="status" data-testid="announcer">
-      {latest && `${nameOf(room.members, latest.authorId)}: ${latest.body.slice(0, 300)}`}
+      {latest && `${nameOf(room.members, latest.authorId)}: ${unescapeMarkdown(latest.body).slice(0, 300)}`}
     </VisuallyHidden>
   );
 }

@@ -3,7 +3,7 @@ import { EventIdSchema, timeOfEventId, type RoomMember } from "@maple/schema";
 import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
-import { nameOf } from "../hooks/names";
+import { isAutomation, nameOf } from "../hooks/names";
 import { useAnswers } from "../hooks/useAnswers";
 import { useAttempt } from "../hooks/useAttempt";
 import { useChat, useChatStore } from "../hooks/useChat";
@@ -121,7 +121,7 @@ export default function ThreadPanel({
         )}
         <Stack as="ul" ref={list} direction="column" gap="3" listStyleType="none">
           {messages.slice(start).map((message) => (
-            <MessageItem key={message.id} message={message} author={nameOf(room.members, message.authorId)} myId={me?.principalId} today={today} />
+            <MessageItem key={message.id} message={message} author={nameOf(room.members, message.authorId)} isAutomation={isAutomation(room.members, message.authorId)} myId={me?.principalId} today={today} />
           ))}
           {sending.map((message) => (
             <SendingMessage key={message.clientId} message={message} />
