@@ -33,7 +33,7 @@ export default function SettingInput({
   // The checkboxes are never left half filled in, so there is no need to wait.
   const error = input === "multiSelect" ? problem : shown;
   if (input === "multiSelect") {
-    const chosen = Array.isArray(value) ? (value as string[]) : [];
+    const chosen = Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
     return (
       <Fieldset.Root invalid={!!error}>
         <CheckboxGroup value={chosen} onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}>
