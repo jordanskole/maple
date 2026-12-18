@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineAction } from "./actions.js";
-import { validateAutomationConfig } from "./definition.js";
+import { AutomationConfigSchema, MAX_STEP_NAME_LENGTH, validateAutomationConfig } from "./definition.js";
 import { createRegistries } from "./library.js";
 import { fakeRegistries } from "./test-fixtures.js";
 
@@ -142,6 +142,14 @@ describe("step names", () => {
     expect(issuesOf(config(step(0, "fixtureSource", "my step")))).toContain('Step name "my step" must be lowerCamelCase');
     expect(issuesOf(config(step(0, "fixtureSource", "trigger")))).toContain('"trigger" is not a step name');
     expect(issuesOf(config(step(0, "fixtureSource", "this")))).toContain('"this" is not a step name');
+    expect(issuesOf(config(step(0, "fixtureSource", "household")))).toContain('"household" is not a step name');
+  });
+
+  it("refuses a step name that is too long", () => {
+    const longest = "a".repeat(MAX_STEP_NAME_LENGTH);
+    expect(validateAutomationConfig(config(step(0, "fixtureSource", longest)), fakeRegistries).ok).toBe(true);
+    expect(issuesOf(config(step(0, "fixtureSource", `${longest}a`)))).toContain("A step name may have at most 40 characters");
+    expect(AutomationConfigSchema.safeParse(config(step(0, "fixtureSource", `${longest}a`))).success).toBe(false);
   });
 
   it("refuses a name that is not text, without throwing", () => {

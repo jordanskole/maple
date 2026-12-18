@@ -6,6 +6,9 @@ import { availableResults, placeholderIssues } from "./results.js";
 
 /** Step names are lowerCamelCase, like action types, so `{{forecast.summary}}` reads as a path. */
 export const STEP_NAME_PATTERN = /^[a-z][A-Za-z0-9]*$/;
+/** Saved automations hold names, so this can be raised but never lowered. */
+export const MAX_STEP_NAME_LENGTH = 40;
+const TOO_LONG = `A step name may have at most ${MAX_STEP_NAME_LENGTH} characters`;
 
 /** The name `{{trigger.…}}` uses for the trigger event, so no step may have it. */
 export const TRIGGER_NAME = "trigger";
@@ -13,11 +16,19 @@ export const TRIGGER_NAME = "trigger";
 /** The name inside `{{#each}}` for the current item, so no step may have it either. */
 export const THIS_NAME = "this";
 
-/** Names placeholders already use for something else. */
-export const RESERVED_NAMES: readonly string[] = [TRIGGER_NAME, THIS_NAME];
+/**
+ * Names placeholders use for something else, then names kept back for what they may offer later. Adding one once
+ * automations have step names breaks the steps saved under it.
+ */
+export const RESERVED_NAMES: readonly string[] = [
+  TRIGGER_NAME,
+  THIS_NAME,
+  ...["automation", "event", "household", "index", "item", "now", "run", "steps"],
+];
 
 const StepNameSchema = z
   .string()
+  .max(MAX_STEP_NAME_LENGTH, TOO_LONG)
   .regex(STEP_NAME_PATTERN, "Step name must be lowerCamelCase")
   .superRefine((name, ctx) => {
     if (RESERVED_NAMES.includes(name)) ctx.addIssue({ code: "custom", message: `"${name}" is not a step name` });
@@ -131,6 +142,7 @@ export function validateAutomationConfig(input: unknown, registries: Registries)
         names.push(name);
         if (RESERVED_NAMES.includes(name)) issues.push(`"${name}" is not a step name`);
         else if (!STEP_NAME_PATTERN.test(name)) issues.push(`Step name "${name}" must be lowerCamelCase`);
+        else if (name.length > MAX_STEP_NAME_LENGTH) issues.push(TOO_LONG);
       }
       const def = registries.actions.get(action.type);
       if (!def) {

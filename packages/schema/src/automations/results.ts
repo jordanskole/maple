@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type { AutomationConfig } from "./definition.js";
 import { hasType, jsonSchemaOf, type JsonSchemaNode } from "./json-schema.js";
 import type { Registries } from "./library.js";
-import { eachPathsAt, parseTemplate, PlaceholderSyntaxError, type PlaceholderNode } from "./placeholders.js";
+import { canBeNamed, eachPathsAt, parseTemplate, PlaceholderSyntaxError, type PlaceholderNode } from "./placeholders.js";
 
 /** One thing a later step can use: a value, or a list to repeat over with `{{#each}}`. */
 export type ResultField = {
@@ -44,6 +44,7 @@ function fieldsOf(object: JsonSchemaNode, prefix: string[], root: JsonSchemaNode
   const inside = [...around, object];
   const out: ResultField[] = [];
   for (const [key, property] of Object.entries(object.properties ?? {})) {
+    if (!canBeNamed(key)) continue;
     const path = [...prefix, key];
     const branches = unwrap(property, root);
     const only = branches.length === 1 ? branches[0] : undefined;
@@ -65,8 +66,8 @@ function fieldsOf(object: JsonSchemaNode, prefix: string[], root: JsonSchemaNode
 /**
  * What a step's result (or an event's data) offers to placeholders. Nested objects are flattened to dotted
  * paths, and a list of objects carries its items' fields. Left out, because a placeholder couldn't show them: a list
- * of lists or of more than one kind of object, and a schema that repeats inside itself. A schema that is not an object, or that cannot
- * be written as JSON Schema, offers nothing. Never throws.
+ * of lists or of more than one kind of object, a schema that repeats inside itself, and a key a path can't name. A
+ * schema that is not an object, or that cannot be written as JSON Schema, offers nothing. Never throws.
  */
 export function resultFields(schema: z.ZodType): ResultField[] {
   let root: JsonSchemaNode;

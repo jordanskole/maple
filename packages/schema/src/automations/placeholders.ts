@@ -29,6 +29,9 @@ export class PlaceholderError extends Error {
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 const EACH = "#each";
 
+/** Whether a path can name a field with this key: not one with a dot or a space in it. */
+export const canBeNamed = (key: string) => SEGMENT.test(key);
+
 function parsePath(raw: string): string[] {
   const segments = raw.split(".");
   if (!segments.every((segment) => SEGMENT.test(segment))) throw new PlaceholderSyntaxError(`"${raw}" is not a path`);

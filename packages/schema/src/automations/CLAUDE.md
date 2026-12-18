@@ -9,7 +9,7 @@ An automation is data: one trigger event, with its settings, plus ordered action
   actions: [{ order: 0, name?: "lowerCamelCase", action: { type: "lowerCamelCase", ...params } }, ...] }
 ```
 
-A step's `name` (`STEP_NAME_PATTERN`; unique; not `trigger` or `this`, which placeholders use) is what later steps call its result. It is optional: automations saved before names existed have none, and their steps cannot be used by a placeholder.
+A step's `name` (`STEP_NAME_PATTERN`; at most 40 characters; unique; not one of `RESERVED_NAMES`: `trigger` and `this`, which placeholders use, and a few kept back for what they may offer later) is what later steps call its result. It is optional: automations saved before names existed have none, and their steps cannot be used by a placeholder.
 
 `AutomationConfigSchema` checks the shape; `validateAutomationConfig` also checks, against the registries it is given, that the trigger and each action are registered and that their settings and params pass their schemas. It returns `{ ok, config }`, with every default filled in, or `{ ok: false, issues }`, and never throws. The builder's Save button, the API and the runner all make this same check.
 

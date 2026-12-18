@@ -45,6 +45,13 @@ describe("resultFields", () => {
     ]);
   });
 
+  it("leaves out a field whose key a path can't name", () => {
+    const inner = z.object({ "a.b": z.string(), ok: z.string() });
+    expect(resultFields(z.object({ "max temp": z.number(), "c.d": inner, list: z.array(inner) }))).toEqual([
+      { path: ["list"], label: "list", kind: "list", items: [{ path: ["ok"], label: "ok", kind: "value" }] },
+    ]);
+  });
+
   it("stops where a schema repeats inside itself", () => {
     const Folder = z.object({
       name: z.string(),
