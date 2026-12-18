@@ -35,6 +35,33 @@ describe("resultFields", () => {
     expect(resultFields(z.null())).toEqual([]);
     expect(resultFields(z.object({ when: z.date() }))).toEqual([]);
   });
+
+  it("leaves out a list whose items a placeholder can't show: lists, or more than one kind of object", () => {
+    const either = z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]);
+    const schema = z.object({ name: z.string(), rows: z.array(z.array(z.string())), either: z.array(either), ids: z.array(z.union([z.string(), z.number()])) });
+    expect(resultFields(schema)).toEqual([
+      { path: ["name"], label: "name", kind: "value" },
+      { path: ["ids"], label: "ids", kind: "list", items: [] },
+    ]);
+  });
+
+  it("stops where a schema repeats inside itself", () => {
+    const Folder = z.object({
+      name: z.string(),
+      get folders() {
+        return z.array(Folder);
+      },
+      get parent() {
+        return Folder.nullable();
+      },
+    });
+    const name = { path: ["name"], label: "name", kind: "value" };
+    expect(resultFields(Folder)).toEqual([name]);
+    expect(resultFields(z.object({ top: Folder, all: z.array(Folder) }))).toEqual([
+      { path: ["top", "name"], label: "name", kind: "value" },
+      { path: ["all"], label: "all", kind: "list", items: [name] },
+    ]);
+  });
 });
 
 describe("availableResults", () => {

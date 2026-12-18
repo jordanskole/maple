@@ -22,36 +22,40 @@ function isNull(node: JsonSchemaNode): boolean {
   return Array.isArray(node.type) ? node.type.length === 1 && node.type[0] === "null" : node.type === "null";
 }
 
-function follow(node: JsonSchemaNode, defs: Record<string, JsonSchemaNode>): JsonSchemaNode {
-  if (node.$ref?.startsWith("#/$defs/")) {
-    const target = defs[node.$ref.slice("#/$defs/".length)];
-    if (target) return follow(target, defs);
-  }
-  return node;
+/** The schema a `$ref` points at. Zod writes `#` for the whole schema and `#/$defs/…` for a part of it that repeats. */
+function follow(node: JsonSchemaNode, root: JsonSchemaNode): JsonSchemaNode {
+  if (node.$ref === "#") return root;
+  const target = node.$ref?.startsWith("#/$defs/") ? root.$defs?.[node.$ref.slice("#/$defs/".length)] : undefined;
+  return target ? follow(target, root) : node;
 }
 
 /** The schema that says what the field holds. A nullable or optional field is the field it wraps. */
-function unwrap(node: JsonSchemaNode, defs: Record<string, JsonSchemaNode>): JsonSchemaNode[] {
-  const here = follow(node, defs);
+function unwrap(node: JsonSchemaNode, root: JsonSchemaNode): JsonSchemaNode[] {
+  const here = follow(node, root);
   const branches = here.anyOf ?? here.oneOf;
   if (!branches) return [here];
-  return branches.map((branch) => follow(branch, defs)).filter((branch) => !isNull(branch));
+  return branches.map((branch) => follow(branch, root)).filter((branch) => !isNull(branch));
 }
 
-function fieldsOf(node: JsonSchemaNode, prefix: string[], defs: Record<string, JsonSchemaNode>): ResultField[] {
+const isPlain = (node: JsonSchemaNode) => !node.properties && !hasType(node, "array") && !hasType(node, "object");
+
+/** `around` is the objects this one is inside: a schema that repeats inside itself stops there. */
+function fieldsOf(object: JsonSchemaNode, prefix: string[], root: JsonSchemaNode, around: readonly JsonSchemaNode[] = []): ResultField[] {
+  const inside = [...around, object];
   const out: ResultField[] = [];
-  for (const [key, property] of Object.entries(node.properties ?? {})) {
+  for (const [key, property] of Object.entries(object.properties ?? {})) {
     const path = [...prefix, key];
-    const branches = unwrap(property, defs);
+    const branches = unwrap(property, root);
     const only = branches.length === 1 ? branches[0] : undefined;
     const label = property.title ?? only?.title ?? key;
     if (only && hasType(only, "array")) {
-      const item = only.items ? unwrap(only.items, defs) : [];
-      const object = item.length === 1 && item[0]?.properties ? item[0] : undefined;
-      out.push({ path, label, kind: "list", items: object ? fieldsOf(object, [], defs) : [] });
+      const item = only.items ? unwrap(only.items, root) : [];
+      const each = item.length === 1 && item[0]?.properties ? item[0] : undefined;
+      if (each && !inside.includes(each)) out.push({ path, label, kind: "list", items: fieldsOf(each, [], root, inside) });
+      else if (item.every(isPlain)) out.push({ path, label, kind: "list", items: [] });
     } else if (only?.properties) {
-      out.push(...fieldsOf(only, path, defs));
-    } else if (branches.every((branch) => !branch.properties && !hasType(branch, "array") && !hasType(branch, "object"))) {
+      if (!inside.includes(only)) out.push(...fieldsOf(only, path, root, inside));
+    } else if (branches.every(isPlain)) {
       out.push({ path, label, kind: "value" });
     }
   }
@@ -60,7 +64,8 @@ function fieldsOf(node: JsonSchemaNode, prefix: string[], defs: Record<string, J
 
 /**
  * What a step's result (or an event's data) offers to placeholders. Nested objects are flattened to dotted
- * paths, and a list of objects carries its items' fields. A schema that is not an object, or that cannot
+ * paths, and a list of objects carries its items' fields. Left out, because a placeholder couldn't show them: a list
+ * of lists or of more than one kind of object, and a schema that repeats inside itself. A schema that is not an object, or that cannot
  * be written as JSON Schema, offers nothing. Never throws.
  */
 export function resultFields(schema: z.ZodType): ResultField[] {
@@ -70,9 +75,8 @@ export function resultFields(schema: z.ZodType): ResultField[] {
   } catch {
     return [];
   }
-  const defs = root.$defs ?? {};
-  const object = unwrap(root, defs)[0];
-  return object ? fieldsOf(object, [], defs) : [];
+  const object = unwrap(root, root)[0];
+  return object ? fieldsOf(object, [], root) : [];
 }
 
 /**
