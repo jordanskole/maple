@@ -11,7 +11,7 @@
   },
   "src/automations/definition.ts": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "src/automations/machine.ts": {
