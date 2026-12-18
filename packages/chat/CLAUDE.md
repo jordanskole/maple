@@ -6,10 +6,10 @@ The server side of chat, shared by the HTTP API and the agent runner: who may re
 - **Refusals** are a `ChatRefusal`. "not-found" covers a room the actor can't read, a message that isn't in the room, and a bad id; "not-joined" comes only after the room is known to be readable. So nobody learns that a room they can't read exists.
 - **One way out.** `saveEvent` in `src/save.ts` is the only caller of `appendChatEvent`, and where push will go.
 - **The caller checks `create:message@self`** before `postMessage` and `react`: the API route and the runner do. This package checks rooms, not permissions.
-- **The caller also parses its input** with the shapes in `@maple/schema`: the picker's emoji, the ids in `after`, and the dates of `olderEvents`. `postMessage` itself drops `agentVersionId` and `cutOff` from a person's message. Room and message ids may be raw text from a URL.
+- **The caller also parses its input** with the shapes in `@maple/schema`: the picker's emoji, the ids in `after`, and the dates of `olderEvents`. `postMessage` itself drops `agentVersionId` and `cutOff` from any message but an agent's, and `card` from a person's. Room and message ids may be raw text from a URL.
 - **Use the id of the room's row, never the caller's text**: the dataset takes only lowercase ids, and one room must not get two folders.
 - **Never log a message body**, nor put one in an error.
-- **Agents** need a row even in a public room, and can't join one. `answerContext` gives an agent one thread, or the room's last 50 messages outside threads, and nothing from another room.
+- **Agents and automations** need a row even in a public room, and can't join one. The member list shows an automation under its current name. `answerContext` gives an agent one thread, or the room's last 50 messages outside threads, and nothing from another room.
 - **Asking an agent in an old, busy thread is slow**: it reads every event in the room since the thread began, one file each.
 - **A reply to a reply is allowed**, because the data allows deeper threads, but the screen never sends one. An agent asked in one is given only its parent and the replies beside it.
 - **The first messages of threads** that a read sends along are limited to 500 KB too, the newest replies' first, so any of them can be missing.

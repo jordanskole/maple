@@ -139,6 +139,16 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       expect(await prisma.roomMember.count({ where: { roomId: outside } })).toBe(1);
     });
 
+    it("an automation reads only a room it is in, and can't join by itself", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const [outside, inside] = [await home.room("Family", "public", [a]), await home.room("Garden", "public", [a])];
+      const weather = await home.automation("Morning weather", a, [inside]);
+      const message = await postMessage(deps, a, outside, say("Hello"));
+      await expectShutOut(weather, outside, message.id);
+      expect(ids(await listRooms(prisma, weather))).toEqual([inside]);
+    });
+
     it("a removed person reads nothing, even in a room they had joined", async () => {
       const home = await households.create();
       const [a, b] = [await home.person("A"), await home.person("B")];
@@ -249,6 +259,33 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       expect((await postMessage(deps, agent, roomId, answer)).data).toEqual(answer);
     });
 
+    it("keeps an agent's card, and drops it from a person's message", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const agent = await home.agent("helper", a);
+      const roomId = await home.room("Family", "public", [a, agent]);
+      const card = { v: 1 as const, blocks: [{ type: "heading" as const, text: "Today" }] };
+      const mine = { ...say("Hello"), card };
+      const { card: _card, ...plain } = mine;
+      expect((await postMessage(deps, a, roomId, mine)).data).toEqual(plain);
+      const answer = { ...say("Hi"), card };
+      expect((await postMessage(deps, agent, roomId, answer)).data).toEqual(answer);
+    });
+
+    it("keeps an automation's card, and drops an agent's marks from its message", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const roomId = await home.room("Family", "public", [a]);
+      const weather = await home.automation("Morning weather", a, [roomId]);
+      const card = { v: 1 as const, blocks: [{ type: "heading" as const, text: "Today" }] };
+      const announcement = { ...say("Sunny"), card };
+      const posted = await postMessage(deps, weather, roomId, { ...announcement, agentVersionId: randomUUID(), cutOff: true });
+      expect(posted).toMatchObject({ principalid: weather.id, roomid: roomId });
+      expect(posted.data).toEqual(announcement);
+      const plain = say("No card");
+      expect((await postMessage(deps, weather, roomId, plain)).data).toEqual(plain);
+    });
+
     it("the read marker never goes back, and never past now", async () => {
       const home = await households.create();
       const a = await home.person("A");
@@ -292,6 +329,20 @@ describe.skipIf(!process.env.DATABASE_URL)("chat (local Postgres)", () => {
       expect(byId.get(kid.id)).toMatchObject({ kind: "member", displayName: "Kid", handle: null, removed: false, lastReadAt: null });
       expect(byId.get(b.id)).toMatchObject({ kind: "member", displayName: "B", handle: null, removed: true });
       expect(byId.get(agent.id)).toMatchObject({ kind: "agent", displayName: "Agent helper", handle: "helper", removed: false });
+    });
+
+    it("the room's member list names a joined automation, by its current name", async () => {
+      const home = await households.create();
+      const a = await home.person("A");
+      const roomId = await home.room("Family", "public", [a]);
+      const weather = await home.automation("Morning weather", a, [roomId]);
+      const listed = async () => {
+        const [room] = SyncResponseSchema.parse(await syncRooms(deps, a, {})).rooms;
+        return room?.members.find((m) => m.principalId === weather.id);
+      };
+      expect(await listed()).toMatchObject({ kind: "automation", displayName: "Morning weather", handle: null, removed: false });
+      await prisma.automationDefinition.update({ where: { principalId: weather.id }, data: { name: "Daily weather" } });
+      expect(await listed()).toMatchObject({ displayName: "Daily weather" });
     });
 
     it("lists rooms oldest first", async () => {

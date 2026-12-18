@@ -9,7 +9,7 @@ The single source of truth for the whole stack. Start here.
 | `src/events/` | The one event format, CloudEvents 1.0 (`createEvent`), the UUID v7 event ids (`eventIdAt`, `timeOfEventId`), and the run log's records (`createRunEvent`) | The events bucket, the runner, `@maple/datasets` |
 | `src/api/` | The HTTP API's contract: request and response shapes for the team routes (`/v1/me` and the team) and the automations routes, the chat routes (sync, post, react, mark read), the household (`/v1/household`: its zone) and the calendar routes (list, read, add, change, the people to choose from), the error codes and error body | The API's validation (`apps/functions`), the browser's API client and session store |
 | `src/calendar/` | Appointments: wall-clock times in a zone, the three kinds of timing, versions, and turning times into instants | The schedule trigger's time and zone checks (`@maple/library`); the household's zone (`identity/member.ts`), which `@maple/prisma` reads with `storedTimeZone` to save and list appointments; the calendar API shapes (`api/calendar.ts`) |
-| `src/chat/` | Rooms and who may read them, the chat events and the fold of them into messages, the limited Markdown, the run stream | The chat API (`apps/functions`), the chat screen, the agent runner |
+| `src/chat/` | Rooms and who may read them, the chat events and the fold of them into messages, the limited Markdown, the cards a message may carry, the run stream | The chat API (`apps/functions`), the chat screen, the agent runner |
 
 ## Rules
 

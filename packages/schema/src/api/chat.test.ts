@@ -48,6 +48,12 @@ describe("the write requests", () => {
     expect(PostMessageRequestSchema.safeParse({ body: "hi", clientId: id(4) }).success).toBe(false);
   });
 
+  it("does not let a person send a card", () => {
+    const card = { v: 1, blocks: [{ type: "divider" }] };
+    const parsed = PostMessageRequestSchema.parse({ body: "hi", clientId: id(4), parentId: null, card });
+    expect(parsed).not.toHaveProperty("card");
+  });
+
   it("accepts only the picker's emoji", () => {
     expect(ReactRequestSchema.safeParse({ emoji: "🎉", on: true }).success).toBe(true);
     expect(ReactRequestSchema.safeParse({ emoji: "🦄", on: true }).success).toBe(false);

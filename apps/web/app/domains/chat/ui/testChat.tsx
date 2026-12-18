@@ -40,6 +40,7 @@ export const says = (minutes: number, authorId: string, body: string, changes: P
   clientId: crypto.randomUUID(),
   body,
   sentAt: at(minutes).toISOString(),
+  card: null,
   reactions: [],
   ...changes,
 });

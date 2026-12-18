@@ -5,7 +5,7 @@ import { ChatRefusal } from "./refusal.js";
 
 export type ChatDeps = { prisma: PrismaClient; store: FileStore };
 
-/** Who is asking: a person or an agent the caller has already identified. */
+/** Who is asking: a person, an agent or an automation the caller has already identified. */
 export type Actor = { id: string; kind: PrincipalKind; householdId: string };
 
 /** A room the actor may read. `ref` holds the ids of its row, never the caller's text: they become folder names. */
@@ -20,6 +20,7 @@ const withMembers = {
           kind: true,
           member: { select: { displayName: true, removedAt: true } },
           agent: { select: { displayName: true, handle: true } },
+          automation: { select: { name: true } },
         },
       },
     },
@@ -34,10 +35,10 @@ function toRoom(row: RoomRow): Room {
     name: row.name,
     visibility: row.visibility,
     createdAt: row.createdAt.toISOString(),
-    members: row.members.map(({ principalId, principal: { kind, member, agent }, createdAt, lastReadAt }) => ({
+    members: row.members.map(({ principalId, principal: { kind, member, agent, automation }, createdAt, lastReadAt }) => ({
       principalId,
       kind,
-      displayName: member?.displayName ?? agent?.displayName ?? "",
+      displayName: member?.displayName ?? agent?.displayName ?? automation?.name ?? "",
       handle: agent?.handle ?? null,
       removed: member != null && member.removedAt !== null,
       joinedAt: createdAt.toISOString(),
@@ -97,7 +98,7 @@ export async function listRooms(prisma: PrismaClient, actor: Actor): Promise<Roo
   return (await readableRooms(prisma, actor)).map(({ room }) => room);
 }
 
-/** Join a public room. Joining again changes nothing. An agent can't: someone has to put it in a room. */
+/** Join a public room. Joining again changes nothing. An agent or an automation can't: someone has to put it in a room. */
 export async function joinRoom(prisma: PrismaClient, actor: Actor, roomId: string): Promise<void> {
   const { ref, joined } = await readableRoom(prisma, actor, roomId);
   if (actor.kind !== "member") throw new ChatRefusal("not-found");

@@ -1,6 +1,6 @@
 import type { PrincipalKind } from "../identity/principal.js";
 
-/** Looks up a principal's kind and owners. Members have no owners. `undefined` means unknown. */
+/** Looks up a principal's kind and owners. Members and automations have no owners. `undefined` means unknown. */
 export type OwnerLookup = (
   principalId: string,
 ) => { kind: PrincipalKind; ownerIds: readonly string[] } | undefined;
@@ -11,7 +11,8 @@ export type OwnershipResult =
 
 /**
  * Check the proposed owners of `agentId` (which may not exist in `ownersOf` yet).
- * Walks upward through every owner's owners. Every chain must end at a member.
+ * Walks upward through every owner's owners. Every chain must end at a
+ * member; an automation owns nothing, so one anywhere in a chain is refused.
  */
 export function validateOwnership(
   agentId: string,
@@ -30,6 +31,7 @@ export function validateOwnership(
 
     const principal = ownersOf(id);
     if (principal === undefined) return { ok: false, reason: "unknown-owner" };
+    if (principal.kind === "automation") return { ok: false, reason: "no-person" };
     if (principal.kind === "agent") {
       if (principal.ownerIds.length === 0) return { ok: false, reason: "no-person" };
       stack.push(...principal.ownerIds);

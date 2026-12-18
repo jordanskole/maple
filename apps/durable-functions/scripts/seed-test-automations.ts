@@ -1,4 +1,4 @@
-import { createPrismaClient, ensureStarterRoles, upsertMember, type Prisma } from "@maple/prisma";
+import { createAutomation, createPrismaClient, ensureStarterRoles, upsertMember } from "@maple/prisma";
 import { PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { TEST_AUTOMATIONS } from "../test/fixtures.js";
 import { arg, databaseUrl } from "./env.js";
@@ -24,17 +24,16 @@ try {
   for (const automation of TEST_AUTOMATIONS) {
     const exists = await prisma.automationDefinition.findUnique({ where: { id: automation.definitionId } });
     if (exists) continue;
-    await prisma.automationDefinition.create({
-      data: {
-        id: automation.definitionId,
+    await prisma.$transaction(async (tx) => {
+      const { id } = await createAutomation(tx, {
         householdId: PLACEHOLDER_HOUSEHOLD.id,
         name: automation.name,
-        enabled: true,
-        enabledAt: new Date(),
         createdById: author.id,
-        createdByMemberId: author.id, // legacy column, kept for one release
-        versions: { create: { id: automation.versionId, version: 1, config: automation.config as Prisma.InputJsonValue } },
-      },
+        config: automation.config,
+        roomIds: [],
+        ids: { definition: automation.definitionId, version: automation.versionId },
+      });
+      await tx.automationDefinition.update({ where: { id }, data: { enabled: true, enabledAt: new Date() } });
     });
     created += 1;
   }

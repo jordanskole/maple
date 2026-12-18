@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { registries, scheduleFired, ScheduleSettingsSchema, type ScheduleSettings } from "@maple/library";
-import type { Prisma, PrismaClient } from "@maple/prisma";
+import { createAutomation, type Prisma, type PrismaClient } from "@maple/prisma";
 import {
   AutomationConfigSchema,
   AutomationInstanceStatusSchema,
@@ -116,15 +116,12 @@ export async function saveAutomation(deps: AutomationDeps, caller: Caller, input
   }
   assertMayUse(caller, result.config, registries.actions);
 
-  const row = await deps.prisma.automationDefinition.create({
-    data: {
-      householdId: caller.householdId,
-      name: input.name,
-      createdById: caller.id,
-      createdByMemberId: caller.id,
-      versions: { create: { version: 1, config: result.config as Prisma.InputJsonObject } },
-    },
-    include: latestVersion,
+  const row = await createAutomation(deps.prisma, {
+    householdId: caller.householdId,
+    name: input.name,
+    createdById: caller.id,
+    config: result.config,
+    roomIds: [],
   });
   const automation = toDetail(row);
   try {

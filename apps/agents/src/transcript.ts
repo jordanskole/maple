@@ -1,7 +1,7 @@
-import { MARKDOWN_FOR_AGENTS, type ChatMessage } from "@maple/schema";
+import { MARKDOWN_FOR_AGENTS, type ChatMessage, type PrincipalKind } from "@maple/schema";
 import type { PrincipalName } from "./load.js";
 
-type TranscriptEntry = { from: string; kind: "member" | "agent" | "unknown"; text: string };
+type TranscriptEntry = { from: string; kind: PrincipalKind | "unknown"; text: string };
 
 /**
  * A room's history as a JSON array, so a message body can never pass for a line

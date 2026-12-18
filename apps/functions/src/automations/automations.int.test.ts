@@ -82,6 +82,16 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
       expect(row.enabledAt).not.toBeNull();
     });
 
+    it("a saved automation has its own principal, and its version names who saved it", async () => {
+      const { body } = await save();
+      const row = await prisma.automationDefinition.findUniqueOrThrow({
+        where: { id: body.automation.id },
+        include: { principal: { include: { rooms: true } }, versions: true },
+      });
+      expect(row.principal).toMatchObject({ kind: "automation", householdId: home.id, rooms: [] });
+      expect(row.versions).toMatchObject([{ version: 1, createdById: home.parentId }]);
+    });
+
     it("keeps the automation, off, when the schedule is refused", async () => {
       putSchedule.mockRejectedValue(new Error("secret AWS detail"));
       const { res, body } = await save();

@@ -25,7 +25,7 @@ export const CloudEventSchema = z.object({
   sequence: z.string().min(1).optional(),
   /** The chat room it happened in. */
   roomid: z.uuid().optional(),
-  /** Who did it: a member or an agent. */
+  /** Who did it: a member, an agent or an automation. */
   principalid: z.uuid().optional(),
   data: z.unknown(),
 });

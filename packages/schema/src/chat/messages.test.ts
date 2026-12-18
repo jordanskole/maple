@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CloudEvent } from "../events/cloud-event.js";
-import { createMessagePosted, createReaction, type ChatEventRef, type MessagePostedData } from "./events.js";
+import { createMessagePosted, createReaction, MessagePostedDataSchema, type ChatEventRef, type MessagePostedData } from "./events.js";
 import { foldChatEvents } from "./messages.js";
 
 const householdId = "0190a000-0000-7000-8000-000000000001";
@@ -22,11 +22,38 @@ const react = (principalId: string, seconds: number, message: CloudEvent, on: bo
   createReaction(ref(principalId, seconds), message.id, on, emoji);
 
 describe("foldChatEvents", () => {
+  it("folds an old message that has no card with card null", () => {
+    const old = post(parentA, 0, 1);
+    expect(MessagePostedDataSchema.parse(old.data)).not.toHaveProperty("card");
+    expect(foldChatEvents([old])[0]!.card).toBeNull();
+  });
+
+  it("carries a card", () => {
+    const card = { v: 1 as const, blocks: [{ type: "heading" as const, text: "Today" }, { type: "divider" as const }] };
+    expect(foldChatEvents([post(parentA, 0, 1, { card })])[0]!.card).toEqual(card);
+  });
+
+  it("keeps a message whose card this release can't read, with its body and card null", () => {
+    for (const card of [{ v: 1, blocks: [] }, { v: 2, blocks: [{ type: "divider" }] }, { v: 1, blocks: [{ type: "image", src: "x" }] }]) {
+      const later = { ...post(parentA, 0, 1), data: { body: "m1", parentId: null, clientId: clientId(1), card } };
+      expect(foldChatEvents([later])).toEqual([expect.objectContaining({ id: later.id, body: "m1", card: null })]);
+    }
+  });
+
+  it("still skips a message whose body is not valid", () => {
+    const bad = { ...post(parentA, 0, 1), data: { body: "", parentId: null, clientId: clientId(1), card: { v: 1, blocks: [{ type: "divider" }] } } };
+    expect(foldChatEvents([bad])).toEqual([]);
+  });
+
+  it("refuses to create a message with an invalid card", () => {
+    expect(() => post(parentA, 0, 1, { card: { v: 1, blocks: [] } })).toThrow();
+  });
+
   it("returns messages oldest first, with what the screen needs", () => {
     const first = post(parentA, 0, 1);
     const second = post(parentB, 5, 2, { agentVersionId: clientId(9), cutOff: true });
     expect(foldChatEvents([second, first])).toEqual([
-      { id: first.id, roomId, authorId: parentA, parentId: null, clientId: clientId(1), body: "m1", sentAt: first.time, reactions: [] },
+      { id: first.id, roomId, authorId: parentA, parentId: null, clientId: clientId(1), body: "m1", sentAt: first.time, card: null, reactions: [] },
       {
         id: second.id,
         roomId,
@@ -37,6 +64,7 @@ describe("foldChatEvents", () => {
         sentAt: second.time,
         agentVersionId: clientId(9),
         cutOff: true,
+        card: null,
         reactions: [],
       },
     ]);

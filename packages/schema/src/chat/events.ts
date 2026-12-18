@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createEvent, type CloudEvent } from "../events/cloud-event.js";
 import { eventIdAt } from "../events/ids.js";
+import { CardSchema } from "./card.js";
 
 // Chat is stored as events, kept for good, so fields are only ever added to their `data`.
 export const MESSAGE_POSTED = "Chat.Message.Posted";
@@ -25,8 +26,16 @@ export const MessagePostedDataSchema = z.object({
   agentVersionId: z.uuid().optional(),
   /** An agent's answer that stopped early. */
   cutOff: z.literal(true).optional(),
+  /** Set only by an agent or an automation: a card to show in place of `body`, which stays as the Markdown fallback. */
+  card: CardSchema.optional(),
 });
 export type MessagePostedData = z.infer<typeof MessagePostedDataSchema>;
+
+/**
+ * How stored messages are read. A card this release can't read (a later block type or version)
+ * is left off and the message kept with its `body`; writing stays strict with `MessagePostedDataSchema`.
+ */
+export const StoredMessageDataSchema = MessagePostedDataSchema.extend({ card: CardSchema.optional().catch(undefined) });
 
 /** Wider than the picker, so an event stored when the picker held other emoji still parses. */
 export const ReactionDataSchema = z.object({ emoji: z.string().min(1).max(32) });

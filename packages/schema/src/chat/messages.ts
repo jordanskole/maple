@@ -1,8 +1,11 @@
 import type { CloudEvent } from "../events/cloud-event.js";
-import { MESSAGE_POSTED, MessagePostedDataSchema, REACTION_ADDED, REACTION_REMOVED, ReactionDataSchema, type MessagePostedData } from "./events.js";
+import type { Card } from "./card.js";
+import { MESSAGE_POSTED, REACTION_ADDED, REACTION_REMOVED, ReactionDataSchema, StoredMessageDataSchema, type MessagePostedData } from "./events.js";
 
 /** A message as the screen uses it, built from events. */
-export type ChatMessage = MessagePostedData & {
+export type ChatMessage = Omit<MessagePostedData, "card"> & {
+  /** The card it shows, or null for an ordinary message. */
+  card: Card | null;
   /** The id of the event that posted it. */
   id: string;
   roomId: string;
@@ -37,7 +40,7 @@ export function foldChatEvents(events: readonly CloudEvent[]): ChatMessage[] {
   for (const event of unique) {
     const { roomid: roomId, principalid: principalId } = event;
     if (event.type !== MESSAGE_POSTED || roomId === undefined || principalId === undefined) continue;
-    const data = MessagePostedDataSchema.safeParse(event.data);
+    const data = StoredMessageDataSchema.safeParse(event.data);
     if (!data.success) continue;
     const key = `${roomId}\u0000${principalId}\u0000${data.data.clientId}`;
     const earlier = keptByKey.get(key);
@@ -46,7 +49,7 @@ export function foldChatEvents(events: readonly CloudEvent[]): ChatMessage[] {
       continue;
     }
     keptByKey.set(key, event.id);
-    const { body, parentId, clientId, agentVersionId, cutOff } = data.data;
+    const { body, parentId, clientId, agentVersionId, cutOff, card } = data.data;
     messages.set(event.id, {
       id: event.id,
       roomId,
@@ -55,6 +58,7 @@ export function foldChatEvents(events: readonly CloudEvent[]): ChatMessage[] {
       clientId,
       body,
       sentAt: event.time,
+      card: card ?? null,
       ...(agentVersionId !== undefined ? { agentVersionId } : {}),
       ...(cutOff !== undefined ? { cutOff } : {}),
       reactions: [],
