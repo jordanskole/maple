@@ -67,7 +67,7 @@ describe("the builder", () => {
           name: "Morning weather",
           config: {
             trigger: { eventType: "Core.Schedule.Fired", time: "08:00", days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], timeZone: "America/Chicago" },
-            actions: [{ order: 0, action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } }],
+            actions: [{ order: 0, name: "forecast", action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } }],
           },
         },
       },
@@ -150,7 +150,7 @@ describe("the builder", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     const { config } = requests.find((r) => r.method === "POST")!.body as { config: { actions: unknown } };
-    expect(config.actions).toEqual([{ order: 0, action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } }]);
+    expect(config.actions).toEqual([{ order: 0, name: "forecast2", action: { type: "getForecast", place: "Chicago, IL", units: "fahrenheit" } }]);
   });
 
   it("opens the automation, and warns, when it was saved but not switched on", async () => {

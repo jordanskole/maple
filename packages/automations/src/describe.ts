@@ -1,7 +1,7 @@
-import { describeSchedule, registries, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
+import { describeSchedule, postMessage, registries, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
 import type { AutomationConfig, AutomationRun } from "@maple/schema";
 import { describeDuration } from "./durations.js";
-import { durationFields } from "./settingsFields.js";
+import { cardFields, durationFields, fieldNames, roomFields } from "./settingsFields.js";
 
 /** What people call a trigger or action: its label, or its type when the libraries don't have it. */
 export function labelOf(kind: "event" | "action", type: string): string {
@@ -27,16 +27,38 @@ export function describeStart({ type, data }: AutomationRun["trigger"]): string 
   return fired.manual ? "Started by hand" : "Started on schedule";
 }
 
-/** An action's settings on one line: `Chicago, IL, fahrenheit`, or `1 minute` for a wait. */
-export function describeParams({ type, ...params }: AutomationConfig["actions"][number]["action"]): string {
+/** Never throws: a saved card may be one this version doesn't know. */
+function describeCard(card: { blocks?: object[] } | null): string {
+  const count = card?.blocks?.length ?? 0;
+  return `a card with ${count} ${count === 1 ? "block" : "blocks"}`;
+}
+
+/** An action's settings on one line: `Chicago, IL, fahrenheit`, or `1 minute` for a wait. `roomName` gives a chat room's name, if it is known. */
+export function describeParams(
+  { type, ...params }: AutomationConfig["actions"][number]["action"],
+  roomName: (id: string) => string | undefined = () => undefined,
+): string {
   const schema = registries.actions.get(type)?.params;
-  const durations = new Set(schema ? durationFields(schema) : []);
-  return Object.entries(params)
-    .map(([name, value]) => {
-      if (durations.has(name) && typeof value === "number") return describeDuration(value);
+  const durations = schema ? durationFields(schema) : [];
+  const rooms = schema ? roomFields(schema) : [];
+  const cards = schema ? cardFields(schema) : [];
+  // In the form's order, whichever was filled in first.
+  const names = new Set([...(schema ? fieldNames(schema) : []), ...Object.keys(params)]);
+  return [...names]
+    .filter((name) => params[name] !== undefined)
+    .map((name) => {
+      const value = params[name];
+      if (durations.includes(name) && typeof value === "number") return describeDuration(value);
+      if (rooms.includes(name)) return roomName(String(value)) ?? "a chat room";
+      if (cards.includes(name) && typeof value === "object") return describeCard(value);
       return typeof value === "object" ? JSON.stringify(value) : String(value);
     })
     .join(", ");
+}
+
+/** What a finished action did, when its result is only an id; null when the result speaks for itself. */
+export function describeOutcome(type: string): string | null {
+  return type === postMessage.type ? "Posted the message" : null;
 }
 
 /** In the automation's own time zone; without one, in the browser's, and the text says which that is. */

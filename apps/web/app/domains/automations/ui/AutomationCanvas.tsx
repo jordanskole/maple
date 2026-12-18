@@ -2,7 +2,16 @@ import { Background, ReactFlow, type Edge, type Node, type NodeMouseHandler } fr
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
 import { useColorMode } from "~/lib/useColorMode";
-import { describeParams, describeTrigger, labelOf, problemsOf, schemaFor, settingsFields, type CardId, type DraftStep } from "@maple/automations";
+import {
+  describeParams,
+  describeProblem,
+  describeTrigger,
+  labelOf,
+  type AutomationDraft,
+  type CardId,
+  type DraftStep,
+  type SettingsProblem,
+} from "@maple/automations";
 import ActionNode from "./ActionNode";
 import AddActionNode from "./AddActionNode";
 import type { StepCardData } from "./StepCard";
@@ -12,30 +21,19 @@ const nodeTypes = { trigger: TriggerNode, action: ActionNode, addAction: AddActi
 
 const ROW_HEIGHT = 140;
 
-/** `Place: Enter a place`, for the first setting that is wrong. */
-function problemOf(card: CardId, step: DraftStep): string | null {
-  const [first] = Object.entries(problemsOf(card, step));
-  if (!first) return null;
-  const [name, message] = first;
-  const title = settingsFields(schemaFor(card, step.type)!).find((field) => field.name === name)?.title ?? name;
-  return `${title}: ${message}`;
-}
-
-function cardData(card: CardId, step: DraftStep): StepCardData {
+function cardData(card: CardId, step: DraftStep, [problem]: SettingsProblem[]): StepCardData {
   const { type, values } = step;
   const title = labelOf(card === "trigger" ? "event" : "action", type);
   const summary = card === "trigger" ? describeTrigger({ ...values, eventType: type }) : describeParams({ ...values, type });
-  return { title, summary: summary === title ? null : summary, problem: problemOf(card, step) };
+  return { title, summary: summary === title ? null : summary, problem: problem ? describeProblem(card, step, problem) : null };
 }
 
 export default function AutomationCanvas({
-  trigger,
-  actions,
+  draft: { trigger, actions, problemsOf },
   onOpen,
   onAddAction,
 }: {
-  trigger: DraftStep | null;
-  actions: DraftStep[];
+  draft: AutomationDraft;
   onOpen: (card: CardId) => void;
   onAddAction: () => void;
 }) {
@@ -47,13 +45,13 @@ export default function AutomationCanvas({
         id: "trigger",
         type: "trigger",
         position: { x: 0, y: 0 },
-        data: trigger ? cardData("trigger", trigger) : { title: "Choose a trigger", summary: null, problem: null },
+        data: trigger ? cardData("trigger", trigger, problemsOf("trigger")) : { title: "Choose a trigger", summary: null, problem: null },
       },
       ...actions.map((step, index) => ({
         id: `action-${index}`,
         type: "action",
         position: { x: 0, y: (index + 1) * ROW_HEIGHT },
-        data: cardData(index, step),
+        data: cardData(index, step, problemsOf(index)),
       })),
       { id: "add-action", type: "addAction", position: { x: 0, y: (actions.length + 1) * ROW_HEIGHT }, data: {} },
     ];
@@ -63,7 +61,7 @@ export default function AutomationCanvas({
       target: node.id,
     }));
     return { nodes, edges };
-  }, [trigger, actions]);
+  }, [trigger, actions, problemsOf]);
 
   const onNodeClick: NodeMouseHandler = (_event, node) => {
     if (node.type === "trigger") onOpen("trigger");

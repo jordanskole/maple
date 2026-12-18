@@ -15,8 +15,11 @@ Everything a screen needs for automations except the drawing: the hooks on TanSt
 - **Plain logic:**
   - `labelOf` and the `describe*` and `format*` functions put triggers, actions, runs and times into words. Show a trigger or action by its label, never its type; an unknown type shows its type and never throws.
   - `durations.ts` turns milliseconds into words and back.
-  - `settingsFields` makes a settings form from a schema's `z.toJSONSchema`, and throws on a type the form can't show. A test checks every shipped trigger and action.
-  - `useAutomationDraft` holds a draft and checks it with `validateAutomationConfig` on every change.
+  - `settingsFields` makes a settings form from a schema's `z.toJSONSchema` (its `input` metadata, and its `format`, one of `SETTING_FORMATS` in `@maple/schema`, pick the special inputs), and throws on a type the form can't show. A test checks every shipped trigger and action.
+  - `useAutomationDraft` holds a draft and checks it with `validateAutomationConfig` on every change. `problemsOf(card)` and `resultsOf(card)` give one step's problems (each with its path, such as `card.blocks.1.items`) and what its placeholders may use.
+  - `stepNames.ts` names a step when it is added (`getForecast` → `forecast`, then `forecast2`). Renaming one rewrites the placeholders of the steps after it, and does nothing while the name is invalid or taken. Removing one leaves later placeholders alone, and the check says what is wrong.
+  - `insertOptions.ts` turns results into the "Insert a result" menu's choices and puts one in a text. Inside an `{{#each}}` it offers the item's fields first.
+  - `card.ts` is the card while it is written. A card without blocks is `undefined`, because the schema needs one.
 - **Offline** is a failure, not a wait: `networkMode: "always"`, and queries load again on reconnect.
 - **Responses** are parsed with `@maple/schema` through `ApiClient.request`; errors reach the caller unchanged. Ids go into paths with `encodeURIComponent`.
 - **Nothing tied to the browser or the web app:** no Chakra, no router, no DOM, `window` or toasts, and only types from `@maple/identity`. A test reads the sources to check.
