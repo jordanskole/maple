@@ -7,6 +7,7 @@ import { threadLinkId } from "../hooks/timeline";
 import { useAttempt } from "../hooks/useAttempt";
 import { useChatStore } from "../hooks/useChat";
 import MessageByline from "./MessageByline";
+import MessageCard from "./MessageCard";
 import MessageMenu from "./MessageMenu";
 import MessageText from "./MessageText";
 import ReactionBar from "./ReactionBar";
@@ -33,6 +34,7 @@ const ON_HOVER = {
 function MessageItem({
   message,
   author,
+  isAutomation = false,
   myId,
   today,
   replies,
@@ -42,6 +44,8 @@ function MessageItem({
   message: ChatMessage;
   /** The author's name. */
   author: string;
+  /** Whether the author is an automation, which posts cards. */
+  isAutomation?: boolean;
   /** Missing when I'm not in the room. */
   myId: string | undefined;
   /** From `useToday`. A prop, because nothing else renders an old message again at midnight. */
@@ -69,7 +73,7 @@ function MessageItem({
   return (
     <Box as="li">
       <Flex align="center" gap="2" minH={{ base: "9", md: "8" }}>
-        <MessageByline name={author} sentAt={message.sentAt} today={today} />
+        <MessageByline name={author} sentAt={message.sentAt} today={today} isAutomation={isAutomation} />
         <Flex ms="auto" color="fg.muted" css={ON_HOVER}>
           {canWrite && <ReactionPicker onPick={react} />}
           {canWrite && replies === 0 && (
@@ -88,7 +92,8 @@ function MessageItem({
           )}
         </Flex>
       </Flex>
-      <MessageText body={message.body} />
+      {/* A card takes the place of the body here. The body, which is Markdown too, is what is announced and what agents read. */}
+      {message.card ? <MessageCard card={message.card} /> : <MessageText body={message.body} />}
       {message.cutOff && (
         <Text color="fg.muted" fontSize="xs">
           Reply was cut off.

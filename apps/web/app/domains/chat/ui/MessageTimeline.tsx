@@ -3,7 +3,7 @@ import type { RoomMember } from "@maple/schema";
 import { Fragment, useMemo, useState } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { MembersContext } from "../hooks/membersContext";
-import { nameOf } from "../hooks/names";
+import { isAutomation, nameOf } from "../hooks/names";
 import { timelineOf } from "../hooks/timeline";
 import { useAnswers } from "../hooks/useAnswers";
 import { useAttempt } from "../hooks/useAttempt";
@@ -114,6 +114,7 @@ export default function MessageTimeline({
                   <MessageItem
                     message={item.message}
                     author={nameOf(room.members, item.message.authorId)}
+                    isAutomation={isAutomation(room.members, item.message.authorId)}
                     myId={me?.principalId}
                     today={today}
                     replies={item.replies}

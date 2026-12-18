@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { eventIdAt } from "@maple/schema";
+import { eventIdAt, type Card } from "@maple/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { at, FAMILY, fakeStore, family, MAPLE, maple, member, PARENT_A, PARENT_B, renderChat, says } from "./testChat";
 
@@ -33,6 +33,57 @@ function showTab(state: DocumentVisibilityState) {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
   fireEvent(document, new Event("visibilitychange"));
 }
+
+const AUTOMATION = "0190a000-0000-7000-8000-000000000004";
+const digest = () => member(AUTOMATION, "Morning digest", { kind: "automation" });
+
+describe("a message from an automation", () => {
+  const card: Card = { v: 1, blocks: [{ type: "heading", text: "Today" }, { type: "list", items: ["Dentist at 9", "Soccer at 4"] }] };
+  const members = () => [member(PARENT_A, "Parent A"), digest()];
+
+  it("shows its card, not its body, under the automation's name and an Automation badge", async () => {
+    const post = says(1, AUTOMATION, "Today: Dentist at 9, Soccer at 4", { card });
+    renderChat(ROOM, fakeStore({ rooms: [family([post], { members: members() }, 10)] }));
+    const list = within(await room());
+    expect(list.getByText("Morning digest")).toBeTruthy();
+    expect(list.getByText("Automation")).toBeTruthy();
+    expect(list.getByText("Today")).toBeTruthy();
+    expect(list.getAllByRole("listitem").map((each) => each.textContent)).toContain("Dentist at 9");
+    expect(list.queryByText("Today: Dentist at 9, Soccer at 4")).toBeNull();
+  });
+
+  it("shows its plain body when it has no card", async () => {
+    renderChat(ROOM, fakeStore({ rooms: [family([says(1, AUTOMATION, "Trash day")], { members: members() }, 10)] }));
+    const list = within(await room());
+    expect(list.getByText("Trash day")).toBeTruthy();
+    expect(list.getByText("Automation")).toBeTruthy();
+  });
+
+  it("keeps its icon's size beside a long name", async () => {
+    renderChat(ROOM, fakeStore({ rooms: [family([says(1, AUTOMATION, "Trash day")], { members: members() }, 10)] }));
+    const icon = within(await room()).getByText("Morning digest").parentElement!.querySelector("svg")!;
+    expect(getComputedStyle(icon).flexShrink).toBe("0");
+  });
+
+  it("is announced and named by an old thread as it reads, without Markdown's backslashes", async () => {
+    const first = says(-200, AUTOMATION, "Dentist \\(Dr\\. A\\)\nat 9");
+    const store = fakeStore({ rooms: [family([first, says(1, PARENT_A, "Thanks", { parentId: first.id })], { members: members(), atStart: false }, 10)] });
+    renderChat(ROOM, store);
+    expect(within(await room()).getByRole("link", { name: "Parent A replied to: Dentist (Dr. A)" })).toBeTruthy();
+    store.set({ rooms: [family([first, says(2, AUTOMATION, "Piano \\(Main St\\.\\)")], { members: members() }, 10)] });
+    expect(screen.getByTestId("announcer").textContent).toBe("Morning digest: Piano (Main St.)");
+  });
+
+  it("is marked in a thread too, and a person is not", async () => {
+    const first = says(1, PARENT_A, "Who's going?");
+    const reply = says(2, AUTOMATION, "Reminder", { parentId: first.id, card });
+    renderChat(ROOM, fakeStore({ rooms: [family([first, reply], { members: members() }, 10)] }));
+    fireEvent.click(within(await room()).getByRole("link", { name: "1 reply, 1 new" }));
+    const panel = within(await thread());
+    expect(panel.getAllByText("Automation")).toHaveLength(1);
+    expect(panel.getByText("Dentist at 9")).toBeTruthy();
+  });
+});
 
 describe("a room", () => {
   it("replies are only in the thread, with a count in the room", async () => {

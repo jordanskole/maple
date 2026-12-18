@@ -2,8 +2,8 @@ import {
   CloudEventSchema,
   EventIdSchema,
   MESSAGE_POSTED,
-  MessagePostedDataSchema,
   RoomSchema,
+  StoredMessageDataSchema,
   timeOfEventId,
   type CloudEvent,
 } from "@maple/schema";
@@ -76,5 +76,5 @@ function trim(room: CachedRoom, events: readonly CloudEvent[]): { room: CachedRo
 }
 
 function parentOf(event: CloudEvent): string | null {
-  return event.type === MESSAGE_POSTED ? (MessagePostedDataSchema.safeParse(event.data).data?.parentId ?? null) : null;
+  return event.type === MESSAGE_POSTED ? (StoredMessageDataSchema.safeParse(event.data).data?.parentId ?? null) : null;
 }
