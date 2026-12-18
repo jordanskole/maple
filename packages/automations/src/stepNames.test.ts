@@ -31,6 +31,11 @@ describe("stepNameProblem", () => {
     expect(stepNameProblem(name, [])).toBe(STEP_NAME_RULE);
   });
 
+  it("says when a name is too long", () => {
+    expect(stepNameProblem("a".repeat(40), [])).toBeNull();
+    expect(stepNameProblem("a".repeat(41), [])).toBe("Use at most 40 characters");
+  });
+
   it("says when a name is taken", () => {
     expect(stepNameProblem("forecast", ["forecast"])).toBe('Another step is called "forecast"');
     expect(stepNameProblem("trigger", [])).toBe('A step can\'t be called "trigger"');

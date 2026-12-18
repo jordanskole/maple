@@ -1,4 +1,4 @@
-import { RESERVED_NAMES, renameInTemplate, STEP_NAME_PATTERN } from "@maple/schema";
+import { MAX_STEP_NAME_LENGTH, RESERVED_NAMES, renameInTemplate, STEP_NAME_PATTERN } from "@maple/schema";
 import type { DraftAction } from "./draft.js";
 import type { SettingValue, SettingsValues } from "./settingsFields.js";
 
@@ -17,6 +17,7 @@ export function defaultStepName(type: string, taken: readonly string[]): string 
 /** Why a step can't have this name, beside the other steps' names; null when it can. */
 export function stepNameProblem(name: string, others: readonly string[]): string | null {
   if (!STEP_NAME_PATTERN.test(name)) return STEP_NAME_RULE;
+  if (name.length > MAX_STEP_NAME_LENGTH) return `Use at most ${MAX_STEP_NAME_LENGTH} characters`;
   if (RESERVED_NAMES.includes(name)) return `A step can't be called "${name}"`;
   return others.includes(name) ? `Another step is called "${name}"` : null;
 }
