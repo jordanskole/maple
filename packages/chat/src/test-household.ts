@@ -29,7 +29,7 @@ export function testHouseholds(prisma: PrismaClient) {
       const automation = async (name: string, author: Actor, roomIds: string[] = []): Promise<Actor> => {
         const config = { trigger: { eventType: "Maple.Test.Triggered" }, actions: [{ order: 0, action: { type: "logNote" } }] };
         const { principalId } = await createAutomation(prisma, { householdId, name, createdById: author.id, config, roomIds });
-        return { id: principalId!, kind: "automation", householdId };
+        return { id: principalId, kind: "automation", householdId };
       };
       const room = async (name: string, visibility: RoomVisibility, members: Actor[], createdAt = new Date()): Promise<string> => {
         const { id } = await prisma.room.create({

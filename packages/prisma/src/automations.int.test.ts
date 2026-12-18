@@ -70,7 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL)("automations (local Postgres)", () =>
       createdByMemberId: home.parentId,
       versions: [{ version: 1, config, createdById: home.parentId }],
     });
-    const principal = await prisma.principal.findUniqueOrThrow({ where: { id: created.principalId! }, include: { rooms: true } });
+    const principal = await prisma.principal.findUniqueOrThrow({ where: { id: created.principalId }, include: { rooms: true } });
     expect(principal).toMatchObject({ kind: "automation", householdId: home.id });
     expect(principal.rooms.map((row) => row.roomId).sort()).toEqual([family, garage].sort());
   });

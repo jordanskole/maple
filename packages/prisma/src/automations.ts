@@ -14,9 +14,10 @@ export type NewAutomation = {
   ids?: { definition: string; version: string };
 };
 
-export type AutomationWithVersions = Prisma.AutomationDefinitionGetPayload<{ include: { versions: true } }>;
+/** `principalId` is null only on a row from a release before automations had one, so never here. */
+export type CreatedAutomation = Prisma.AutomationDefinitionGetPayload<{ include: { versions: true } }> & { principalId: string };
 
-async function insertAutomation(tx: Prisma.TransactionClient, input: NewAutomation): Promise<AutomationWithVersions> {
+async function insertAutomation(tx: Prisma.TransactionClient, input: NewAutomation): Promise<CreatedAutomation> {
   const { householdId, name, createdById, config, ids } = input;
   const roomIds = [...new Set(input.roomIds)];
   const creator = await tx.principal.findFirst({ where: { id: createdById, householdId }, select: { kind: true } });
@@ -28,7 +29,7 @@ async function insertAutomation(tx: Prisma.TransactionClient, input: NewAutomati
     data: { kind: "automation", householdId, rooms: { create: roomIds.map((roomId) => ({ roomId })) } },
     select: { id: true },
   });
-  return tx.automationDefinition.create({
+  const created = await tx.automationDefinition.create({
     data: {
       id: ids?.definition,
       householdId,
@@ -40,6 +41,7 @@ async function insertAutomation(tx: Prisma.TransactionClient, input: NewAutomati
     },
     include: { versions: true },
   });
+  return { ...created, principalId };
 }
 
 /**
@@ -47,7 +49,7 @@ async function insertAutomation(tx: Prisma.TransactionClient, input: NewAutomati
  * PrismaClient it opens its own transaction; given a transaction it joins it. Throws, writing nothing,
  * when the creator or a room is not in the household.
  */
-export async function createAutomation(db: PrismaClient | Prisma.TransactionClient, input: NewAutomation): Promise<AutomationWithVersions> {
+export async function createAutomation(db: PrismaClient | Prisma.TransactionClient, input: NewAutomation): Promise<CreatedAutomation> {
   // A transaction client has no $connect: see createMember.
   if ("$connect" in db) return db.$transaction((tx) => insertAutomation(tx, input));
   return insertAutomation(db, input);
