@@ -1,5 +1,33 @@
 # @maple/web
 
+## 0.12.0
+
+### Minor Changes
+
+- 153041d: The builder's logic names each step, lists the earlier results a setting may use and puts them in a text, checks placeholders, and writes a card block by block. The builder saves a step's name; the screens for the rest come next.
+- f6debed: Chat shows a message's card in place of its text, and marks an automation's messages with its icon and an "Automation" tag.
+- 2676934: Automations can post cards in chat, using earlier steps' results. A step has a name, and any text setting can hold `{{name.field}}` and `{{#each list}}…{{/each}}`. An automation is a chat author with its own name, and the new "Post a message" and "Get the day's appointments" actions use these to send a morning summary.
+
+  Reload any Maple tab left open during the update: one still on the previous version stops loading chat, once an automation joins a room it can read, until it is reloaded.
+
+- 392fca6: An automation is a chat author of its own, beside people and agents, and a chat message may carry a card. Each automation gets its chat identity when it is created; none is in a room or posts yet.
+- ff971fc: Automations get their own package, `@maple/automations`, like team and calendar: the hooks and the logic for showing and building an automation, ready for a kiosk or mobile screen.
+
+### Patch Changes
+
+- Updated dependencies [153041d]
+- Updated dependencies [2676934]
+- Updated dependencies [392fca6]
+- Updated dependencies [c073a66]
+- Updated dependencies [80a2e9e]
+- Updated dependencies [ff971fc]
+  - @maple/automations@0.12.0
+  - @maple/schema@0.12.0
+  - @maple/library@0.12.0
+  - @maple/calendar@0.12.0
+  - @maple/identity@0.12.0
+  - @maple/team@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

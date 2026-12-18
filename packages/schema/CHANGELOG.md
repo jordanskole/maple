@@ -1,5 +1,14 @@
 # @maple/schema
 
+## 0.12.0
+
+### Minor Changes
+
+- 153041d: The builder's logic names each step, lists the earlier results a setting may use and puts them in a text, checks placeholders, and writes a card block by block. The builder saves a step's name; the screens for the rest come next.
+- 392fca6: An automation is a chat author of its own, beside people and agents, and a chat message may carry a card. Each automation gets its chat identity when it is created; none is in a room or posts yet.
+- c073a66: The schema for using earlier steps' results in an automation: a step may have a name, and a text setting may hold `{{name.field}}` and `{{#each list}}…{{/each}}`, which the save check reads. Nothing fills them yet.
+- 80a2e9e: The automation runner fills a step's settings with earlier steps' results, and lets an action post in chat and read the household's calendar. The "Post a message" and "Get the day's appointments" actions are written but can't be picked yet.
+
 ## 0.11.0
 
 ### Minor Changes
