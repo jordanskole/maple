@@ -1,20 +1,12 @@
-import { createHash } from "node:crypto";
 import { ChatRefusal, postMessage, type Actor } from "@maple/chat";
 import type { FileStore } from "@maple/datasets";
 import { calendarMembers, findHousehold, findMember, listAppointments, type PrismaClient } from "@maple/prisma";
 import { addDays, agendaWindow, hasPermission, startOfLocalDay, toUtcRange, type HouseholdAccess, type Timing } from "@maple/schema";
+import { v5 as uuidv5 } from "uuid";
 import type { ReactorInput } from "../run/types.js";
 
 /** Turns an idempotency key into a chat `clientId`. Never change it: a post retried across a deploy would show twice. */
 export const CLIENT_ID_NAMESPACE = "4f0c3b52-8d1e-4a7b-9c36-2e5d7a90b1f4";
-
-/** A UUID v5 (RFC 9562): the same id for the same name, every time. */
-function uuidV5(name: string, namespace: string): string {
-  const bytes = createHash("sha1").update(Buffer.from(namespace.replaceAll("-", ""), "hex")).update(name).digest().subarray(0, 16);
-  bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x50, 6);
-  bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8);
-  return bytes.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
-}
 
 /** As the app's calendar lists a day. */
 const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
@@ -60,7 +52,7 @@ export function createHouseholdAccess({ prisma, files }: { prisma: PrismaClient;
 
     async postMessage(roomId, { body, card }, idempotencyKey) {
       const actor = await poster();
-      const message = { body, card, parentId: null, clientId: uuidV5(idempotencyKey, CLIENT_ID_NAMESPACE) };
+      const message = { body, card, parentId: null, clientId: uuidv5(idempotencyKey, CLIENT_ID_NAMESPACE) };
       try {
         const { id } = await postMessage({ prisma, store: files }, actor, roomId, message);
         return { messageId: id };
