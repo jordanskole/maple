@@ -1,6 +1,6 @@
 import type { Appointment, Timing } from "@maple/schema";
 import { describe, expect, it } from "vitest";
-import { agendaDays, localDate } from "./agenda.js";
+import { agendaDays } from "./agenda.js";
 
 const DETROIT = "America/Detroit";
 let n = 0;
@@ -79,13 +79,5 @@ describe("agendaDays", () => {
       "2026-12-16",
       "2026-12-20",
     ]);
-  });
-});
-
-describe("localDate", () => {
-  it("reads an instant's date on the household's clock", () => {
-    const instant = new Date("2026-12-19T03:30:00Z"); // 10:30 PM on the 18th in Detroit
-    expect(localDate(instant, DETROIT)).toBe("2026-12-18");
-    expect(localDate(instant, "Europe/London")).toBe("2026-12-19");
   });
 });

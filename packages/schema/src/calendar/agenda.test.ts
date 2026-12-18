@@ -1,6 +1,6 @@
-import type { Appointment, Timing } from "@maple/schema";
 import { describe, expect, it } from "vitest";
-import { agendaWindow } from "./calendar.js";
+import { agendaWindow } from "./agenda.js";
+import type { Appointment, Timing } from "./event.js";
 
 const DETROIT = "America/Detroit";
 let n = 0;

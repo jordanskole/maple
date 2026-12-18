@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  localDate,
   LocalDateSchema,
   LocalDateTimeSchema,
   LocalTimeSchema,
@@ -56,5 +57,13 @@ describe("startOfLocalDay and addDays", () => {
   it("adds days across a month and a clock change", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-08", -1)).toBe("2026-03-07");
+  });
+});
+
+describe("localDate", () => {
+  it("reads an instant's date on the household's clock", () => {
+    const instant = new Date("2026-12-19T03:30:00Z"); // 10:30 PM on the 18th in Detroit
+    expect(localDate(instant, "America/Detroit")).toBe("2026-12-18");
+    expect(localDate(instant, "Europe/London")).toBe("2026-12-19");
   });
 });
