@@ -1,12 +1,5 @@
-import { createRegistries } from "@maple/schema";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { describeOutcome, describeParams, describeStart, formatDuration, labelOf } from "./describe.js";
-
-// The chat library isn't installed yet.
-vi.mock("@maple/library", async (importOriginal) => {
-  const library = await importOriginal<typeof import("@maple/library")>();
-  return { ...library, registries: createRegistries([...library.libraries, library.chat]) };
-});
 
 const START = "2026-12-12T14:00:00.000Z";
 

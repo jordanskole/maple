@@ -115,6 +115,52 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
     });
   });
 
+  describe("saving one that posts", () => {
+    const post = (order: number, room: string) => ({ order, action: { type: "postMessage", room, text: "Good morning" } });
+    const posting = (...actions: ReturnType<typeof post>[]) => ({ name: "Morning brief", config: { ...CONFIG, actions } });
+    const room = async (visibility: "public" | "private", memberIds: string[] = [], householdId = home.id) =>
+      (
+        await prisma.room.create({
+          data: { householdId, name: "Family", visibility, members: { create: memberIds.map((principalId) => ({ principalId })) } },
+        })
+      ).id;
+    const roomsOf = async (res: Response) => {
+      const { automation } = SaveAutomationResponseSchema.parse(await res.json());
+      const row = await prisma.automationDefinition.findUniqueOrThrow({ where: { id: automation.id }, include: { principal: { include: { rooms: true } } } });
+      return row.principal!.rooms.map(({ roomId }) => roomId).sort();
+    };
+    const refusal = (order: number) => ({ path: "config", message: `Action at order ${order} (postMessage): you can't post in that room` });
+
+    it("joins the automation to each room once: a private one the saver is in, and a public one they are not", async () => {
+      const [family, open] = [await room("private", [home.parentId]), await room("public")];
+      // A UUID may be written in capitals; it is still the same room.
+      const res = await send("POST", "/v1/automations", posting(post(0, family), post(1, open), post(2, family.toUpperCase())));
+      expect(res.status).toBe(201);
+      expect(await roomsOf(res)).toEqual([family, open].sort());
+    });
+
+    it("refuses every step whose room the saver can't read, and saves nothing", async () => {
+      const other = await households.create();
+      const before = await prisma.principal.count({ where: { householdId: home.id } });
+      const closed = await room("private", [home.kidId]);
+      const theirs = await room("public", [], other.id);
+      const family = await room("private", [home.parentId]);
+      const res = await send("POST", "/v1/automations", posting(post(0, closed), post(1, family), post(2, theirs), post(3, randomUUID())));
+      expect(res.status).toBe(400);
+      expect(await errorOf(res)).toMatchObject({ code: "VALIDATION_ERROR", details: [refusal(0), refusal(2), refusal(3)] });
+      expect(await prisma.principal.count({ where: { householdId: home.id } })).toBe(before);
+      expect(putSchedule).not.toHaveBeenCalled();
+    });
+
+    it("refuses without create:message@self", async () => {
+      const role = await prisma.role.create({ data: { householdId: home.id, name: "quiet", permissions: ["create:automation@household"] } });
+      const quiet = (await createMember(prisma, { householdId: home.id, displayName: "Quiet", roleIds: [role.id] })).id;
+      const open = await room("public");
+      expect((await send("POST", "/v1/automations", posting(post(0, open)), quiet)).status).toBe(403);
+      expect((await send("POST", "/v1/automations", { name: "Morning weather", config: CONFIG }, quiet)).status).toBe(201);
+    });
+  });
+
   describe("switching", () => {
     it("on: sets the schedule, then the row", async () => {
       putSchedule.mockRejectedValueOnce(new Error("refused"));

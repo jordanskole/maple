@@ -1,30 +1,48 @@
-import { Button, CloseButton, Drawer, Portal, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, CloseButton, Drawer, Portal, Stack, Text } from "@chakra-ui/react";
 import { registries } from "@maple/library";
-import { labelOf, schemaFor, type CardId, type DraftStep, type SettingsValues } from "@maple/automations";
+import { labelOf, schemaFor, type AutomationDraft, type CardId, type DraftStep } from "@maple/automations";
+import { useRef, useState } from "react";
 import SettingsForm from "./SettingsForm";
+import StepNameInput from "./StepNameInput";
 
 /** The settings of one card. Changes apply as they are made, so closing it loses nothing. */
 export default function SettingsPanel({
+  draft,
   card,
-  step,
-  onChange,
+  step: { type, values },
   onClose,
-  onRemove,
   onChangeTrigger,
 }: {
+  draft: AutomationDraft;
   card: CardId;
   step: DraftStep;
-  onChange: (values: SettingsValues) => void;
   onClose: () => void;
-  onRemove: () => void;
   onChangeTrigger: () => void;
 }) {
-  const { type, values } = step;
   const isTrigger = card === "trigger";
   const description = (isTrigger ? registries.events : registries.actions).get(type)?.description;
+  const name = isTrigger ? "" : (draft.actions[card]?.name ?? "");
+  const settings = useRef<HTMLDivElement>(null);
+  const [typedName, setTypedName] = useState(name);
+
+  // Only when the person is done with the name: one they pass on the way may be what a placeholder already says.
+  function rename() {
+    if (!isTrigger) draft.renameAction(card, typedName);
+  }
+  function close() {
+    rename();
+    onClose();
+  }
 
   return (
-    <Drawer.Root open onOpenChange={({ open }) => !open && onClose()} placement="end">
+    <Drawer.Root
+      open
+      onOpenChange={({ open }) => !open && close()}
+      placement="end"
+      size="md"
+      // Past the step's name, which few change, or typing straight away would.
+      initialFocusEl={() => settings.current?.querySelector<HTMLElement>(":is(input, select, textarea):enabled") ?? null}
+    >
       <Portal>
         <Drawer.Backdrop />
         <Drawer.Positioner>
@@ -38,7 +56,26 @@ export default function SettingsPanel({
               </Stack>
             </Drawer.Header>
             <Drawer.Body>
-              <SettingsForm schema={schemaFor(card, type)} values={values} onChange={onChange} />
+              <Stack direction="column" gap="5">
+                {!isTrigger && (
+                  <StepNameInput
+                    name={name}
+                    typed={typedName}
+                    others={draft.actions.flatMap((action, index) => (index === card ? [] : [action.name]))}
+                    onType={setTypedName}
+                    onDone={rename}
+                  />
+                )}
+                <Box ref={settings}>
+                  <SettingsForm
+                    schema={schemaFor(card, type)}
+                    values={values}
+                    problems={draft.problemsOf(card)}
+                    results={draft.resultsOf(card)}
+                    onChange={(next) => draft.setValues(card, next)}
+                  />
+                </Box>
+              </Stack>
             </Drawer.Body>
             <Drawer.Footer justifyContent="space-between">
               {isTrigger ? (
@@ -46,11 +83,18 @@ export default function SettingsPanel({
                   Change trigger
                 </Button>
               ) : (
-                <Button variant="outline" colorPalette="red" onClick={onRemove}>
+                <Button
+                  variant="outline"
+                  colorPalette="red"
+                  onClick={() => {
+                    draft.removeAction(card);
+                    onClose();
+                  }}
+                >
                   Remove action
                 </Button>
               )}
-              <Button onClick={onClose}>Done</Button>
+              <Button onClick={close}>Done</Button>
             </Drawer.Footer>
             <Drawer.CloseTrigger asChild>
               <CloseButton size="sm" />

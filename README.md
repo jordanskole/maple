@@ -2,7 +2,7 @@
 
 A household assistant platform: a family chat with agents in it, and automations that run when things happen in the house. It is meant to run on an always-on home device plus AWS, and to be clonable by another household. See `docs/strategy/vision.md` for the vision.
 
-This is the project skeleton. The web app runs locally with a chat that lasts (rooms, threads, reactions, who has read what, and agents that answer), a Team screen for managing the household's people, and an automations screen: build one (for now a schedule, a weather forecast and a wait), switch it on, run it, and read what each run did.
+This is the project skeleton. The web app runs locally with a chat that lasts (rooms, threads, reactions, who has read what, and agents that answer), a Team screen for managing the household's people, and an automations screen: build one (for now it starts on a schedule, and can get the weather forecast or the day's appointments, wait, and post a message or a card in chat), switch it on, run it, and read what each run did.
 
 ## Requirements
 

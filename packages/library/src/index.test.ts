@@ -1,9 +1,6 @@
-import { createRegistries, jsonSchemaOf, resultFields, SETTING_FORMATS, validateAutomationConfig, type JsonSchemaNode, type ResultField } from "@maple/schema";
+import { jsonSchemaOf, resultFields, SETTING_FORMATS, validateAutomationConfig, type JsonSchemaNode, type ResultField } from "@maple/schema";
 import { describe, expect, it } from "vitest";
-import { calendar, chat, libraries, registries as installed } from "./index.js";
-
-/** With the two libraries that are written but not installed yet. */
-const registries = createRegistries([...libraries, calendar, chat]);
+import { libraries, registries } from "./index.js";
 
 describe("the libraries Maple ships", () => {
   it("have no test entries", () => {
@@ -44,11 +41,7 @@ describe("the libraries Maple ships", () => {
     expect([...used].sort()).toEqual(Object.values(SETTING_FORMATS).sort());
   });
 
-  it("don't offer the chat and calendar actions yet", () => {
-    expect([...installed.actions.keys()].sort()).toEqual(["getForecast", "wait"]);
-  });
-
-  it("describe the chat and calendar actions, and no calendar trigger", () => {
+  it("include the chat and calendar actions, and no calendar trigger", () => {
     expect(registries.actions.get("postMessage")).toMatchObject({ label: "Post a message", permission: "create:message@self" });
     expect(registries.actions.get("getAppointments")).toMatchObject({ label: "Get the day's appointments", permission: "read:calendar@household" });
     expect([...registries.events.keys()]).toEqual(["Core.Schedule.Fired"]);

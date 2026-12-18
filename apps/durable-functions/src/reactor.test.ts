@@ -1,5 +1,4 @@
-import { calendar, chat } from "@maple/library";
-import { ACTION_FINISHED, createRegistries, defineAction, RUN_FINISHED, RUN_STARTED, type ActionDef, type AppointmentSummary, type AutomationConfig, type Registries } from "@maple/schema";
+import { ACTION_FINISHED, defineAction, RUN_FINISHED, RUN_STARTED, type ActionDef, type AppointmentSummary, type AutomationConfig, type Registries } from "@maple/schema";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { makeEvent, reactorInputFor, NOTES, WAIT_1H } from "../test/fixtures.js";
@@ -315,9 +314,6 @@ describe("runReactor", () => {
     const ROOM = "01a252f3-3503-7000-8000-000000000001";
     const DENTIST = { title: "Dentist (Dr. A)", time: "9:00 AM", location: "", people: [] };
     const heading = "Today: {{appointments.count}}";
-    // Not in the shipped libraries yet.
-    const { actions: own } = createRegistries([calendar, chat]);
-    const registries: Registries = { events: TEST_REGISTRIES.events, actions: new Map([...TEST_REGISTRIES.actions, ...own]) };
 
     async function post(items: AppointmentSummary[], card?: { v: 1; blocks: { type: "heading"; text: string }[] }) {
       const access = createMemoryHouseholdAccess({ timeZone: "America/Chicago", appointments: { "2026-12-18": items } });
@@ -330,7 +326,7 @@ describe("runReactor", () => {
       const run = await new InMemoryRunner().run("post", (ctx) =>
         runReactor(ctx, input, {
           instances: createMemoryInstanceStore(),
-          registries,
+          registries: TEST_REGISTRIES,
           recorder: createMemoryRecorder(),
           executionName: "post",
           household: () => access,

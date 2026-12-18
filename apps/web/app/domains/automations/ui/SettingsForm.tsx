@@ -1,37 +1,49 @@
 import { Stack, Text } from "@chakra-ui/react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { z } from "zod";
-import { problemAt, settingsFields, settingsProblems, type SettingsValues } from "@maple/automations";
+import { cardOf, problemAt, problemsUnder, settingsFields, type SettingsProblem, type SettingsValues } from "@maple/automations";
+import type { AvailableResults } from "@maple/schema";
+import CardEditor from "./CardEditor";
 import SettingInput from "./SettingInput";
 
-/** The form for a trigger or action, made from its schema. A problem shows once the person has been to that field. */
+/** The form for a trigger or action, made from its schema. */
 export default function SettingsForm({
   schema,
   values,
+  problems,
+  results,
   onChange,
 }: {
   schema: z.ZodType | undefined;
   values: SettingsValues;
+  problems: SettingsProblem[];
+  results: AvailableResults;
   onChange: (values: SettingsValues) => void;
 }) {
   const fields = useMemo(() => (schema ? settingsFields(schema) : []), [schema]);
-  const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
-  const visit = (name: string) => setVisited((previous) => new Set(previous).add(name));
-  const problems = schema ? settingsProblems(schema, values) : [];
 
   if (fields.length === 0) return <Text color="fg.muted">There is nothing to set.</Text>;
   return (
     <Stack direction="column" gap="5">
-      {fields.map((field) => (
-        <SettingInput
-          key={field.name}
-          field={field}
-          value={values[field.name]}
-          error={visited.has(field.name) || field.input === "multiSelect" ? problemAt(problems, field.name) : undefined}
-          onChange={(value) => onChange({ ...values, [field.name]: value })}
-          onBlur={() => visit(field.name)}
-        />
-      ))}
+      {fields.map((field) => {
+        const { name, title, input } = field;
+        const set = (value: SettingsValues[string]) => onChange({ ...values, [name]: value });
+        const problem = problemAt(problems, name);
+        if (input !== "card") {
+          return <SettingInput key={name} field={field} value={values[name]} problem={problem} results={results} onChange={set} />;
+        }
+        return (
+          <CardEditor
+            key={name}
+            title={title}
+            value={cardOf(values[name])}
+            problem={problem}
+            problems={problemsUnder(problems, name)}
+            results={results}
+            onChange={set}
+          />
+        );
+      })}
     </Stack>
   );
 }

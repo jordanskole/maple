@@ -1,9 +1,10 @@
 import { Box, Text } from "@chakra-ui/react";
 
-export type StepCardData = { title: string; summary: string | null; problem: string | null };
+/** `name` is what later steps call an action's result. */
+export type StepCardData = { name?: string; title: string; summary: string | null; problem: string | null };
 
 /** What a card on the canvas says: the step, its settings in a line, or what is wrong with them. */
-export default function StepCard({ label, data: { title, summary, problem } }: { label: string; data: StepCardData }) {
+export default function StepCard({ label, data: { name, title, summary, problem } }: { label: string; data: StepCardData }) {
   return (
     <Box
       as="button"
@@ -19,16 +20,16 @@ export default function StepCard({ label, data: { title, summary, problem } }: {
       cursor="pointer"
     >
       <Text fontSize="xs" color="fg.muted">
-        {label}
+        {name ? `${label} · ${name}` : label}
       </Text>
       <Text fontWeight="medium">{title}</Text>
       {problem ? (
-        <Text fontSize="xs" color="fg.error">
+        <Text fontSize="xs" color="fg.error" lineClamp="3" overflowWrap="anywhere">
           {problem}
         </Text>
       ) : (
         summary && (
-          <Text fontSize="xs" color="fg.muted">
+          <Text fontSize="xs" color="fg.muted" lineClamp="3" overflowWrap="anywhere">
             {summary}
           </Text>
         )
