@@ -72,13 +72,16 @@ export function settingsFields(schema: z.ZodType): SettingsField[] {
   }));
 }
 
+/** The inputs that hold text, so a required one starts empty rather than missing. */
+const TEXT_INPUTS: readonly SettingsField["input"][] = ["text", "markdown", "markdownList", "time"];
+
 /** What a form starts with: defaults, the browser's time zone, and empty text. */
 export function startingValues(schema: z.ZodType): SettingsValues {
   const values: SettingsValues = {};
   for (const field of settingsFields(schema)) {
     if (field.default !== undefined) values[field.name] = field.default;
     else if (field.input === "timeZone") values[field.name] = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    else if (field.required && ["text", "markdown", "markdownList", "time"].includes(field.input)) values[field.name] = "";
+    else if (field.required && TEXT_INPUTS.includes(field.input)) values[field.name] = "";
   }
   return values;
 }
