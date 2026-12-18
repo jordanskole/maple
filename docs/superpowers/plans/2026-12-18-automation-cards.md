@@ -8,9 +8,9 @@
 
 **Tech Stack:** TypeScript, Zod 4 (`z.toJSONSchema`, `.meta()`), Prisma 7 / Postgres 18, Lambda durable functions, React 19, Chakra UI v3, TanStack Query 5, Vitest, AWS CDK.
 
-**Spec:** `docs/superpowers/specs/2026-12-18-automation-cards-design.md`. Where its "As built" section and this plan disagree, such as the reactor's S3 access in Task 7, "As built" is right.
+**Spec:** `docs/superpowers/specs/2026-12-18-automation-cards-design.md`. Where its "As built" section and this plan disagree, "As built" is right.
 
-**Stack, bottom to top:** this document and the spec; step results in the schema (Tasks 1 and 2); automations as chat authors, with cards (3 and 4); the runner and the two actions, not installed (5 to 7); the builder's package (9); cards in chat (8); the builder's screens, and installing the actions (9).
+**Stack, bottom to top:** this document and the spec; step results in the schema (Tasks 1 and 2); automations as chat authors, with cards (3 and 4); the runner and the two actions, not installed (5 to 7); the builder's package (the `@maple/automations` half of 9); cards in chat (8); the builder's screens (the `apps/web` half of 9), and installing the actions.
 
 ## Global Constraints
 
@@ -384,7 +384,7 @@ git commit -am "feat(library): post a message and get the day's appointments"
 ### Task 7: The runner's permissions in infra
 
 **Files:**
-- Modify: `packages/infra/lib/runner-stack.ts`: the reactor gets `s3:GetObject` and `s3:PutObject` on `datasets.arnForObjects(\`${CHAT_EVENTS_PREFIX}*\`)` and `s3:ListBucket` on the bucket limited to that prefix (match how `api-stack.ts` does it for the chat Lambda), and it already has `DATASETS_BUCKET` and the database URL (check; add `DATABASE_URL_PARAMETER` if the reactor doesn't have it).
+- Modify: `packages/infra/lib/runner-stack.ts`: the reactor gets `s3:PutObject` on `datasets.arnForObjects(\`${CHAT_EVENTS_PREFIX}*\`)`, and no read access, because a post is a new file (match how `api-stack.ts` does it for the chat Lambda), and it already has `DATASETS_BUCKET` and the database URL (check; add `DATABASE_URL_PARAMETER` if the reactor doesn't have it).
 - Test: `packages/infra/test/runner-stack.test.ts`
 
 - [ ] **Step 1: Write the failing test**: the reactor's policy allows Get and Put on the chat prefix and nothing wider.

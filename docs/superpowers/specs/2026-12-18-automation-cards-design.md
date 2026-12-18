@@ -22,7 +22,7 @@ This is the first of three changes. It comes first because both of Jordan's exam
 - Buttons or inputs on cards (Adaptive Cards' `Action.*`). Cards are read-only for now.
 - Expressions in placeholders (math, conditions, formatting functions). The only things allowed are paths and `#each`.
 - Posting anywhere but Maple chat (Teams, Slack, email).
-- Cards from people, which are refused, or written by agents. The format isn't tied to automations, so chat keeps a card an agent sends, but nothing makes an agent send one yet.
+- Cards from people, or written by agents. A person's message is posted without its card: the API has no field for one, and chat drops it. The format isn't tied to automations, so chat keeps a card an agent sends, but nothing makes an agent send one yet.
 
 ## Anti-goals
 
