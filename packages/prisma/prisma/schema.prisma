@@ -1,5 +1,5 @@
-// Config and operational state only: households, principals (members and
-// agents), agent and automation definitions with their versions, and the live
+// Config and operational state only: households, principals (members, agents
+// and automations), agent and automation definitions with their versions, and the live
 // snapshot of each automation run. Empirical data (events, run history,
 // chat messages) does not live here: there is no Message table on purpose,
 // because where chat messages are stored is still open (ADR 0004).
@@ -27,6 +27,7 @@ enum LegacyRole {
 enum PrincipalKind {
   member
   agent
+  automation
 }
 
 model Household {
@@ -46,8 +47,9 @@ model Household {
   appointments        Appointment[]
 }
 
-// Anyone who can act: a member or an agent. A Member or Agent row shares its
-// principal's id, so create the principal first (createMember, upsertAgent).
+// Anyone who can act: a member, an agent or an automation. A Member or Agent row
+// shares its principal's id, so create the principal first (createMember,
+// upsertAgent). An automation points at its own with principalId (createAutomation).
 model Principal {
   id                  String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
   kind                PrincipalKind
@@ -57,7 +59,11 @@ model Principal {
   member              Member?
   agent               Agent?
   ownedAgents         AgentOwner[]
-  automations         AutomationDefinition[]
+  // The automation this principal is, when its kind is automation.
+  automation          AutomationDefinition?  @relation("AutomationPrincipal")
+  // The automations, and versions of them, this principal made.
+  automations         AutomationDefinition[] @relation("AutomationCreator")
+  automationVersions  AutomationVersion[]
   rooms               RoomMember[]
   appointmentVersions AppointmentVersion[]
 }
@@ -169,12 +175,16 @@ model AutomationDefinition {
   householdId       String               @db.Uuid
   household         Household            @relation(fields: [householdId], references: [id])
   name              String
+  // Who it is in chat: a principal of kind automation, all its own. Null only for
+  // one the previous release created after the migration ran.
+  principalId       String?              @unique @db.Uuid
+  principal         Principal?           @relation("AutomationPrincipal", fields: [principalId], references: [id], onDelete: Restrict)
   enabled           Boolean              @default(false)
   // When the automation was last enabled. It runs only on events that happened
   // at or after this time, so enabling it never fires it on older events.
   enabledAt         DateTime?
   createdById       String               @db.Uuid
-  createdBy         Principal            @relation(fields: [createdById], references: [id])
+  createdBy         Principal            @relation("AutomationCreator", fields: [createdById], references: [id])
   // legacy: kept for one release so the previous runner still reads it; drop in
   // the next release. New code writes it too when the creator is a member.
   createdByMemberId String?              @db.Uuid
@@ -192,6 +202,10 @@ model AutomationVersion {
   definition   AutomationDefinition @relation(fields: [definitionId], references: [id])
   version      Int
   config       Json
+  // Who saved this version. Null for one from before this was kept: then it is
+  // the definition's createdById.
+  createdById  String?              @db.Uuid
+  createdBy    Principal?           @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt    DateTime             @default(now())
   instances    AutomationInstance[]
 
@@ -254,8 +268,8 @@ model Room {
   members     RoomMember[]
 }
 
-// A row means joined. The principal is a person or an agent. Deleting a room
-// deletes its rows; a principal with rows cannot be deleted until they are.
+// A row means joined. The principal is a person, an agent or an automation.
+// Deleting a room deletes its rows; a principal with rows cannot be deleted until they are.
 model RoomMember {
   roomId      String    @db.Uuid
   room        Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)

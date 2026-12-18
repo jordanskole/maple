@@ -30,6 +30,12 @@ describe("canReadRoom", () => {
   ])("%s -> %s", (_name, r, principal, expected) => {
     expect(canReadRoom(r, principal)).toBe(expected);
   });
+
+  it("an automation reads a public room only with a row", () => {
+    expect(canReadRoom(room("public"), who("automation"))).toBe(false);
+    expect(canReadRoom(room("public", ["p1"]), who("automation"))).toBe(true);
+    expect(canReadRoom(room("private"), who("automation"))).toBe(false);
+  });
 });
 
 const member = (principalId: string, kind: PrincipalKind, extra: Partial<RoomMember> = {}): RoomMember => ({
@@ -89,6 +95,15 @@ describe("agentsToAnswer", () => {
     expect(agentsToAnswer({ authorId: "parent-a", body: "@maple" }, [parent, kid, gone])).toEqual([]);
     expect(agentsToAnswer({ authorId: "parent-a", body: "hi" }, [parent, gone])).toEqual([]);
   });
+
+  it("an automation never answers and is never asked", () => {
+    const weather = member("weather", "automation");
+    expect(agentsToAnswer({ authorId: "parent-a", body: "@weather" }, [parent, weather])).toEqual([]);
+    // Nor does it call an agent, even by mention.
+    expect(agentsToAnswer({ authorId: "weather", body: "@maple" }, [parent, maple, weather])).toEqual([]);
+    // One person and one agent are still alone together.
+    expect(agentsToAnswer({ authorId: "parent-a", body: "no mention" }, [parent, maple, weather])).toEqual(["maple"]);
+  });
 });
 
 const message = (authorId: string, at: string): ChatMessage => ({
@@ -99,6 +114,7 @@ const message = (authorId: string, at: string): ChatMessage => ({
   clientId: "c",
   body: "hi",
   sentAt: at,
+  card: null,
   reactions: [],
 });
 
@@ -145,6 +161,11 @@ describe("seenBy", () => {
     const reader = member("reader", "member", { lastReadAt: "2026-12-12T13:00:00.000Z" });
     expect(seenBy(sent, [author, agent, reader])).toEqual([reader]);
   });
+
+  it("an automation's read marker never counts as seen", () => {
+    const weather = member("weather", "automation", { lastReadAt: "2026-12-12T13:00:00.000Z" });
+    expect(seenBy(sent, [author, weather])).toEqual([]);
+  });
 });
 
 describe("RoomSchema", () => {
@@ -159,6 +180,11 @@ describe("RoomSchema", () => {
 
   it("parses a room with its members", () => {
     expect(RoomSchema.parse(value)).toEqual(value);
+  });
+
+  it("parses a room an automation is in", () => {
+    const joined = { ...value, members: [person, { ...person, kind: "automation", displayName: "Morning weather" }] };
+    expect(RoomSchema.parse(joined)).toEqual(joined);
   });
 
   it.each([

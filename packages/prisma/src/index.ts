@@ -3,6 +3,7 @@ import { PrismaClient } from "./generated/client.js";
 
 export * from "./generated/client.js";
 export * from "./appointments.js";
+export * from "./automations.js";
 export * from "./households.js";
 export * from "./members.js";
 export * from "./principals.js";

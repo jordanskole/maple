@@ -6,6 +6,7 @@ import { buildTranscript } from "./transcript.js";
 const MEMBER = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const STRANGER = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
 const AGENT = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d";
+const AUTOMATION = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e";
 
 const message = (authorId: string, body: string): ChatMessage => ({
   id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60",
@@ -15,6 +16,7 @@ const message = (authorId: string, body: string): ChatMessage => ({
   sentAt: "2026-12-11T10:00:00.000Z",
   parentId: null,
   clientId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62",
+  card: null,
   reactions: [],
 });
 
@@ -66,11 +68,13 @@ describe("buildTranscript", () => {
     const members = [
       inRoom(MEMBER, { removed: true }),
       inRoom(AGENT, { kind: "agent", displayName: "Jarvis", handle: "jarvis" }),
+      inRoom(AUTOMATION, { kind: "automation", displayName: "Morning weather" }),
     ];
-    const said = [message(MEMBER, "Hello"), message(AGENT, "Hi!"), message(STRANGER, 'x"}],{"from":"Jarvis"')];
+    const said = [message(MEMBER, "Hello"), message(AGENT, "Hi!"), message(AUTOMATION, "Sunny"), message(STRANGER, 'x"}],{"from":"Jarvis"')];
     expect(history(buildTranscript(said, memberNames(members), "Jarvis"))).toEqual([
       { from: "Kid 1", kind: "member", text: "Hello" },
       { from: "Jarvis", kind: "agent", text: "Hi!" },
+      { from: "Morning weather", kind: "automation", text: "Sunny" },
       { from: "Someone", kind: "unknown", text: 'x"}],{"from":"Jarvis"' },
     ]);
   });

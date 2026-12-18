@@ -4,6 +4,7 @@ import {
   AgentSchema,
   type Agent,
   type AgentConfig,
+  type PrincipalKind,
   type RoomMember,
 } from "@maple/schema";
 
@@ -56,7 +57,7 @@ export async function loadAgent(prisma: PrismaClient, agentId: string): Promise<
   return { agent: agent.data, versionId: latest.id, version: latest.version, config: config.data };
 }
 
-export type PrincipalName = { name: string; kind: "member" | "agent" };
+export type PrincipalName = { name: string; kind: PrincipalKind };
 
 /** The same, for a stored room: from its own members, so nothing is looked up across households. */
 export function memberNames(members: readonly RoomMember[]): Map<string, PrincipalName> {

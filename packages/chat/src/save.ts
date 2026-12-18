@@ -12,16 +12,21 @@ async function saveEvent({ store }: ChatDeps, event: CloudEvent): Promise<CloudE
 
 const refNow = ({ ref }: ReadableRoom, actor: Actor): ChatEventRef => ({ ...ref, principalId: actor.id, at: new Date() });
 
+/** What this kind of author may put on a message: only an agent's has a version or can be cut off, and a person's has no card. */
+function allowedFrom({ kind }: Actor, message: MessagePostedData): MessagePostedData {
+  if (kind === "agent") return message;
+  const { body, parentId, clientId, card } = message;
+  const plain = { body, parentId, clientId };
+  return kind === "automation" && card !== undefined ? { ...plain, card } : plain;
+}
+
 /** Post a message, or a reply to a message in the same room. Throws if the body is blank or too long. */
 export async function postMessage(deps: ChatDeps, actor: Actor, roomId: string, message: MessagePostedData): Promise<CloudEvent> {
   const room = await joinedRoom(deps.prisma, actor, roomId);
   if (message.parentId !== null && (await findMessage(deps.store, room.ref, message.parentId)) === null) {
     throw new ChatRefusal("not-found");
   }
-  const { body, parentId, clientId } = message;
-  // Only an agent's answer has a version, or can be cut off.
-  const data = actor.kind === "agent" ? message : { body, parentId, clientId };
-  return saveEvent(deps, createMessagePosted(refNow(room, actor), data));
+  return saveEvent(deps, createMessagePosted(refNow(room, actor), allowedFrom(actor, message)));
 }
 
 /** Add a reaction to a message in the room, or take it away. */

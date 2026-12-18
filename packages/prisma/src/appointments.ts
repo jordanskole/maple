@@ -49,7 +49,7 @@ export class AppointmentMembersRefused extends Error {
 
 export type SaveAppointment = {
   householdId: string;
-  /** The principal (a member or an agent) saving it. */
+  /** The principal (a member, an agent or an automation) saving it. */
   createdById: string;
   content: AppointmentContent;
   changeNote?: string;

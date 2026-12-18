@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createMember, ensureStarterRoles, upsertAgent, type PrismaClient } from "@maple/prisma";
+import { createAutomation, createMember, ensureStarterRoles, upsertAgent, type PrismaClient } from "@maple/prisma";
 import { HOUSE_AGENT_CONFIG, type RoomVisibility } from "@maple/schema";
 import type { Actor } from "./rooms.js";
 
@@ -26,17 +26,24 @@ export function testHouseholds(prisma: PrismaClient) {
         );
         return { id, kind: "agent", householdId };
       };
+      const automation = async (name: string, author: Actor, roomIds: string[] = []): Promise<Actor> => {
+        const config = { trigger: { eventType: "Maple.Test.Triggered" }, actions: [{ order: 0, action: { type: "logNote" } }] };
+        const { principalId } = await createAutomation(prisma, { householdId, name, createdById: author.id, config, roomIds });
+        return { id: principalId, kind: "automation", householdId };
+      };
       const room = async (name: string, visibility: RoomVisibility, members: Actor[], createdAt = new Date()): Promise<string> => {
         const { id } = await prisma.room.create({
           data: { householdId, name, visibility, createdAt, members: { create: members.map((m) => ({ principalId: m.id })) } },
         });
         return id;
       };
-      return { id: householdId, person, agent, room };
+      return { id: householdId, person, agent, automation, room };
     },
     async cleanUp() {
       const where = { householdId: { in: ids } };
       await prisma.room.deleteMany({ where }); // its members go with it
+      await prisma.automationVersion.deleteMany({ where: { definition: where } });
+      await prisma.automationDefinition.deleteMany({ where });
       await prisma.agentOwner.deleteMany({ where: { agent: where } });
       await prisma.agentVersion.deleteMany({ where: { agent: where } });
       await prisma.agent.deleteMany({ where });

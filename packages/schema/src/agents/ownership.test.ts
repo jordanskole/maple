@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { PrincipalKind } from "../identity/principal.js";
 import { type OwnerLookup, validateOwnership } from "./ownership.js";
 
-const table: Record<string, { kind: "member" | "agent"; ownerIds: string[] }> = {
+const table: Record<string, { kind: PrincipalKind; ownerIds: string[] }> = {
   m1: { kind: "member", ownerIds: [] },
   m2: { kind: "member", ownerIds: [] },
   a1: { kind: "agent", ownerIds: ["m1"] },
   a2: { kind: "agent", ownerIds: ["a1"] },
+  automation: { kind: "automation", ownerIds: [] },
+  viaAutomation: { kind: "agent", ownerIds: ["automation"] },
   orphan: { kind: "agent", ownerIds: [] },
   loopA: { kind: "agent", ownerIds: ["loopB"] },
   loopB: { kind: "agent", ownerIds: ["loopC"] },
@@ -45,6 +48,11 @@ describe("validateOwnership", () => {
       ok: false,
       reason: "no-person",
     });
+  });
+  it("rejects an automation as an owner, directly or up the chain", () => {
+    expect(validateOwnership("new", ["automation"], ownersOf)).toEqual({ ok: false, reason: "no-person" });
+    expect(validateOwnership("new", ["m1", "automation"], ownersOf)).toEqual({ ok: false, reason: "no-person" });
+    expect(validateOwnership("new", ["viaAutomation"], ownersOf)).toEqual({ ok: false, reason: "no-person" });
   });
   it("walks every branch, not just the first", () => {
     expect(validateOwnership("new", ["m1", "orphan"], ownersOf)).toEqual({

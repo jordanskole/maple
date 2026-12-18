@@ -13,7 +13,7 @@ export const RoomMemberSchema = z.object({
   principalId: PrincipalIdSchema,
   kind: PrincipalKindSchema,
   displayName: z.string(),
-  /** An agent's handle; null for a person. */
+  /** An agent's handle; null for anyone else. */
   handle: AgentHandleSchema.nullable(),
   /** Removed from the household. Leaving a room deletes the row, so it never shows here. */
   removed: z.boolean(),
@@ -34,7 +34,7 @@ export type Room = z.infer<typeof RoomSchema>;
 
 /**
  * Who may read a room. A private room: only those with a row. A public room: any
- * current person in the household, and an agent only with a row. Never across
+ * current person in the household, and an agent or an automation only with a row. Never across
  * households, never a removed principal. No permission or role overrides this.
  */
 export function canReadRoom(
@@ -85,7 +85,7 @@ export function unreadMessages(messages: readonly ChatMessage[], me: RoomMember 
   });
 }
 
-/** The people whose read marker has reached the message: never the author, never an agent. */
+/** The people whose read marker has reached the message: never the author, an agent or an automation. */
 export function seenBy(message: ChatMessage, members: readonly RoomMember[]): RoomMember[] {
   const at = postedAt(message);
   if (at === null) return [];

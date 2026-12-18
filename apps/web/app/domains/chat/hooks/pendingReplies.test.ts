@@ -47,6 +47,7 @@ describe("isSavedAs", () => {
     clientId: "run1",
     body: "Tacos, maybe?",
     sentAt: "2026-12-12T08:00:00.000Z",
+    card: null,
     reactions: [],
   };
   const run = { ...start, runId: "run1" };

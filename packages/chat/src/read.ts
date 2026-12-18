@@ -9,7 +9,7 @@ import {
 } from "@maple/datasets";
 import {
   MESSAGE_POSTED,
-  MessagePostedDataSchema,
+  StoredMessageDataSchema,
   foldChatEvents,
   timeOfEventId,
   type ChatMessage,
@@ -51,7 +51,7 @@ async function threadStarts(store: FileStore, ref: RoomRef, events: readonly Clo
   const missing = new Set<string>();
   for (const event of events) {
     if (event.type !== MESSAGE_POSTED) continue;
-    const parentId = MessagePostedDataSchema.safeParse(event.data).data?.parentId;
+    const parentId = StoredMessageDataSchema.safeParse(event.data).data?.parentId;
     if (parentId && !here.has(parentId)) missing.add(parentId);
   }
   const found = await Promise.all([...missing].map((id) => findThreadStart(store, ref, id)));
