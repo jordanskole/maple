@@ -64,8 +64,7 @@ function Builder() {
       )}
       <Box flex="1" minH="0">
         <AutomationCanvas
-          trigger={draft.trigger}
-          actions={draft.actions}
+          draft={draft}
           onOpen={(id) => (id === "trigger" && !draft.trigger ? setPicker("trigger") : setCard(id))}
           onAddAction={() => setPicker("action")}
         />

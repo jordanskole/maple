@@ -1,4 +1,4 @@
-import { registries, ScheduleSettingsSchema } from "@maple/library";
+import { postMessage, registries, ScheduleSettingsSchema } from "@maple/library";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { durationFields, settingsFields, startingValues } from "./settingsFields.js";
@@ -20,6 +20,15 @@ describe("settingsFields", () => {
       { name: "units", title: "Units", required: false, default: "fahrenheit", input: "select", options: ["fahrenheit", "celsius"] },
     ]);
     expect(settingsFields(registries.actions.get("wait")!.params)).toMatchObject([{ name: "durationMs", title: "How long", input: "duration" }]);
+  });
+
+  it("reads the post action's room, Markdown and card", () => {
+    expect(settingsFields(postMessage.params)).toEqual([
+      { name: "room", title: "Room", required: true, input: "room" },
+      { name: "text", title: "Message", description: expect.stringContaining("notifications"), required: true, input: "markdown" },
+      { name: "card", title: "Card", required: false, input: "card" },
+    ]);
+    expect(settingsFields(z.object({ items: z.string().meta({ format: "markdownList" }) }))).toMatchObject([{ input: "markdownList" }]);
   });
 
   it("can show every trigger and action Maple ships", () => {

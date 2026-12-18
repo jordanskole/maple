@@ -1,5 +1,12 @@
-import { expect, it } from "vitest";
-import { describeParams, describeStart, formatDuration, labelOf } from "./describe.js";
+import { createRegistries } from "@maple/schema";
+import { expect, it, vi } from "vitest";
+import { describeOutcome, describeParams, describeStart, formatDuration, labelOf } from "./describe.js";
+
+// The chat library isn't installed yet.
+vi.mock("@maple/library", async (importOriginal) => {
+  const library = await importOriginal<typeof import("@maple/library")>();
+  return { ...library, registries: createRegistries([...library.libraries, library.chat]) };
+});
 
 const START = "2026-12-12T14:00:00.000Z";
 
@@ -40,4 +47,22 @@ it.each([
   [{ type: "logNote", text: "hi" }, "hi"],
 ])("writes an action's settings in a line: %j", (action, line) => {
   expect(describeParams(action)).toBe(line);
+});
+
+it("has words for an action whose result says nothing to a person, and none for the others", () => {
+  expect(describeOutcome("postMessage")).toBe("Posted the message");
+  expect(describeOutcome("getForecast")).toBeNull();
+  expect(describeOutcome("logNote")).toBeNull();
+});
+
+const ROOM = "01a252f3-3503-7000-8000-000000000001";
+const card = (count: number) => ({ v: 1, blocks: Array.from({ length: count }, () => ({ type: "divider" })) });
+it.each([
+  [{ room: ROOM, text: "Good morning" }, "Family, Good morning"],
+  [{ room: ROOM, text: "Hi", card: card(1) }, "Family, Hi, a card with 1 block"],
+  [{ room: ROOM, text: "Hi", card: card(3) }, "Family, Hi, a card with 3 blocks"],
+  [{ text: "Hi", card: undefined, room: ROOM }, "Family, Hi"],
+  [{ room: "01a252f3-3503-7000-8000-000000000002", text: "Hi" }, "a chat room, Hi"],
+])("writes a post with its room's name and no card JSON: %j", (params, line) => {
+  expect(describeParams({ type: "postMessage", ...params }, (id) => (id === ROOM ? "Family" : undefined))).toBe(line);
 });
