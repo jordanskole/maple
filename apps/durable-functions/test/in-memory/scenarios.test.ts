@@ -1,6 +1,7 @@
 import { describe } from "vitest";
 import { InMemoryRunner } from "../../src/adapters/in-memory/run-context.js";
 import { InMemoryRunControl } from "../../src/adapters/in-memory/run-control.js";
+import { createMemoryHouseholdAccess } from "../../src/household/memory.js";
 import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
 import { createMemoryRecorder } from "../../src/records/memory-recorder.js";
 import { reactorExecutionName } from "../../src/run/execution-name.js";
@@ -13,7 +14,7 @@ function setup(opts: { suspendWaitsFromMs?: number } = {}) {
   const instances = createMemoryInstanceStore();
   const counting = countingActions();
   const recorder = createMemoryRecorder();
-  const control = new InMemoryRunControl({ runner, instances, registries: counting.registries, recorder });
+  const control = new InMemoryRunControl({ runner, instances, registries: counting.registries, recorder, household: () => createMemoryHouseholdAccess() });
   return { runner, instances, control, recorder, calls: counting.calls };
 }
 

@@ -1,11 +1,12 @@
 import { LocalDurableTestRunner } from "@aws/durable-execution-sdk-js-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createReactorHandler } from "../../src/adapters/aws-durable/handlers/reactor.js";
+import { createMemoryHouseholdAccess } from "../../src/household/memory.js";
 import { createMemoryInstanceStore } from "../../src/instances/memory-store.js";
 import { createMemoryRecorder } from "../../src/records/memory-recorder.js";
 import { reactorExecutionName } from "../../src/run/execution-name.js";
 import type { ReactorInput } from "../../src/run/types.js";
-import { countingActions } from "../counting-actions.js";
+import { countingActions, registriesWith } from "../counting-actions.js";
 import { NOTES, reactorInputFor } from "../fixtures.js";
 import type { ScenarioHarness } from "../scenarios/harness.js";
 import { defineScenarios } from "../scenarios/scenarios.js";
@@ -18,7 +19,7 @@ const recorder = createMemoryRecorder();
 
 function runnerFor(registries = countingActions().registries) {
   return new LocalDurableTestRunner<ReactorInput>({
-    handlerFunction: createReactorHandler(async () => ({ instances, registries, recorder })),
+    handlerFunction: createReactorHandler(async () => ({ instances, registries, recorder, household: () => createMemoryHouseholdAccess() })),
   });
 }
 
@@ -81,5 +82,15 @@ describe("scenarios on the AWS SDK's local runner", () => {
     const execution = await runner.run({ payload: input });
     expect(execution.getStatus()).toBe("SUCCEEDED");
     expect(runner.getOperation("wait-0").getWaitDetails()?.waitSeconds).toBe(1);
+  });
+
+  it("fails with the action's own message, not its cause's", async () => {
+    const registries = registriesWith({
+      logNote: async () => {
+        throw new Error("This automation can't post in that room", { cause: new Error("Chat refused: not-joined") });
+      },
+    });
+    const execution = await runnerFor(registries).run({ payload: reactorInputFor(NOTES) });
+    expect(execution.getError().errorMessage).toBe("Action 0 (logNote) failed: This automation can't post in that room");
   });
 });

@@ -1,8 +1,9 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { appendRunEvent, s3FileStore } from "@maple/datasets";
+import { createHouseholdAccess } from "../../household/access.js";
 import type { ReactorDeps } from "../../reactor.js";
 import { runnerLibraries } from "../../test-entries.js";
-import { ENV, loadInstanceStore, requireEnv } from "./config.js";
+import { ENV, loadInstanceStore, loadPrisma, requireEnv } from "./config.js";
 
 /**
  * What the deployed reactor uses; test entries only when the stack sets
@@ -11,9 +12,11 @@ import { ENV, loadInstanceStore, requireEnv } from "./config.js";
  */
 export async function loadReactorDeps(): Promise<Omit<ReactorDeps, "executionName">> {
   const files = s3FileStore(new S3Client({}), requireEnv(ENV.datasetsBucket));
+  const prisma = await loadPrisma();
   return {
     instances: await loadInstanceStore(),
     registries: runnerLibraries({ testEntries: process.env[ENV.testEntries] === "on" }),
     recorder: { append: (event, runStartedAt) => appendRunEvent(files, event, runStartedAt) },
+    household: (input) => createHouseholdAccess({ prisma, files }, input),
   };
 }

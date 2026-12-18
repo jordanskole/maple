@@ -48,7 +48,8 @@ export const loadDatabaseUrl = cacheUntilRejected(async () => {
   return value;
 });
 
+/** One Prisma client per container. */
+export const loadPrisma = cacheUntilRejected(async () => createPrismaClient(await loadDatabaseUrl()));
+
 /** The Prisma instance store. */
-export const loadInstanceStore = cacheUntilRejected(async (): Promise<InstanceStore> =>
-  createPrismaInstanceStore(createPrismaClient(await loadDatabaseUrl())),
-);
+export const loadInstanceStore = cacheUntilRejected(async (): Promise<InstanceStore> => createPrismaInstanceStore(await loadPrisma()));
