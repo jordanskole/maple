@@ -213,6 +213,9 @@ describe("queries", () => {
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(ApiRequestError);
+    // The old answer is still there, and nothing is loading, so only `isError` tells the screen not to show it.
+    expect(result.current.data).toEqual({ id: ID, name: "Recipes", scopes: [] });
+    expect(result.current.isFetching).toBe(false);
   });
 
   it("does not retry the client's real ApiRequestError", async () => {
