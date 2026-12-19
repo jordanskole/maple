@@ -58,9 +58,11 @@ export function useConnectedApps(): UseQueryResult<ConnectedAppsResponse> {
 }
 
 /**
- * What an app asks of this person, for the Allow page. It must show what the app may do now, so it is never answered
- * from a kept copy: the entry is dropped as soon as nothing shows it (`gcTime: 0`), and it is stale at once
- * (`staleTime: 0`, whatever the app's default), so every mount, focus and reconnect fetches it again.
+ * What an app asks of this person, for the Allow page. Nothing is kept once no screen shows it (`gcTime: 0`), and the
+ * entry is stale at once (`staleTime: 0`, whatever the app's default), so every mount, focus and reconnect asks again.
+ * While a screen shows it, this is React Query's normal result: the last answer stays during a refetch (`isFetching`)
+ * and after a refetch fails (`isError`). The screen must therefore show the error, not the data, when `isError`, and
+ * disable Allow while `isFetching`.
  */
 export function useAppRequest(input: { clientId: string; redirectUri: string }): UseQueryResult<AppRequestResponse> {
   const client = useConnectedAppsClient();

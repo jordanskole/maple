@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ApiClient } from "@maple/identity";
+import { ApiRequestError, type ApiClient } from "@maple/identity";
 import {
   ConnectedAppsProvider,
   useAllowApp,
@@ -144,15 +144,90 @@ describe("queries", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("useAppRequest asks again when it mounts while another screen still shows it", async () => {
-    const { client, calls } = fakeClient(() => ({ id: ID, name: "Recipes", scopes: [] }));
+  it("useAppRequest asks again when it mounts while another screen still shows it, and each sees its own state", async () => {
+    let release: () => void = () => {};
+    let held = false;
+    const { client, calls } = fakeClient(async () => {
+      if (held) await new Promise<void>((resolve) => (release = resolve));
+      return { id: ID, name: "Recipes", scopes: [] };
+    });
     const { wrapper } = setup(client);
     const input = { clientId: "client-1", redirectUri: "https://recipes.example/cb" };
-    const first = renderHook(() => useAppRequest(input), { wrapper });
-    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    // The screen reads isFetching, so it re-renders when it changes (results are tracked by the fields read).
+    const first = renderHook(
+      () => {
+        const query = useAppRequest(input);
+        return { query, fetching: query.isFetching };
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(first.result.current.query.isSuccess).toBe(true));
+    held = true;
     const second = renderHook(() => useAppRequest(input), { wrapper });
     await waitFor(() => expect(calls).toHaveLength(2));
+    // The new screen shares the entry: it has the last answer, and both know a check is under way.
+    expect(second.result.current.data?.name).toBe("Recipes");
+    expect(second.result.current.isFetching).toBe(true);
+    await waitFor(() => expect(first.result.current.fetching).toBe(true));
+    act(() => release());
+    await waitFor(() => expect(first.result.current.fetching).toBe(false));
+    expect(second.result.current.isFetching).toBe(false);
     second.unmount();
+  });
+
+  it("useAppRequest keeps the old answer while a focus refetch is pending, then shows the changed one", async () => {
+    let scopes = ["read:appointment@self"];
+    let release: () => void = () => {};
+    let held = false;
+    const { client } = fakeClient(async () => {
+      if (held) await new Promise<void>((resolve) => (release = resolve));
+      return { id: ID, name: "Recipes", scopes };
+    });
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => useAppRequest({ clientId: "client-1", redirectUri: "https://recipes.example/cb" }), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    held = true;
+    scopes = [];
+    act(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(result.current.isFetching).toBe(true));
+    expect(result.current.data?.scopes).toEqual(["read:appointment@self"]);
+    act(() => release());
+    await waitFor(() => expect(result.current.data?.scopes).toEqual([]));
+    expect(result.current.isFetching).toBe(false);
+  });
+
+  it("useAppRequest reports an error when a refetch is refused", async () => {
+    let refuse = false;
+    const { client } = fakeClient(() => {
+      if (refuse) throw new ApiRequestError({ status: 403, code: "FORBIDDEN", message: "No longer yours" });
+      return { id: ID, name: "Recipes", scopes: [] };
+    });
+    const { wrapper, queryClient } = setup(client);
+    const { result } = renderHook(() => useAppRequest({ clientId: "client-1", redirectUri: "https://recipes.example/cb" }), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    refuse = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ["apps", "request"] });
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(ApiRequestError);
+  });
+
+  it("does not retry the client's real ApiRequestError", async () => {
+    const request = vi.fn(async () => {
+      throw new ApiRequestError({ status: 403, code: "FORBIDDEN", message: "No" });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 1 } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <ConnectedAppsProvider client={{ request } as unknown as ApiClient}>{children}</ConnectedAppsProvider>
+      </QueryClientProvider>
+    );
+    const { result } = renderHook(() => useConnectedApps(), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("parses responses with the schema", async () => {
