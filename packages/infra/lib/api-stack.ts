@@ -38,8 +38,9 @@ export type ApiStackProps = StackProps & {
 };
 
 /**
- * The household app's HTTP API: API Gateway verifies the web app's Cognito token, a Lambda from `apps/functions` checks any bearer token itself (so connected apps' tokens work too), and answers:
- * one for the run log and one for chat, which need DuckDB, and one for everything else.
+ * The household app's HTTP API: API Gateway verifies the web app's Cognito token, then a Lambda from `apps/functions`
+ * checks it again itself and answers: one for the run log and one for chat, which need DuckDB, and one for everything
+ * else. The gateway still refuses connected apps' tokens.
  */
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
