@@ -1,5 +1,15 @@
 # @maple/library
 
+## 0.13.0
+
+### Minor Changes
+
+- e6edb90: feat: "Wait until" pauses an automation until a time of day on the days you choose, such as Tuesday or Thursday at 5:00 PM
+
+### Patch Changes
+
+- @maple/schema@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

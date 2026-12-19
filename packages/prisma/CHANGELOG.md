@@ -1,5 +1,13 @@
 # @maple/prisma
 
+## 0.13.0
+
+### Patch Changes
+
+- f1cf7fd: test: suites that use the database take turns, so they can't abort each other's transactions
+- f1f6e05: fix: wait between retries when two changes conflict, instead of giving up with an error while the first is still saving
+- @maple/schema@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
