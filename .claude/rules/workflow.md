@@ -34,6 +34,10 @@ CI serves a review of every push, pr-shepherd returns every finding, and the two
   | The registry says `payload` where the envelope says `data` | **Fixed in #27**, which renames it. |
   | Old-format events are skipped, not converted | **Not changed.** The bucket holds one test event, so there is nothing to convert. |
 
+- A review that found nothing gets no table.
+- **When a PR is done, pr-shepherd says so** in a comment that starts "✅ **Ready to merge** at `<commit>`". It posts one only when every review of that commit is in and answered, CI passes, nothing conflicts and nothing waits on Jordan. It is good to merge if that commit is still the PR's head; after another push, wait for the next one. The comment never approves or merges anything.
+- The AI reviews are posted whole, not as comments on lines, so GitHub cannot thread replies under them: each table links to its review instead.
+
 ## The schema and the seams
 
 - **Treat `packages/schema` with the utmost care.** Everything derives from it, and stored data and API clients depend on it. Make the smallest change that works, put it in its own PR, and check every consumer of what you changed.
