@@ -1,6 +1,6 @@
 import { scheduleFired } from "@maple/library";
 import { ACTION_FINISHED, defineAction, RUN_FINISHED, RUN_STARTED, type ActionDef, type AppointmentSummary, type AutomationConfig, type Registries } from "@maple/schema";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { makeEvent, reactorInputFor, NOTES, WAIT_1H } from "../test/fixtures.js";
 import { InMemoryRunner } from "./adapters/in-memory/run-context.js";
@@ -512,5 +512,37 @@ describe("an automation switched off while its run waits", () => {
     const { run, said } = await wakeUp({ enabled: false, manual: true });
     expect(run.status).toBe("SUCCEEDED");
     expect(said).toEqual(["after an hour"]);
+  });
+});
+
+describe("waiting until a time", () => {
+  const until = { order: 0, action: { type: "waitUntil", time: "17:00", days: ["tue", "thu"], timeZone: "America/Chicago" } };
+
+  afterEach(() => void vi.useRealTimers());
+
+  it("waits as long as it is until the next match, reading the clock once, then goes on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-18T15:00:00Z") });
+    const said: string[] = [];
+    const runner = new InMemoryRunner({ suspendWaitsFromMs: 60_000 });
+    const registries = registriesWith({ logNote: async ({ text }) => ({ logged: said.push(String(text)) > 0 }) });
+    const input = reactorInputFor({ ...WAIT_1H, config: { ...WAIT_1H.config, actions: [until, WAIT_1H.config.actions[1]!] } });
+    const deps = { instances: createMemoryInstanceStore(), registries, recorder: createMemoryRecorder(), household, executionName: "until" };
+    await runner.run("until", (ctx) => runReactor(ctx, input, deps));
+    // Friday 9:00 AM to Tuesday 5:00 PM.
+    expect(runner.waits).toEqual([(4 * 24 + 8) * 3_600_000]);
+    expect(said).toEqual([]);
+
+    vi.setSystemTime(new Date("2026-12-22T23:00:01Z"));
+    const run = await runner.resume("until");
+    expect(run.status).toBe("SUCCEEDED");
+    expect(runner.waits).toHaveLength(1);
+    expect(said).toEqual(["after an hour"]);
+  });
+
+  it("stops when the automation was switched off meanwhile", async () => {
+    const input = reactorInputFor({ ...WAIT_1H, config: { ...WAIT_1H.config, actions: [until] } });
+    const deps = { instances: createMemoryInstanceStore({ enabled: () => false }), registries: TEST_REGISTRIES, recorder: createMemoryRecorder(), household, executionName: "until" };
+    const run = await new InMemoryRunner().run("until", (ctx) => runReactor(ctx, input, deps));
+    expect(run.error).toBe("Action 0 (waitUntil) failed: Stopped: this automation was switched off while it was waiting");
   });
 });

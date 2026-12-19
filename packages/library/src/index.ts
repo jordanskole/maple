@@ -5,6 +5,7 @@ import { core } from "./core/index.js";
 import { weather } from "./weather/index.js";
 
 export * from "./core/schedule.js";
+export { waitUntil } from "./core/wait-until.js";
 export { appointmentConfirmed } from "./calendar/index.js";
 export { postMessage, type CardParams } from "./chat/post-message.js";
 export { calendar, chat, core, weather };

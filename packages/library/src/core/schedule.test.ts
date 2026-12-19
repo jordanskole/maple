@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSchedule, ScheduleSettingsSchema, scheduleFired, type ScheduleSettings } from "./schedule.js";
+import { describeSchedule, nextOccurrence, ScheduleSettingsSchema, scheduleFired, type ScheduleSettings } from "./schedule.js";
 
 const ok: ScheduleSettings = { time: "08:00", days: ["mon"], timeZone: "America/Chicago" };
 
@@ -28,6 +28,23 @@ describe("describeSchedule", () => {
     [["sun"], "12:30", "Sun at 12:30 PM, America/Chicago"],
   ])("reads %j at %s as %s", (days, time, text) => {
     expect(describeSchedule({ ...ok, days, time })).toBe(text);
+  });
+});
+
+describe("nextOccurrence", () => {
+  // December 18, 2026 is a Friday, and Chicago is 6 hours behind UTC.
+  it.each<[string, ScheduleSettings["days"], string, string, string]>([
+    ["later today", ["fri"], "17:00", "2026-12-18T15:00:00Z", "2026-12-18T23:00:00Z"],
+    ["the next chosen day", ["tue", "thu"], "17:00", "2026-12-18T15:00:00Z", "2026-12-22T23:00:00Z"],
+    ["a later chosen day, when today's time has passed", ["tue", "thu"], "17:00", "2026-12-23T00:00:00Z", "2026-12-24T23:00:00Z"],
+    ["a week later, when only today is chosen and its time has passed", ["fri"], "08:00", "2026-12-18T15:00:00Z", "2026-12-25T14:00:00Z"],
+    ["a week later, at exactly the time", ["fri"], "09:00", "2026-12-18T15:00:00Z", "2026-12-25T15:00:00Z"],
+    ["today by the zone's clock, not UTC's", ["fri"], "22:00", "2026-12-19T03:00:00Z", "2026-12-19T04:00:00Z"],
+    ["the same clock time after clocks go back", ["sun"], "08:00", "2026-10-31T18:00:00Z", "2026-11-01T14:00:00Z"],
+    ["the first of a time that clocks repeat", ["sun"], "01:30", "2026-10-31T18:00:00Z", "2026-11-01T06:30:00Z"],
+    ["after the jump, for a time that clocks skip", ["sun"], "02:30", "2026-03-07T18:00:00Z", "2026-03-08T08:30:00Z"],
+  ])("is %s", (_case, days, time, after, next) => {
+    expect(nextOccurrence({ ...ok, days, time }, new Date(after))).toEqual(new Date(next));
   });
 });
 

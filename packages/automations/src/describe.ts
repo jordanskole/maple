@@ -1,4 +1,4 @@
-import { describeSchedule, postMessage, registries, scheduleFired, ScheduleSettingsSchema } from "@maple/library";
+import { describeSchedule, postMessage, registries, scheduleFired, ScheduleSettingsSchema, waitUntil } from "@maple/library";
 import type { AutomationConfig, AutomationRun } from "@maple/schema";
 import { describeDuration } from "./durations.js";
 import { cardFields, durationFields, fieldNames, roomFields } from "./settingsFields.js";
@@ -38,6 +38,10 @@ export function describeParams(
   { type, ...params }: AutomationConfig["actions"][number]["action"],
   roomName: (id: string) => string | undefined = () => undefined,
 ): string {
+  if (type === waitUntil.type) {
+    const until = ScheduleSettingsSchema.safeParse(params).data;
+    return until ? describeSchedule(until) : waitUntil.label;
+  }
   const schema = registries.actions.get(type)?.params;
   const durations = schema ? durationFields(schema) : [];
   const rooms = schema ? roomFields(schema) : [];
