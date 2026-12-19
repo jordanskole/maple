@@ -46,7 +46,12 @@ async function withMembers(
   householdId: string,
   appointment: Appointment,
 ): Promise<AppointmentResponse> {
-  return { appointment, members: await calendarMembers(prisma, householdId, appointment.memberIds) };
+  // Who saved it arrives with the apps layer; until then every version reads as unknown.
+  return {
+    appointment,
+    members: await calendarMembers(prisma, householdId, appointment.memberIds),
+    savedBy: { name: null, appName: null },
+  };
 }
 
 /** Confirmed and tentative appointments on `from` to `to` of the household's clock, with the people they name. */

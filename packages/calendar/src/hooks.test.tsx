@@ -34,7 +34,7 @@ const content: AppointmentChangeContent = {
 };
 const appointment = { ...content, id: APPOINTMENT, version: 2, extensions: {} };
 const household = { id: HOUSEHOLD, name: "Placeholder", timeZone: "America/Detroit" };
-const one = { appointment, members: [{ id: KID, displayName: "Kid A", removed: false }] };
+const one = { appointment, members: [{ id: KID, displayName: "Kid A", removed: false }], savedBy: { name: null, appName: null } };
 
 type Call = { method: string; path: string; body: unknown };
 

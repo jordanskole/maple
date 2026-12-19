@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AppointmentListReadSchema,
+  AppointmentResponseSchema,
   AppointmentListResponseSchema,
   ChangeAppointmentRequestSchema,
   ListAppointmentsQuerySchema,
@@ -121,5 +122,23 @@ describe("AppointmentListReadSchema", () => {
 
   it("still refuses appointments that aren't a list", () => {
     expect(AppointmentListReadSchema.safeParse({ ...list([]), appointments: {} }).success).toBe(false);
+  });
+});
+
+describe("AppointmentResponseSchema", () => {
+  const appointment = { ...validContent, id: APPOINTMENT, version: 1, savedAt: "2026-12-18T20:00:00.000Z" };
+
+  it("names who saved the appointment, a person, an app, or neither", () => {
+    for (const savedBy of [
+      { name: "Parent A", appName: null },
+      { name: "Parent A", appName: "Cal" },
+      { name: null, appName: null },
+    ]) {
+      expect(AppointmentResponseSchema.safeParse({ appointment, members: [], savedBy }).success).toBe(true);
+    }
+  });
+
+  it("requires savedBy", () => {
+    expect(AppointmentResponseSchema.safeParse({ appointment, members: [] }).success).toBe(false);
   });
 });
