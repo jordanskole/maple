@@ -1,3 +1,4 @@
+import { scheduleFired } from "@maple/library";
 import {
   ACTION_FINISHED,
   fillParams,
@@ -9,6 +10,7 @@ import {
   validateAutomationConfig,
   type ActionDef,
   type AutomationConfig,
+  type CloudEvent,
   type HouseholdAccess,
   type PlaceholderScope,
   type Registries,
@@ -52,6 +54,11 @@ function parseParams(def: ActionDef, params: ResultObject) {
   const result = (def.filledParams ?? def.params).safeParse(params);
   if (result.success) return result.data;
   throw new Error(result.error.issues.map((issue) => `${issue.path.join(".") || "params"}: ${issue.message}`).join("; "));
+}
+
+/** Started with "Run now", which works while an automation is off. */
+function startedByHand({ type, data }: CloudEvent): boolean {
+  return type === scheduleFired.type && scheduleFired.data.safeParse(data).data?.manual === true;
 }
 
 /**
@@ -138,10 +145,12 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     const startedAt = log.lastWrittenAt();
     let failure: string | null = null;
     let output: unknown = null;
-    if (type === "wait") {
-      await ctx.wait(`wait-${n}`, Number(params.durationMs));
-    } else {
-      try {
+    try {
+      if (type === "wait") {
+        await ctx.wait(`wait-${n}`, Number(params.durationMs));
+        const goOn = startedByHand(event) || (await ctx.step(`still-on-${n}`, () => instances.isEnabled(instance.id)));
+        if (!goOn) throw new Error("Stopped: this automation was switched off while it was waiting");
+      } else {
         const stepName = `action-${n}-${type}`;
         const def = registries.actions.get(type);
         const result = await ctx.step(stepName, async () => {
@@ -155,9 +164,9 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
         // The action has run and its result passed, so one that isn't JSON doesn't fail it: a placeholder for it says it has no value.
         const value = ResultValueSchema.safeParse(result);
         if (name !== undefined && value.success) scope[name] = value.data;
-      } catch (error) {
-        failure = messageOf(error);
       }
+    } catch (error) {
+      failure = messageOf(error);
     }
 
     const snapshot = machine.snapshot;

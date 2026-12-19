@@ -5,7 +5,7 @@ import type { InstanceRow, InstanceStore } from "./store.js";
 type Row = InstanceRow & { key: string; snapshot: unknown | null; error: string | null; runId: string };
 
 /** An InstanceStore in a Map, for tests and the in-memory adapter. */
-export function createMemoryInstanceStore(): InstanceStore & { size(): number } {
+export function createMemoryInstanceStore({ enabled = () => true }: { enabled?: () => boolean } = {}): InstanceStore & { size(): number } {
   const rows = new Map<string, Row>();
   const byKey = new Map<string, string>();
 
@@ -47,6 +47,7 @@ export function createMemoryInstanceStore(): InstanceStore & { size(): number } 
         .filter((row) => !status || row.status === status)
         .map(({ id, executionName, status: rowStatus, createdAt }) => ({ id, executionName, status: rowStatus, createdAt }));
     },
+    isEnabled: async () => enabled(),
     size: () => rows.size,
   };
 }

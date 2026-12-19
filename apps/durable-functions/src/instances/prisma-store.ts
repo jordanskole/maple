@@ -51,5 +51,9 @@ export function createPrismaInstanceStore(prisma: PrismaClient): InstanceStore {
       });
       return rows.map((row) => ({ ...row, status: AutomationInstanceStatusSchema.parse(row.status) }));
     },
+    async isEnabled(id) {
+      const { definition } = await prisma.automationInstance.findUniqueOrThrow({ where: { id }, select: { definition: { select: { enabled: true } } } });
+      return definition.enabled;
+    },
   };
 }
