@@ -3,10 +3,11 @@ import { useRef, type FormEvent } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
 
 /**
- * The frame of this screen's dialogs: a form with the server's message above it. While a request is under way it can't
- * be closed, because closing would lose a password that is about to arrive. Without `onSubmit` there is only Close.
+ * The frame of a dialog that sends something: a form with the server's message above it. While a request is under way
+ * it can't be closed, because closing could lose a password or secret that is about to arrive. Without `onSubmit` there is
+ * only Close.
  */
-export default function TeamDialog({
+export default function FormDialog({
   title,
   message,
   messageDetail,

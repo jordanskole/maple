@@ -1,8 +1,8 @@
 import { Button, Dialog, Portal, Stack, Text } from "@chakra-ui/react";
 import type { CredentialsResponse } from "@maple/schema";
 import { useState } from "react";
+import CopyableValue, { type CopyResult } from "~/lib/CopyableValue";
 import { teamHeading } from "../hooks/teamHeading";
-import CopyableValue, { type CopyResult } from "./CopyableValue";
 
 /**
  * A new password, shown once. Only Done closes it: a stray click or Escape would lose the password. `onDone` must call

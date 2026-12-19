@@ -2,9 +2,9 @@ import type { TeamMember } from "@maple/schema";
 import { useRenameMember } from "@maple/team";
 import { useState } from "react";
 import { useSession } from "~/domains/identity";
+import FormDialog from "~/lib/FormDialog";
 import { readError } from "~/lib/readError";
-import TeamDialog from "./TeamDialog";
-import TextField from "./TextField";
+import TextField from "~/lib/TextField";
 
 export default function RenameDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const { session, refresh } = useSession();
@@ -19,7 +19,7 @@ export default function RenameDialog({ member, onClose }: { member: TeamMember; 
   }
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Rename ${member.displayName}`}
       message={message}
       submitLabel="Save"
@@ -28,6 +28,6 @@ export default function RenameDialog({ member, onClose }: { member: TeamMember; 
       onClose={onClose}
     >
       <TextField label="Name" required value={displayName} error={fields.displayName} onValueChange={setDisplayName} />
-    </TeamDialog>
+    </FormDialog>
   );
 }

@@ -1,9 +1,9 @@
 import { Text } from "@chakra-ui/react";
 import type { TeamMember } from "@maple/schema";
 import { useResetPassword } from "@maple/team";
+import FormDialog from "~/lib/FormDialog";
 import { mayHaveWorked, readError } from "~/lib/readError";
 import CredentialsDialog from "./CredentialsDialog";
-import TeamDialog from "./TeamDialog";
 
 export default function ResetPasswordDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const resetPassword = useResetPassword();
@@ -21,7 +21,7 @@ export default function ResetPasswordDialog({ member, onClose }: { member: TeamM
   }
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Reset password for ${member.displayName}?`}
       message={readError(resetPassword.error).message}
       messageDetail={
@@ -37,6 +37,6 @@ export default function ResetPasswordDialog({ member, onClose }: { member: TeamM
         {member.displayName} will need the new password next time they sign in. A device that's already signed in can keep working for up
         to an hour.
       </Text>
-    </TeamDialog>
+    </FormDialog>
   );
 }

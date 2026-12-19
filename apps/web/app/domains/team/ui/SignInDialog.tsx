@@ -1,10 +1,10 @@
 import type { TeamMember } from "@maple/schema";
 import { useSetUpSignIn } from "@maple/team";
 import { useState } from "react";
+import FormDialog from "~/lib/FormDialog";
 import { mayHaveWorked, readError } from "~/lib/readError";
 import CredentialsDialog from "./CredentialsDialog";
 import EmailField from "./EmailField";
-import TeamDialog from "./TeamDialog";
 import UsernameField from "./UsernameField";
 
 export default function SignInDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
@@ -26,7 +26,7 @@ export default function SignInDialog({ member, onClose }: { member: TeamMember; 
   }
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Set up sign-in for ${member.displayName}`}
       message={message}
       messageDetail={mayHaveWorked(setUp.error) ? "It may have worked. If the list shows a username, use Reset password." : undefined}
@@ -37,6 +37,6 @@ export default function SignInDialog({ member, onClose }: { member: TeamMember; 
     >
       <UsernameField value={username} error={fields.username} onValueChange={setUsername} />
       <EmailField value={email} error={fields.email} onValueChange={setEmail} />
-    </TeamDialog>
+    </FormDialog>
   );
 }

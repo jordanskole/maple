@@ -1,6 +1,6 @@
 import { Button, Code, Stack, Text } from "@chakra-ui/react";
 import { useRef } from "react";
-import { copyText } from "../hooks/copyText";
+import { copyText } from "./copyText";
 
 export type CopyResult = "copied" | "failed";
 

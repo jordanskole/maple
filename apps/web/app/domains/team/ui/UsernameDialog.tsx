@@ -1,8 +1,8 @@
 import type { TeamMember } from "@maple/schema";
 import { useSetUsername } from "@maple/team";
 import { useState } from "react";
+import FormDialog from "~/lib/FormDialog";
 import { readError } from "~/lib/readError";
-import TeamDialog from "./TeamDialog";
 import UsernameField from "./UsernameField";
 
 export default function UsernameDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
@@ -11,7 +11,7 @@ export default function UsernameDialog({ member, onClose }: { member: TeamMember
   const { message, fields } = readError(change.error, ["username"]);
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Change username for ${member.displayName}`}
       message={message}
       submitLabel="Save"
@@ -20,6 +20,6 @@ export default function UsernameDialog({ member, onClose }: { member: TeamMember
       onClose={onClose}
     >
       <UsernameField value={username} error={fields.username} onValueChange={setUsername} />
-    </TeamDialog>
+    </FormDialog>
   );
 }
