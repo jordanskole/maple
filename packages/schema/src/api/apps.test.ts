@@ -55,18 +55,28 @@ describe("RedirectUrlSchema", () => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(false);
   });
 
-  // The parser drops these, so an OAuth library that tidies the address would never match the one registered.
-  it.each(["https://a.example:443/cb", "https://a.example:443", "https://a.example:443?x=1", "http://localhost:80/cb", "http://[::1]:80/cb"])(
-    "refuses %s, whose port is its scheme's default, and says why",
-    (url) => {
-      expect(RedirectUrlSchema.safeParse(url).error?.issues.map((issue) => issue.message)).toEqual([
-        "Leave out the port: 443 is the default for https, and 80 for http",
-      ]);
-    },
-  );
+  // The parser rewrites these, so an OAuth library that tidies the address would never match the one registered.
+  it.each([
+    ["https://a.example:443/cb", "a.example", "a.example:443"],
+    ["https://a.example:443", "a.example", "a.example:443"],
+    ["https://a.example:443?x=1", "a.example", "a.example:443"],
+    ["http://localhost:80/cb", "localhost", "localhost:80"],
+    ["http://[::1]:80/cb", "[::1]", "[::1]:80"],
+    ["https://A.example/cb", "a.example", "A.example"],
+    ["https://127.1/cb", "127.0.0.1", "127.1"],
+    ["https://a.example:/cb", "a.example", "a.example:"],
+    ["http://localhost:08080/cb", "localhost:8080", "localhost:08080"],
+    ["http://LOCALHOST/cb", "localhost", "LOCALHOST"],
+  ])("refuses %s, and says how to write it", (url, kept, typed) => {
+    expect(RedirectUrlSchema.safeParse(url).error?.issues.map((issue) => issue.message)).toEqual([`Write the address with ${kept}, not ${typed}`]);
+  });
+
+  it("refuses port 0, and says why", () => {
+    expect(RedirectUrlSchema.safeParse("http://localhost:0/cb").error?.issues.map((issue) => issue.message)).toEqual(["Use a port other than 0"]);
+  });
 
   it("keeps a redirect URL exactly as typed", () => {
-    expect(RedirectUrlSchema.parse("https://A.example")).toBe("https://A.example");
+    expect(RedirectUrlSchema.parse("https://a.example/A/../b?x=%2f")).toBe("https://a.example/A/../b?x=%2f");
   });
 
   it("refuses one over 1024 characters", () => {
