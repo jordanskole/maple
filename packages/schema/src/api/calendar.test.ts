@@ -138,7 +138,14 @@ describe("AppointmentResponseSchema", () => {
     }
   });
 
-  it("requires savedBy", () => {
-    expect(AppointmentResponseSchema.safeParse({ appointment, members: [] }).success).toBe(false);
+  it("reads an answer without savedBy as both names null", () => {
+    const parsed = AppointmentResponseSchema.safeParse({ appointment, members: [] });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.savedBy).toEqual({ name: null, appName: null });
+  });
+
+  it("still refuses a malformed savedBy", () => {
+    expect(AppointmentResponseSchema.safeParse({ appointment, members: [], savedBy: { name: 5, appName: null } }).success).toBe(false);
+    expect(AppointmentResponseSchema.safeParse({ appointment, members: [], savedBy: { name: null } }).success).toBe(false);
   });
 });
