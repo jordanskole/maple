@@ -17,6 +17,12 @@ describe("RedirectUrlSchema", () => {
   it.each([
     "http://a.example/cb",
     "http://localhost.evil.example/cb",
+    // The parser rewrites these to a loopback host, but Cognito and the app's own request would use the text as typed.
+    "http://127.1/cb",
+    "http://0x7f.0.0.1/cb",
+    "http://2130706433/cb",
+    "http://LOCALHOST/cb",
+    "http://[0:0:0:0:0:0:0:1]/cb",
     "https://a.example/cb#x",
     "https://a.example/cb#",
     "https://u:p@a.example/cb",

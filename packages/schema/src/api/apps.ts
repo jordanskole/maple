@@ -12,6 +12,9 @@ const REPAIRED = /[\s\\\p{C}]/u;
 /** The scheme, two slashes and a host, with no `@`. The parser also accepts other shapes, such as `https:a.example`. */
 const PLAIN_START = /^https?:\/\/[^/?#@]+(?:[/?]|$)/;
 
+/** The host of a plain `http` address as typed, without its port. The parser rewrites hosts (`127.1`, `LOCALHOST`), so it can't say what was typed. */
+const HTTP_HOST = /^http:\/\/([^/?]+?)(?::\d*)?(?:[/?]|$)/;
+
 const parsed = (value: string) => {
   // `URL.canParse` is missing before Safari 17, and the web app's form uses this too.
   try {
@@ -32,7 +35,9 @@ export const RedirectUrlSchema = z
     if (REPAIRED.test(value) || value.includes("#") || !PLAIN_START.test(value)) return false;
     const url = parsed(value);
     if (url === null) return false;
-    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname));
+    if (url.protocol === "https:") return true;
+    const host = HTTP_HOST.exec(value)?.[1];
+    return host !== undefined && LOOPBACK_HOSTS.includes(host);
   }, "Use an https address, or http on localhost");
 export type RedirectUrl = z.infer<typeof RedirectUrlSchema>;
 
