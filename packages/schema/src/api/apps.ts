@@ -30,7 +30,8 @@ const parsed = (value: string) => {
  * Where an app may send a person back to. `https`, or `http` on the person's own machine, with no
  * fragment and no credentials. Redirects match by exact string, so the input is returned unchanged, and a host or port
  * that a URL parser would rewrite (`A.example`, `127.1`, `:080`, a default port) is refused: an OAuth library that
- * tidies the address would never match it. So is port 0, where nothing can listen.
+ * tidies the address would never match it. So is port 0, where nothing can listen. The path and query are taken as
+ * typed: apps differ in whether they send `https://a.example` or `https://a.example/`, and only the app knows which.
  */
 export const RedirectUrlSchema = z
   .string()

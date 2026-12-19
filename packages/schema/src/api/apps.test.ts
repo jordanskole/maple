@@ -64,6 +64,7 @@ describe("RedirectUrlSchema", () => {
     ["http://[::1]:80/cb", "[::1]", "[::1]:80"],
     ["https://A.example/cb", "a.example", "A.example"],
     ["https://127.1/cb", "127.0.0.1", "127.1"],
+    ["https://b\u00fccher.example/cb", "xn--bcher-kva.example", "b\u00fccher.example"],
     ["https://a.example:/cb", "a.example", "a.example:"],
     ["http://localhost:08080/cb", "localhost:8080", "localhost:08080"],
     ["http://LOCALHOST/cb", "localhost", "LOCALHOST"],
@@ -75,8 +76,8 @@ describe("RedirectUrlSchema", () => {
     expect(RedirectUrlSchema.safeParse("http://localhost:0/cb").error?.issues.map((issue) => issue.message)).toEqual(["Use a port other than 0"]);
   });
 
-  it("keeps a redirect URL exactly as typed", () => {
-    expect(RedirectUrlSchema.parse("https://a.example/A/../b?x=%2f")).toBe("https://a.example/A/../b?x=%2f");
+  it.each(["https://a.example", "https://a.example/", "https://a.example/A/../b?x=%2f"])("keeps the path and query of %s as typed", (url) => {
+    expect(RedirectUrlSchema.parse(url)).toBe(url);
   });
 
   it("refuses one over 1024 characters", () => {
