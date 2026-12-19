@@ -34,4 +34,9 @@ describe("Sidebar", () => {
     await renderSidebar(["create:message@self"]);
     expect(screen.queryByRole("link", { name: "Calendar" })).toBeNull();
   });
+
+  it("Apps appears to everyone", async () => {
+    await renderSidebar([]);
+    expect(screen.getByRole("link", { name: "Apps" }).getAttribute("href")).toBe("/apps");
+  });
 });

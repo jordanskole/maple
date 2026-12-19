@@ -58,7 +58,7 @@ export default function FormDialog({
           <Dialog.Content asChild ref={content}>
             <form onSubmit={submit}>
               <Dialog.Header>
-                <Dialog.Title>{title}</Dialog.Title>
+                <Dialog.Title overflowWrap="anywhere">{title}</Dialog.Title>
               </Dialog.Header>
               <Dialog.Body>
                 <Stack direction="column" gap="4">
