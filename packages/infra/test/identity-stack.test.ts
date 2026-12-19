@@ -44,7 +44,7 @@ describe("IdentityStack", () => {
     const client = Object.values(template.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
     expect(client.GenerateSecret ?? false).toBe(false);
     expect(client.AllowedOAuthFlows).toEqual(["code"]);
-    expect(client.AllowedOAuthScopes).toEqual(expect.arrayContaining(["openid", "profile"]));
+    expect([...client.AllowedOAuthScopes].sort()).toEqual(["openid", "profile"]);
     expect(client.EnableTokenRevocation).toBe(true);
     expect(client.RefreshTokenRotation).toMatchObject({ Feature: "ENABLED" });
     expect(client.CallbackURLs).toEqual(["http://localhost:3000/", "https://maple.example/"]);
@@ -60,14 +60,39 @@ describe("IdentityStack", () => {
   });
 
   it("wires a 5-second pre token generation trigger on Node 24 arm64", () => {
-    template.hasResourceProperties("AWS::Cognito::UserPool", {
-      LambdaConfig: Match.objectLike({ PreTokenGeneration: Match.anyValue() }),
-    });
     template.hasResourceProperties("AWS::Lambda::Function", {
       Timeout: 5,
       Runtime: "nodejs24.x",
       Architectures: ["arm64"],
       Environment: { Variables: Match.objectLike({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" }) },
+    });
+  });
+
+  it("runs the trigger on event version 2, so app tokens can carry the member", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      LambdaConfig: { PreTokenGenerationConfig: { LambdaVersion: "V2_0", LambdaArn: Match.anyValue() } },
+    });
+  });
+
+  it("lets Cognito invoke the trigger, from this pool only", () => {
+    const poolId = Object.keys(template.findResources("AWS::Cognito::UserPool"))[0]!;
+    const triggerId = Object.keys(template.findResources("AWS::Lambda::Function")).find((id) => id.startsWith("PreTokenGeneration"))!;
+    template.hasResourceProperties("AWS::Lambda::Permission", {
+      Action: "lambda:InvokeFunction",
+      Principal: "cognito-idp.amazonaws.com",
+      SourceArn: { "Fn::GetAtt": [poolId, "Arn"] },
+      FunctionName: { "Fn::GetAtt": [triggerId, "Arn"] },
+    });
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      LambdaConfig: { PreTokenGenerationConfig: { LambdaArn: { "Fn::GetAtt": [triggerId, "Arn"] } } },
+    });
+  });
+
+  it("has one resource server, maple, with the one scope api", () => {
+    template.resourceCountIs("AWS::Cognito::UserPoolResourceServer", 1);
+    template.hasResourceProperties("AWS::Cognito::UserPoolResourceServer", {
+      Identifier: "maple",
+      Scopes: [{ ScopeName: "api", ScopeDescription: Match.anyValue() }],
     });
   });
 

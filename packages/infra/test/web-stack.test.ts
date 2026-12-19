@@ -51,6 +51,16 @@ describe("WebStack", () => {
     });
   });
 
+  it("sends the security headers with every page, so another site can't frame the app", () => {
+    template.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: {
+        // AWS's managed SecurityHeadersPolicy, which includes X-Frame-Options: SAMEORIGIN.
+        DefaultCacheBehavior: Match.objectLike({ ResponseHeadersPolicyId: "67f7725c-6f97-4210-82d7-5512b31e9d03" }),
+        CacheBehaviors: Match.absent(),
+      },
+    });
+  });
+
   it("uploads hashed assets to cache for good, and pages to check every time", () => {
     const uploads = Object.values(template.findResources("Custom::CDKBucketDeployment")).map((r) => r.Properties);
     const files = (upload: (typeof uploads)[number]) =>
