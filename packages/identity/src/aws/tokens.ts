@@ -10,6 +10,7 @@ import {
   WaitPeriodNotYetEndedJwkError,
 } from "aws-jwt-verify/error";
 import { SimpleJwksCache } from "aws-jwt-verify/jwk";
+import { decomposeUnverifiedJwt } from "aws-jwt-verify/jwt";
 import { CLAIMS } from "./claims.js";
 
 /** Who a verified token speaks for. `clientId` is the app's, or null for the web app. */
@@ -71,6 +72,10 @@ export function cognitoTokenVerifier(options: {
 
     let payload;
     try {
+      // With one issuer configured the library looks for the token's key before it checks `iss`, and a
+      // key it can't find starts its 10 second wait. This early read only ever refuses: it never
+      // accepts. The library's own issuer check still runs below.
+      if (decomposeUnverifiedJwt(token).payload.iss !== issuer) return null;
       payload = await verifier.verify(token);
     } catch (error: unknown) {
       // Rethrown as it is: the library's errors never hold the token (it is only added on request).

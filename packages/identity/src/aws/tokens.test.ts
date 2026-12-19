@@ -104,7 +104,7 @@ describe("cognitoTokenVerifier", () => {
     ["an empty maple:memberId", () => bearer(sign({ ...accessClaims(), "maple:memberId": "" }))],
     ["a maple:memberId that isn't text", () => bearer(sign({ ...accessClaims(), "maple:memberId": 7 }))],
     ["an access token with an empty client_id", () => bearer(sign({ ...accessClaims(""), client_id: "" }))],
-    ["a token whose use is neither id nor access, naming the web client", () => bearer(sign({ ...accessClaims(), token_use: "refresh", client_id: APP_CLIENT }))],
+    ["a token whose use is neither id nor access, from an app", () => bearer(sign({ ...accessClaims(), token_use: "refresh", client_id: APP_CLIENT }))],
     ["the pool's second, global-format issuer", () => bearer(sign({ ...idClaims(), iss: GLOBAL_ISSUER }))],
     ["a token that is neither ID nor access", () => bearer(sign({ ...idClaims(), token_use: "refresh" }))],
   ];
@@ -113,10 +113,20 @@ describe("cognitoTokenVerifier", () => {
     expect(await verify(header())).toBeNull();
   });
 
-  it("fetches nothing beyond its own JWKS address for a token naming the second issuer", async () => {
+  it("fetches nothing for a token naming the second issuer", async () => {
     const { verify, fetchKeys } = setUp();
     expect(await verify(bearer(sign({ ...idClaims(), iss: GLOBAL_ISSUER })))).toBeNull();
-    expect(fetchKeys.mock.calls.map(([uri]) => uri)).toEqual([`${ISSUER}/.well-known/jwks.json`]);
+    expect(fetchKeys).not.toHaveBeenCalled();
+  });
+
+  it("answers null, fetching nothing, for a foreign issuer with a key id of its own, again and again", async () => {
+    const { verify, fetchKeys } = setUp();
+    const foreign = bearer(
+      sign({ ...idClaims(), iss: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_Other" }, { kid: "foreign-key" }),
+    );
+    expect(await verify(foreign)).toBeNull();
+    expect(await verify(foreign)).toBeNull();
+    expect(fetchKeys).not.toHaveBeenCalled();
   });
 
   it("refuses a malformed pool id when it is created, not on the first request", () => {
