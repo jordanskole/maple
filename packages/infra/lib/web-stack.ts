@@ -23,18 +23,20 @@ export type WebStackProps = StackProps & {
 const SHELL = "/_shell.html";
 
 /**
- * Runs on every request, before the cache. Sends any other host (`www`) to the domain, and serves the shell for page
- * addresses. A missing file (a last segment with a dot) stays an error instead of answering with HTML.
+ * Runs on every request, before the cache. Sends any other host (`www`) to the domain with the path and query it came with,
+ * and serves the shell for page addresses. The query is `rawQueryString()` (runtime 2.0), which is unaltered: an app
+ * refuses an answer whose `state` changed on the way. A missing file (a last segment with a dot) stays an error instead of answering with HTML.
  */
 export function viewerRequestCode(domain: string): string {
   return `
 function handler(event) {
   var request = event.request;
   if (request.headers.host.value !== ${JSON.stringify(domain)}) {
+    var query = request.rawQueryString(); // undefined when the address has no "?"
     return {
       statusCode: 301,
       statusDescription: "Moved Permanently",
-      headers: { location: { value: ${JSON.stringify(`https://${domain}`)} + request.uri } },
+      headers: { location: { value: ${JSON.stringify(`https://${domain}`)} + request.uri + (query === undefined ? "" : "?" + query) } },
     };
   }
   if (request.uri.split("/").pop().indexOf(".") === -1) request.uri = ${JSON.stringify(SHELL)};

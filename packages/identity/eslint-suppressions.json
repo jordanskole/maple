@@ -6,7 +6,7 @@
   },
   "src/cognito-provider.ts": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   }
 }

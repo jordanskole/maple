@@ -119,7 +119,9 @@ describe("WebStack", () => {
 
 describe("the viewer request function", () => {
   const handler = new Function(`${viewerRequestCode("maple.example")}; return handler;`)();
-  const run = (uri: string, host = "maple.example") => handler({ request: { uri, headers: { host: { value: host } } } });
+  /** `query` is what CloudFront's `rawQueryString()` gives: undefined with no `?` in the address. */
+  const run = (uri: string, host = "maple.example", query?: string) =>
+    handler({ request: { uri, headers: { host: { value: host } }, rawQueryString: () => query } });
 
   it.each(["/", "/team", "/automations/new", "/team/"])("serves the shell for %s", (uri) => {
     expect(run(uri).uri).toBe("/_shell.html");
@@ -131,6 +133,20 @@ describe("the viewer request function", () => {
     const response = run("/team", "www.maple.example");
     expect(response.statusCode).toBe(301);
     expect(response.headers.location.value).toBe("https://maple.example/team");
+  });
+  it.each([
+    ["an app's request", "response_type=code&client_id=abc&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Fcb&state=a%2Bb%2Fc%3D%3D%20%26+1e3"],
+    ["a repeated key, in its order", "a=1&b=2&a=3"],
+    ["an empty value, and a key with none", "state=&flag&x=1"],
+    ["nothing after the question mark", ""],
+    ["text that looks like another address", "@evil.example//evil.example?x=https://evil.example"],
+  ])("keeps the query as it was sent when it redirects www: %s", (_name, query) => {
+    const { location } = run("/connect", "www.maple.example", query).headers;
+    expect(location.value).toBe(`https://maple.example/connect?${query}`);
+    expect(new URL(location.value).host).toBe("maple.example");
+  });
+  it("is on the runtime that has rawQueryString()", () => {
+    template.hasResourceProperties("AWS::CloudFront::Function", { FunctionConfig: { Runtime: "cloudfront-js-2.0" } });
   });
 });
 

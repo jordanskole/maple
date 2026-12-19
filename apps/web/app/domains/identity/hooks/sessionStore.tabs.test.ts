@@ -36,7 +36,7 @@ function cognitoTab(): Tab {
         signinSilent: async () => user,
         removeUser: async () => void (user = null),
       },
-      location: { href: "http://localhost:3000/", assign: () => {} },
+      location: { href: "http://localhost:3000/", assign: () => {}, replace: () => {} },
       history: { replaceState: () => {} },
       lock: (run) => run(),
     }),
