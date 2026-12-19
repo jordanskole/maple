@@ -1,7 +1,7 @@
 # Connected apps design
 
 - **Date:** 2026-12-18
-- **Status:** draft, waiting for Jordan's approval
+- **Status:** approved by Jordan (2026-12-18)
 - **Builds on:** `2026-12-09-cognito-identity-design.md`, `2026-12-11-team-management-design.md`, ADR 0003
 - **Follow-up, in its own repo:** hearth connects to maple and publishes its appointments
 
