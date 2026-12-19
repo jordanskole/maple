@@ -41,6 +41,12 @@ const webClientId = () => Object.keys(identityTemplate.findResources("AWS::Cogni
 const idOf = (type: string) => Object.keys(identityTemplate.findResources(type))[0]!;
 const runnerId = (type: string, name: string) => Object.keys(runnerTemplate.findResources(type)).find((id) => id.startsWith(name))!;
 
+/** A function's environment without the two ids every API function has (checked on their own). */
+function withoutTokenCheck(name: string) {
+  const { USER_POOL_ID, WEB_CLIENT_ID, ...rest } = fn(name).Environment.Variables;
+  return rest;
+}
+
 const readsTheDatabaseUrl = [
   {
     actions: ["ssm:GetParameter"],
@@ -228,18 +234,16 @@ describe("ApiStack", () => {
     expect(rest).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
 
     expect(imported(WEB_CLIENT_ID)).toEqual({ Ref: webClientId() });
-    const { DATASETS_BUCKET, USER_POOL_ID: pool, WEB_CLIENT_ID: client, ...others } = fn("Runs").Environment.Variables;
+    const { DATASETS_BUCKET, ...others } = withoutTokenCheck("Runs");
     expect(fn("Runs")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
     expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
-    expect([pool, client]).not.toContain(undefined);
     expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 
   it("runs the chat function like the run log's", () => {
-    const { DATASETS_BUCKET, USER_POOL_ID: pool, WEB_CLIENT_ID: client, ...others } = fn("Chat").Environment.Variables;
+    const { DATASETS_BUCKET, ...others } = withoutTokenCheck("Chat");
     expect(fn("Chat")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
     expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
-    expect([pool, client]).not.toContain(undefined);
     expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 

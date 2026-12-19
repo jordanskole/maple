@@ -44,7 +44,7 @@ describe("IdentityStack", () => {
     const client = Object.values(template.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
     expect(client.GenerateSecret ?? false).toBe(false);
     expect(client.AllowedOAuthFlows).toEqual(["code"]);
-    expect(client.AllowedOAuthScopes).toEqual(expect.arrayContaining(["openid", "profile"]));
+    expect([...client.AllowedOAuthScopes].sort()).toEqual(["openid", "profile"]);
     expect(client.EnableTokenRevocation).toBe(true);
     expect(client.RefreshTokenRotation).toMatchObject({ Feature: "ENABLED" });
     expect(client.CallbackURLs).toEqual(["http://localhost:3000/", "https://maple.example/"]);
@@ -75,10 +75,16 @@ describe("IdentityStack", () => {
   });
 
   it("lets Cognito invoke the trigger, from this pool only", () => {
+    const poolId = Object.keys(template.findResources("AWS::Cognito::UserPool"))[0]!;
+    const triggerId = Object.keys(template.findResources("AWS::Lambda::Function")).find((id) => id.startsWith("PreTokenGeneration"))!;
     template.hasResourceProperties("AWS::Lambda::Permission", {
       Action: "lambda:InvokeFunction",
       Principal: "cognito-idp.amazonaws.com",
-      SourceArn: Match.anyValue(),
+      SourceArn: { "Fn::GetAtt": [poolId, "Arn"] },
+      FunctionName: { "Fn::GetAtt": [triggerId, "Arn"] },
+    });
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      LambdaConfig: { PreTokenGenerationConfig: { LambdaArn: { "Fn::GetAtt": [triggerId, "Arn"] } } },
     });
   });
 
