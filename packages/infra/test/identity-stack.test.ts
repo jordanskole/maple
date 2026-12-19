@@ -60,14 +60,33 @@ describe("IdentityStack", () => {
   });
 
   it("wires a 5-second pre token generation trigger on Node 24 arm64", () => {
-    template.hasResourceProperties("AWS::Cognito::UserPool", {
-      LambdaConfig: Match.objectLike({ PreTokenGeneration: Match.anyValue() }),
-    });
     template.hasResourceProperties("AWS::Lambda::Function", {
       Timeout: 5,
       Runtime: "nodejs24.x",
       Architectures: ["arm64"],
       Environment: { Variables: Match.objectLike({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" }) },
+    });
+  });
+
+  it("runs the trigger on event version 2, so app tokens can carry the member", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      LambdaConfig: { PreTokenGenerationConfig: { LambdaVersion: "V2_0", LambdaArn: Match.anyValue() } },
+    });
+  });
+
+  it("lets Cognito invoke the trigger, from this pool only", () => {
+    template.hasResourceProperties("AWS::Lambda::Permission", {
+      Action: "lambda:InvokeFunction",
+      Principal: "cognito-idp.amazonaws.com",
+      SourceArn: Match.anyValue(),
+    });
+  });
+
+  it("has one resource server, maple, with the one scope api", () => {
+    template.resourceCountIs("AWS::Cognito::UserPoolResourceServer", 1);
+    template.hasResourceProperties("AWS::Cognito::UserPoolResourceServer", {
+      Identifier: "maple",
+      Scopes: [{ ScopeName: "api", ScopeDescription: Match.anyValue() }],
     });
   });
 

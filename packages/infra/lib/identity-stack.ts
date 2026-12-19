@@ -48,11 +48,19 @@ export class IdentityStack extends Stack {
       signInAliases: { username: true, preferredUsername: true, email: true },
       signInCaseSensitive: false,
       accountRecovery: cognito.AccountRecovery.NONE,
-      lambdaTriggers: { preTokenGeneration: trigger },
       // Retired: added for Matrix sign-in, which was dropped. Cognito can never remove a
       // custom attribute, so a deploy that leaves it out fails. Nothing reads or writes it.
       customAttributes: { matrix_name: new cognito.StringAttribute({ mutable: true, maxLen: 64 }) },
       removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    // Event version 2 puts the member into access tokens too, which is all a connected app gets (it has no ID token).
+    pool.addTrigger(cognito.UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, trigger, cognito.LambdaVersion.V2_0);
+
+    // The one scope (`maple/api`) every connected app's client asks for. The web client doesn't use it.
+    pool.addResourceServer("MapleApi", {
+      identifier: "maple",
+      scopes: [new cognito.ResourceServerScope({ scopeName: "api", scopeDescription: "Act in Maple for a person who allowed the app" })],
     });
 
     const domain = pool.addDomain("Domain", {

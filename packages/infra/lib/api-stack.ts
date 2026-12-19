@@ -48,6 +48,9 @@ export class ApiStack extends Stack {
       throw new Error(`apiCertificateArn must be a certificate in ${this.region}, got "${props.domain.certificateArn}"`);
     }
 
+    // Every Lambda checks tokens itself (`apps/functions/src/shared/lambda.ts`): without both ids each request is a 500.
+    const tokenCheck = { USER_POOL_ID: props.userPool.userPoolId, WEB_CLIENT_ID: props.webClient.userPoolClientId };
+
     const { datasets, starter, scheduleGroup, schedulerRole } = props.runner;
 
     const team = new NodejsFunction(this, "Team", {
@@ -61,7 +64,7 @@ export class ApiStack extends Stack {
         removalPolicy: RemovalPolicy.DESTROY,
       }),
       environment: {
-        USER_POOL_ID: props.userPool.userPoolId,
+        ...tokenCheck,
         DATABASE_URL_PARAMETER,
         SCHEDULE_GROUP: scheduleGroup.scheduleGroupName,
         STARTER_ARN: starter.functionArn,
@@ -85,7 +88,7 @@ export class ApiStack extends Stack {
     );
     // "Run now".
     team.addToRolePolicy(new iam.PolicyStatement({ actions: ["lambda:InvokeFunction"], resources: [starter.functionArn] }));
-    // One action for each call in `cognitoAccountStore` (@maple/identity/aws), on this pool only.
+    // One action for each call in `cognitoAccountStore` and `cognitoAppClientStore` (@maple/identity/aws), on this pool only.
     team.addToRolePolicy(
       new iam.PolicyStatement({
         actions: [
@@ -96,6 +99,9 @@ export class ApiStack extends Stack {
           "cognito-idp:AdminDisableUser",
           "cognito-idp:AdminEnableUser",
           "cognito-idp:AdminUserGlobalSignOut",
+          "cognito-idp:CreateUserPoolClient",
+          "cognito-idp:DeleteUserPoolClient",
+          "cognito-idp:CreateManagedLoginBranding",
         ],
         resources: [props.userPool.userPoolArn],
       }),
@@ -114,7 +120,7 @@ export class ApiStack extends Stack {
           retention: logs.RetentionDays.ONE_WEEK,
           removalPolicy: RemovalPolicy.DESTROY,
         }),
-        environment: { DATABASE_URL_PARAMETER, DATASETS_BUCKET: datasets.bucketName },
+        environment: { ...tokenCheck, DATABASE_URL_PARAMETER, DATASETS_BUCKET: datasets.bucketName },
       });
       readDatabaseUrlStatements(this).forEach((statement) => fn.addToRolePolicy(statement));
       fn.addToRolePolicy(

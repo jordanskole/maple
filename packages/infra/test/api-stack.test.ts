@@ -37,6 +37,7 @@ function imported(value: { "Fn::ImportValue": string }): unknown {
   const output = [identityTemplate, runnerTemplate].flatMap((t) => Object.values(t.findOutputs("*"))).find((o) => o.Export?.Name === value["Fn::ImportValue"]);
   return output?.Value;
 }
+const webClientId = () => Object.keys(identityTemplate.findResources("AWS::Cognito::UserPoolClient"))[0]!;
 const idOf = (type: string) => Object.keys(identityTemplate.findResources(type))[0]!;
 const runnerId = (type: string, name: string) => Object.keys(runnerTemplate.findResources(type)).find((id) => id.startsWith(name))!;
 
@@ -123,8 +124,12 @@ describe("ApiStack", () => {
         "cognito-idp:AdminSetUserPassword",
         "cognito-idp:AdminUpdateUserAttributes",
         "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:CreateManagedLoginBranding",
+        "cognito-idp:CreateUserPoolClient",
+        "cognito-idp:DeleteUserPoolClient",
         "cognito-idp:ListUsers",
       ]);
+      expect(Object.keys(cognito!.resource as object)).toEqual(["Fn::ImportValue"]);
       expect(imported(cognito!.resource as never)).toEqual({ "Fn::GetAtt": [idOf("AWS::Cognito::UserPool"), "Arn"] });
     });
 
@@ -151,6 +156,20 @@ describe("ApiStack", () => {
       expect(invoke!.actions).toEqual(["lambda:InvokeFunction"]);
       expect(imported(invoke!.resource as never)).toEqual({ "Fn::GetAtt": [runnerId("AWS::Lambda::Function", "Starter"), "Arn"] });
     });
+  });
+
+  it("tells the team, run log and chat functions which pool and web client to trust", () => {
+    for (const name of ["Team", "Runs", "Chat"]) {
+      const { USER_POOL_ID, WEB_CLIENT_ID } = fn(name).Environment.Variables;
+      expect(imported(USER_POOL_ID)).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
+      expect(imported(WEB_CLIENT_ID)).toEqual({ Ref: webClientId() });
+    }
+  });
+
+  it("lets only the team function change Cognito's app clients", () => {
+    for (const name of ["Runs", "Chat"]) {
+      expect(statementsFor(template, name).flatMap(({ actions }) => actions).filter((action) => action.startsWith("cognito-idp:"))).toEqual([]);
+    }
   });
 
   it("lets the run log's function only read the database URL and the run records", () => {
@@ -201,23 +220,26 @@ describe("ApiStack", () => {
   });
 
   it("runs on Node 24 arm64, with only ids and names in the environment", () => {
-    const { USER_POOL_ID, SCHEDULE_GROUP, STARTER_ARN, SCHEDULER_ROLE_ARN, ...rest } = fn("Team").Environment.Variables;
+    const { USER_POOL_ID, WEB_CLIENT_ID, SCHEDULE_GROUP, STARTER_ARN, SCHEDULER_ROLE_ARN, ...rest } = fn("Team").Environment.Variables;
     expect(fn("Team")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 512, Timeout: 15 });
     expect(imported(USER_POOL_ID)).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
     expect(SCHEDULE_GROUP).toEqual(expect.any(String));
     expect([STARTER_ARN, SCHEDULER_ROLE_ARN].map(imported)).not.toContain(undefined);
     expect(rest).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
 
-    const { DATASETS_BUCKET, ...others } = fn("Runs").Environment.Variables;
+    expect(imported(WEB_CLIENT_ID)).toEqual({ Ref: webClientId() });
+    const { DATASETS_BUCKET, USER_POOL_ID: pool, WEB_CLIENT_ID: client, ...others } = fn("Runs").Environment.Variables;
     expect(fn("Runs")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
     expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
+    expect([pool, client]).not.toContain(undefined);
     expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 
   it("runs the chat function like the run log's", () => {
-    const { DATASETS_BUCKET, ...others } = fn("Chat").Environment.Variables;
+    const { DATASETS_BUCKET, USER_POOL_ID: pool, WEB_CLIENT_ID: client, ...others } = fn("Chat").Environment.Variables;
     expect(fn("Chat")).toMatchObject({ Runtime: "nodejs24.x", Architectures: ["arm64"], MemorySize: 1024, Timeout: 25 });
     expect(imported(DATASETS_BUCKET)).toEqual({ Ref: runnerId("AWS::S3::Bucket", "Datasets") });
+    expect([pool, client]).not.toContain(undefined);
     expect(others).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
   });
 
