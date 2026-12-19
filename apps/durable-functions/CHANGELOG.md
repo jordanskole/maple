@@ -1,5 +1,24 @@
 # @maple/durable-functions
 
+## 0.13.0
+
+### Minor Changes
+
+- e6edb90: feat: "Wait until" pauses an automation until a time of day on the days you choose, such as Tuesday or Thursday at 5:00 PM
+
+### Patch Changes
+
+- f1cf7fd: test: suites that use the database take turns, so they can't abort each other's transactions
+- 12cdb5f: fix: stop a run that is waiting when its automation is switched off
+- Updated dependencies [e6edb90]
+- Updated dependencies [f1cf7fd]
+- Updated dependencies [f1f6e05]
+  - @maple/library@0.13.0
+  - @maple/prisma@0.13.0
+  - @maple/chat@0.13.0
+  - @maple/datasets@0.13.0
+  - @maple/schema@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

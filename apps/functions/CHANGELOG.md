@@ -1,5 +1,22 @@
 # @maple/functions
 
+## 0.13.0
+
+### Patch Changes
+
+- f1cf7fd: test: suites that use the database take turns, so they can't abort each other's transactions
+- Updated dependencies [e6edb90]
+- Updated dependencies [f1cf7fd]
+- Updated dependencies [12cdb5f]
+- Updated dependencies [f1f6e05]
+  - @maple/library@0.13.0
+  - @maple/durable-functions@0.13.0
+  - @maple/prisma@0.13.0
+  - @maple/chat@0.13.0
+  - @maple/identity@0.13.0
+  - @maple/datasets@0.13.0
+  - @maple/schema@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
