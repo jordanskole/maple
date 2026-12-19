@@ -83,7 +83,8 @@ function AppRequest({ request, cognitoDomain }: { request: ConnectRequest; cogni
   function onAllow() {
     if (answered.current) return;
     answered.current = true;
-    // These run only while this page still shows, so nobody is sent on after the session has changed.
+    // These run only while this page still shows, so nobody is sent on after the session has changed. A check that fails
+    // meanwhile doesn't stop them: the API checks the app again when it is allowed, so its yes is the newer answer.
     allow.mutate(
       { id },
       {
