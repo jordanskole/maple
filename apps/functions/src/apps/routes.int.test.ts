@@ -303,7 +303,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the apps API (local Postgres)", () =
       const res = await t.allow(t.home.kidId, app.id); // a kid holds only one of the two
       expect(res.status).toBe(200);
       const allowed = ConnectedAppSchema.parse(await res.json());
-      expect(allowed).toMatchObject({ id: app.id, name: "Planner", scopes: [...APP_SCOPES], lastUsedAt: null });
+      expect(allowed).toMatchObject({ id: app.id, name: "Planner", scopes: [READ], lastUsedAt: null });
       expect(await t.connected(t.home.kidId)).toEqual([allowed]);
       expect((await findGrant(prisma, app.clientId, t.home.kidId))?.scopes).toEqual([...APP_SCOPES]);
     });
@@ -353,6 +353,18 @@ describe.skipIf(!process.env.DATABASE_URL)("the apps API (local Postgres)", () =
     await t.allow(t.home.parentId, other.id);
     expect((await t.connected(t.home.kidId)).map((app) => app.id)).toEqual([planner.id]);
     expect((await t.connected(t.home.parentId)).map((app) => app.id)).toEqual([other.id]);
+  });
+
+  it("shows what a connected app can do for this person now", async () => {
+    const t = await setUp();
+    const app = await t.registered();
+    for (const id of [t.home.kidId, t.home.parentId]) await t.allow(id, app.id);
+    const scopes = async (as: string) => (await t.connected(as)).map((connected) => connected.scopes);
+    expect(await scopes(t.home.kidId)).toEqual([[READ]]);
+    expect(await scopes(t.home.parentId)).toEqual([[...APP_SCOPES]]);
+    // Still listed with nothing left to do, so it can be disconnected.
+    await prisma.memberRole.deleteMany({ where: { memberId: t.home.kidId } });
+    expect(await scopes(t.home.kidId)).toEqual([[]]);
   });
 
   describe("disconnecting", () => {

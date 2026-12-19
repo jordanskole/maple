@@ -53,11 +53,12 @@ function toRegisteredApp(app: AppRow & { registeredBy: string | null; people: nu
   };
 }
 
-function toConnectedApp(app: ConnectedAppRow): ConnectedApp {
+/** `scopes` is what the app can do for this person now, which may be less than their grant holds. */
+function toConnectedApp(app: ConnectedAppRow, permissions: readonly string[]): ConnectedApp {
   return {
     id: app.id,
     name: app.name,
-    scopes: app.scopes,
+    scopes: appPermissions(app.scopes, permissions),
     allowedAt: app.grantedAt.toISOString(),
     lastUsedAt: app.lastUsedAt?.toISOString() ?? null,
   };
@@ -132,7 +133,8 @@ export async function removeHouseholdApp(deps: AppsDeps, caller: Caller, id: str
 // ---- A person's own apps ----
 
 export async function listCallersApps(deps: AppsDeps, caller: Caller): Promise<ConnectedAppsResponse> {
-  return { apps: (await listConnectedApps(deps.prisma, caller.id)).map(toConnectedApp) };
+  const apps = await listConnectedApps(deps.prisma, caller.id);
+  return { apps: apps.map((app) => toConnectedApp(app, caller.permissions)) };
 }
 
 /** What the Allow page shows. The address must be exactly one the app registered, because the page sends people there. */
@@ -162,7 +164,8 @@ export async function allowForCaller(deps: AppsDeps, caller: Caller, id: string)
       throw new ApiError("FORBIDDEN", "You don't have any of the permissions this app asks for.");
     }
     await allowApp(tx, { appId: app.id, memberId: current.id, scopes: app.scopes });
-    return toConnectedApp((await listConnectedApps(tx, current.id)).find((connected) => connected.id === app.id)!);
+    const allowed = (await listConnectedApps(tx, current.id)).find((connected) => connected.id === app.id)!;
+    return toConnectedApp(allowed, current.permissions);
   });
 }
 
