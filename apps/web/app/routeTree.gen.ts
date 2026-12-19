@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LayoutRouteImport } from './routes/_layout'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as LayoutIndexRouteImport } from './routes/_layout.index'
 import { Route as LayoutCalendarRouteImport } from './routes/_layout.calendar'
 import { Route as LayoutChatRouteImport } from './routes/_layout.chat'
@@ -22,6 +23,11 @@ import { Route as LayoutChatRoomIdRouteImport } from './routes/_layout.chat.$roo
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
@@ -72,6 +78,7 @@ const LayoutChatRoomIdRoute = LayoutChatRoomIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
+  '/connect': typeof ConnectRoute
   '/calendar': typeof LayoutCalendarRoute
   '/chat': typeof LayoutChatRouteWithChildren
   '/team': typeof LayoutTeamRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/chat/': typeof LayoutChatIndexRoute
 }
 export interface FileRoutesByTo {
+  '/connect': typeof ConnectRoute
   '/calendar': typeof LayoutCalendarRoute
   '/team': typeof LayoutTeamRoute
   '/': typeof LayoutIndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
+  '/connect': typeof ConnectRoute
   '/_layout/calendar': typeof LayoutCalendarRoute
   '/_layout/chat': typeof LayoutChatRouteWithChildren
   '/_layout/team': typeof LayoutTeamRoute
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/connect'
     | '/calendar'
     | '/chat'
     | '/team'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/chat/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/connect'
     | '/calendar'
     | '/team'
     | '/'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_layout'
+    | '/connect'
     | '/_layout/calendar'
     | '/_layout/chat'
     | '/_layout/team'
@@ -142,6 +154,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   LayoutRoute: typeof LayoutRouteWithChildren
+  ConnectRoute: typeof ConnectRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -151,6 +164,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof LayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_layout/': {
@@ -258,6 +278,7 @@ const LayoutRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   LayoutRoute: LayoutRouteWithChildren,
+  ConnectRoute: ConnectRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

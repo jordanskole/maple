@@ -18,7 +18,7 @@ npm run lint       # eslint .
 
 ```
 app/
-  routes/            file-based routes; every page nests under the pathless _layout.tsx
+  routes/            file-based routes; every page nests under the pathless _layout.tsx, except connect.tsx
     __root.tsx       ChakraProvider → ColorModeProvider → QueryClientProvider → SessionProvider
   routeTree.gen.ts   generated; do not edit
   router.tsx         getRouter()
@@ -28,7 +28,7 @@ app/
 
 To add a page: create `routes/_layout.<name>.tsx`, compose domain components in it, and add a link in the `menu` domain. If the page is for some people only, wrap it in `RequirePermission` and show the link with the same permission, as Team does.
 
-Data from our API goes through TanStack Query hooks (the `@maple/team` package, or a domain's own `hooks/` as in `automations`) that are given the session's API client in `routes/_layout.tsx`. Never call `/v1` with a bare `fetch`: the client adds who is asking and handles a session that has ended.
+Data from our API goes through TanStack Query hooks (the `@maple/team` package, or a domain's own `hooks/` as in `automations`) that are given the session's API client in `routes/_layout.tsx` (or in `routes/connect.tsx`, the Allow page an app sends people to, which has no app shell). Never call `/v1` with a bare `fetch`: the client adds who is asking and handles a session that has ended.
 
 ## UI rules
 
