@@ -9,8 +9,13 @@ const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
  * exact string, so a repaired one would be registered and then never match.
  */
 const REPAIRED = /[\s\\\p{C}]/u;
-/** The scheme, two slashes and a host, with no `@`. The parser also accepts other shapes, such as `https:a.example`. */
-const PLAIN_START = /^https?:\/\/[^/?#@]+(?:[/?]|$)/;
+/**
+ * The scheme, two slashes, then the host and port as typed, with no `@`. The parser also accepts other shapes, such as
+ * `https:a.example`.
+ */
+const TYPED_HOST = /^https?:\/\/([^/?#@]+)(?:[/?]|$)/;
+
+const NOT_ALLOWED = "Use an https address, or http on localhost";
 
 const parsed = (value: string) => {
   // `URL.canParse` is missing before Safari 17, and the web app's form uses this too.
@@ -23,17 +28,23 @@ const parsed = (value: string) => {
 
 /**
  * Where an app may send a person back to. `https`, or `http` on the person's own machine, with no
- * fragment and no credentials. Redirects match by exact string, so the input is returned unchanged.
+ * fragment and no credentials. Redirects match by exact string, so the input is returned unchanged, and a host or port
+ * that a URL parser would rewrite (`A.example`, `127.1`, `:080`, a default port) is refused: an OAuth library that
+ * tidies the address would never match it. So is port 0, where nothing can listen. The path and query are taken as
+ * typed: apps differ in whether they send `https://a.example` or `https://a.example/`, and only the app knows which.
  */
 export const RedirectUrlSchema = z
   .string()
   .max(1024, "Use 1024 characters or fewer")
-  .refine((value) => {
-    if (REPAIRED.test(value) || value.includes("#") || !PLAIN_START.test(value)) return false;
+  .superRefine((value, ctx) => {
+    const refuse = (message: string) => ctx.addIssue({ code: "custom", message });
+    const typed = TYPED_HOST.exec(value)?.[1];
     const url = parsed(value);
-    if (url === null) return false;
-    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname));
-  }, "Use an https address, or http on localhost");
+    if (typed === undefined || url === null || REPAIRED.test(value) || value.includes("#")) return refuse(NOT_ALLOWED);
+    if (url.protocol === "http:" && !LOOPBACK_HOSTS.includes(url.hostname)) return refuse(NOT_ALLOWED);
+    if (url.port === "0") return refuse("Use a port other than 0");
+    if (typed !== url.host) return refuse(`Write the address with ${url.host}, not ${typed}`);
+  });
 export type RedirectUrl = z.infer<typeof RedirectUrlSchema>;
 
 const AppScopeSchema = z.enum(APP_SCOPES);

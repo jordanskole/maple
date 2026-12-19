@@ -121,7 +121,7 @@ it("never lets apps manage people, roles, apps or the household", () => {
 // api/apps.test.ts
 it.each(["https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb"])("accepts %s", …success true);
 it.each(["http://a.example/cb", "http://localhost.evil.example/cb", "https://a.example/cb#x", "https://u:p@a.example/cb", "myapp://cb", "javascript:alert(1)", "/cb", ""])("refuses %s", …success false);
-it("keeps a redirect URL exactly as typed", () => expect(RedirectUrlSchema.parse("https://A.example")).toBe("https://A.example"));
+it("keeps a redirect URL exactly as typed", () => expect(RedirectUrlSchema.parse("https://a.example")).toBe("https://a.example"));
 it("refuses no scopes, repeated scopes, and a scope apps may not have", …three safeParse calls, success false);
 ```
 

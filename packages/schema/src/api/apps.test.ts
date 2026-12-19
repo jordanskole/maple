@@ -10,13 +10,29 @@ import {
 } from "./apps.js";
 
 describe("RedirectUrlSchema", () => {
-  it.each(["https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb"])("accepts %s", (url) => {
+  it.each([
+    "https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb",
+    // Not the scheme's own default, so the parser keeps them.
+    "https://a.example:80/cb", "http://localhost:443/cb", "https://a.example:4430/cb", "http://localhost:8080/cb", "https://a.example/cb:443",
+  ])("accepts %s", (url) => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(true);
   });
 
   it.each([
     "http://a.example/cb",
     "http://localhost.evil.example/cb",
+    // The parser rewrites these to a loopback host, but Cognito and the app's own request would use the text as typed.
+    "http://127.1/cb",
+    "http://0x7f.0.0.1/cb",
+    "http://2130706433/cb",
+    "http://LOCALHOST/cb",
+    "http://[0:0:0:0:0:0:0:1]/cb",
+    // The parser drops an empty port and leading zeros, so the address would be registered and never match.
+    "http://localhost:/cb",
+    "http://localhost:080/cb",
+    "https://a.example:/cb",
+    "https://a.example:080/cb",
+    "http://localhost:0/cb", // nothing can listen there
     "https://a.example/cb#x",
     "https://a.example/cb#",
     "https://u:p@a.example/cb",
@@ -39,8 +55,29 @@ describe("RedirectUrlSchema", () => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(false);
   });
 
-  it("keeps a redirect URL exactly as typed", () => {
-    expect(RedirectUrlSchema.parse("https://A.example")).toBe("https://A.example");
+  // The parser rewrites these, so an OAuth library that tidies the address would never match the one registered.
+  it.each([
+    ["https://a.example:443/cb", "a.example", "a.example:443"],
+    ["https://a.example:443", "a.example", "a.example:443"],
+    ["https://a.example:443?x=1", "a.example", "a.example:443"],
+    ["http://localhost:80/cb", "localhost", "localhost:80"],
+    ["http://[::1]:80/cb", "[::1]", "[::1]:80"],
+    ["https://A.example/cb", "a.example", "A.example"],
+    ["https://127.1/cb", "127.0.0.1", "127.1"],
+    ["https://b\u00fccher.example/cb", "xn--bcher-kva.example", "b\u00fccher.example"],
+    ["https://a.example:/cb", "a.example", "a.example:"],
+    ["http://localhost:08080/cb", "localhost:8080", "localhost:08080"],
+    ["http://LOCALHOST/cb", "localhost", "LOCALHOST"],
+  ])("refuses %s, and says how to write it", (url, kept, typed) => {
+    expect(RedirectUrlSchema.safeParse(url).error?.issues.map((issue) => issue.message)).toEqual([`Write the address with ${kept}, not ${typed}`]);
+  });
+
+  it("refuses port 0, and says why", () => {
+    expect(RedirectUrlSchema.safeParse("http://localhost:0/cb").error?.issues.map((issue) => issue.message)).toEqual(["Use a port other than 0"]);
+  });
+
+  it.each(["https://a.example", "https://a.example/", "https://a.example/A/../b?x=%2f"])("keeps the path and query of %s as typed", (url) => {
+    expect(RedirectUrlSchema.parse(url)).toBe(url);
   });
 
   it("refuses one over 1024 characters", () => {
