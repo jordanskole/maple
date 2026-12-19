@@ -1,7 +1,6 @@
 import path from "node:path";
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as apigateway from "aws-cdk-lib/aws-apigatewayv2";
-import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import type * as cognito from "aws-cdk-lib/aws-cognito";
@@ -38,9 +37,9 @@ export type ApiStackProps = StackProps & {
 };
 
 /**
- * The household app's HTTP API: API Gateway verifies the web app's Cognito token, then a Lambda from `apps/functions`
- * checks it again itself and answers: one for the run log and one for chat, which need DuckDB, and one for everything
- * else. The gateway still refuses connected apps' tokens.
+ * The household app's HTTP API: API Gateway passes every request on, and a Lambda from `apps/functions` checks the
+ * Cognito token itself (the web app's or a connected app's) and answers: one for the run log and one for chat, which need
+ * DuckDB, and one for everything else.
  */
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
@@ -49,7 +48,7 @@ export class ApiStack extends Stack {
       throw new Error(`apiCertificateArn must be a certificate in ${this.region}, got "${props.domain.certificateArn}"`);
     }
 
-    // Every Lambda checks tokens itself (`apps/functions/src/shared/lambda.ts`): without both ids each request is a 500.
+    // Every Lambda checks tokens itself (`apps/functions/src/shared/lambda.ts`), and it is the only check: without both ids each request is a 500.
     const tokenCheck = { USER_POOL_ID: props.userPool.userPoolId, WEB_CLIENT_ID: props.webClient.userPoolClientId };
 
     const { datasets, starter, scheduleGroup, schedulerRole } = props.runner;
@@ -162,27 +161,23 @@ export class ApiStack extends Stack {
     });
 
     // The five methods, never ANY or $default: those would also catch OPTIONS, and API Gateway could no longer answer
-    // preflight requests, which carry no token.
+    // preflight requests, which carry no token. The routes have no authorizer: each Lambda checks the token itself.
     const { HttpMethod } = apigateway;
-    const authorizer = new HttpUserPoolAuthorizer("Cognito", props.userPool, { userPoolClients: [props.webClient] });
     api.addRoutes({
       path: "/v1/{proxy+}",
       methods: [HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE],
       integration: new HttpLambdaIntegration("TeamIntegration", team),
-      authorizer,
     });
     // API Gateway prefers the more specific route.
     api.addRoutes({
       path: "/v1/automations/{id}/runs",
       methods: [HttpMethod.GET],
       integration: new HttpLambdaIntegration("RunsIntegration", runs),
-      authorizer,
     });
     api.addRoutes({
       path: "/v1/chat/{proxy+}",
       methods: [HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT],
       integration: new HttpLambdaIntegration("ChatIntegration", chat),
-      authorizer,
     });
 
     // The origin only, for the web app's VITE_API_URL.
