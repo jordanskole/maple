@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { PLACEHOLDER_MEMBERS } from "@maple/schema";
 import type { PreTokenGenerationTriggerEvent, PreTokenGenerationV2TriggerEvent } from "aws-lambda";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,8 @@ type TriggerEvent = PreTokenGenerationTriggerEvent | PreTokenGenerationV2Trigger
 
 const KID = PLACEHOLDER_MEMBERS[2]!;
 const SUB = "sub-kid";
+const EMAIL = "kid@example.com";
+const USER_NAME = "0193f8e0-0000-7000-8000-000000000000";
 const WEB = "web-client";
 const APP = "app-client";
 
@@ -17,13 +20,13 @@ const THREE_CLAIMS = {
 };
 
 /** An event as Cognito sends it: the response is empty, under the key its version uses. */
-function event(version: string, clientId: string, userAttributes: Record<string, string> = { sub: SUB }): TriggerEvent {
+function event(version: string, clientId: string, userAttributes: Record<string, string> = { sub: SUB, email: EMAIL }): TriggerEvent {
   return {
     version,
     triggerSource: "TokenGeneration_HostedAuth",
     region: "us-east-2",
     userPoolId: "us-east-2_test",
-    userName: "0193f8e0-0000-7000-8000-000000000000",
+    userName: USER_NAME,
     callerContext: { awsSdkVersion: "x", clientId },
     request: {
       userAttributes,
@@ -43,21 +46,36 @@ function deps(overrides: Partial<TriggerDeps> = {}) {
   };
 }
 
-/** The error the app would be shown. Also checks that the response was left without claims. */
+/** The error the app would be shown. Also checks that the response was left without claims, and what a refusal logs. */
 async function refusal(using: TriggerDeps, input: TriggerEvent): Promise<Error> {
   const before = structuredClone(input.response);
   const error: unknown = await createHandler(using)(input).catch((e: unknown) => e);
   if (!(error instanceof Error)) throw new Error("The trigger did not refuse");
   expect(input.response).toEqual(before);
-  for (const detail of [KID.displayName, KID.id, KID.householdId, SUB, WEB, APP, input.userName]) {
+  for (const detail of [KID.displayName, KID.id, KID.householdId, SUB, EMAIL, USER_NAME, WEB, APP]) {
     expect(error.message).not.toContain(detail);
   }
   expect(error.cause).toBeUndefined();
+  if (error.message.startsWith("Sign-in refused")) {
+    expect(warned.mock.calls).toEqual([[error.message, origin(input.version, input.callerContext.clientId)]]);
+    expect(errored).not.toHaveBeenCalled();
+    expectNothingPersonalLogged();
+  }
   return error;
 }
 
-const logged = vi.spyOn(console, "error");
-beforeEach(() => void logged.mockReset().mockImplementation(() => undefined));
+const warned = vi.spyOn(console, "warn");
+const errored = vi.spyOn(console, "error");
+beforeEach(() => [warned, errored].forEach((spy) => spy.mockReset().mockImplementation(() => undefined)));
+
+/** What a log line may say about the event: never the person. */
+const origin = (version: string, clientId: string) => ({ version, triggerSource: "TokenGeneration_HostedAuth", clientId });
+
+function expectNothingPersonalLogged() {
+  // As the console prints it: JSON would leave out an error's message.
+  const lines = inspect([...warned.mock.calls, ...errored.mock.calls], { depth: null });
+  for (const detail of [KID.displayName, KID.id, KID.householdId, SUB, EMAIL, USER_NAME]) expect(lines).not.toContain(detail);
+}
 
 describe("the web client", () => {
   it("gets the three claims in its ID token under event version 1", async () => {
@@ -65,6 +83,7 @@ describe("the web client", () => {
     const result = await createHandler(using)(event("1", WEB));
     expect(result.response).toEqual({ claimsOverrideDetails: { claimsToAddOrOverride: THREE_CLAIMS } });
     expect(using.findMemberBySub.mock.calls).toEqual([[SUB]]);
+    expect([...warned.mock.calls, ...errored.mock.calls]).toEqual([]);
   });
 
   it("gets the same three in its ID token, and nothing in its access token, under version 2", async () => {
@@ -96,7 +115,6 @@ describe("an app", () => {
   it.each(["1", "2"])("is refused without a grant, under version %s", async (version) => {
     const error = await refusal(deps({ hasGrant: async () => false }), event(version, APP));
     expect(error.message).toBe("Sign-in refused: this person has not allowed this app");
-    expect(logged).not.toHaveBeenCalled();
   });
 
   it("is refused even with a grant under version 1, which can't add to an access token", async () => {
@@ -119,7 +137,7 @@ describe.each(["1", "2"])("anyone, under event version %s", (version) => {
 
     it("is refused without a sub, and nothing is looked up", async () => {
       const using = deps();
-      const error = await refusal(using, event(version, clientId, {}));
+      const error = await refusal(using, event(version, clientId, { email: EMAIL }));
       expect(error.message).toBe("Sign-in refused: the user has no sub");
       expect(using.findMemberBySub).not.toHaveBeenCalled();
     });
@@ -131,13 +149,15 @@ describe.each(["1", "2"])("anyone, under event version %s", (version) => {
     const error = await refusal(deps({ [lookup]: async () => Promise.reject(real) }), event(version, APP));
     expect(error.message).toBe("Sign-in failed: try again later");
     expect(error.stack).not.toContain("db.internal");
-    expect(logged.mock.calls).toEqual([["Pre token generation failed:", real]]);
+    expect(errored.mock.calls).toEqual([["Pre token generation failed:", origin(version, APP), real]]);
+    expect(warned).not.toHaveBeenCalled();
   });
 
   it("learns nothing when the member is not valid", async () => {
     const error = await refusal(deps({ findMemberBySub: async () => ({ ...KID, displayName: "", removedAt: null }) }), event(version, WEB));
     expect(error.message).toBe("Sign-in failed: try again later");
-    expect(logged).toHaveBeenCalledOnce();
+    expect(errored.mock.calls).toEqual([["Pre token generation failed:", origin(version, WEB), expect.any(Error)]]);
+    expectNothingPersonalLogged();
   });
 });
 

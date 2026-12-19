@@ -63,9 +63,14 @@ export function createHandler(deps: TriggerDeps) {
     try {
       return await addClaims(deps, event);
     } catch (error) {
-      if (error instanceof SignInRefused) throw error;
+      // Which client, never who: no sub, member id, name or user attribute goes in the log.
+      const origin = { version: event.version, triggerSource: event.triggerSource, clientId: event.callerContext.clientId };
+      if (error instanceof SignInRefused) {
+        console.warn(error.message, origin);
+        throw error;
+      }
       // Not ours, so its message may hold anything: log it, and tell the app nothing.
-      console.error("Pre token generation failed:", error);
+      console.error("Pre token generation failed:", origin, error);
       // eslint-disable-next-line preserve-caught-error -- a cause would travel with the error that the app is shown
       throw new Error("Sign-in failed: try again later");
     }

@@ -33,7 +33,8 @@ Cognito runs `pre-token-generation.ts` for every sign-in and every refresh, for 
 | An app with a grant | refused | only `maple:memberId`, access token |
 | An app without a grant, or removed | refused | refused |
 
-- **Cognito sends the message of anything thrown here to the calling app, word for word.** Refuse with `SignInRefused` and a fixed sentence: no name, id or `cause`. Any other error, such as a failed query, is logged and replaced by `Sign-in failed: try again later`.
+- **Cognito sends the message of anything thrown here to the calling app, word for word.** Refuse with `SignInRefused` and a fixed sentence: no name, id or `cause`. Any other error, such as a failed query, is replaced by `Sign-in failed: try again later`.
+- The log says which client a failed sign-in came from: the event version, `triggerSource` and client id, with the fixed sentence for a refusal (`console.warn`) or the real error for a failure (`console.error`). Never log the sub, the member id, a name or the user attributes.
 - It answers both event versions because the function and the pool's setting don't change at the same moment in a deploy. Any other version is refused. Don't branch on `triggerSource`.
 - `isApp` counts removed apps, or a removed app would be taken for the web app. `hasGrant` is `findGrant` from `@maple/prisma`, the one answer to "may this app act for this person?".
 - Cognito waits about 5 seconds in all, cold start included. The web app's path is two lookups; add nothing slower.
