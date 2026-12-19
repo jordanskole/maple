@@ -32,6 +32,8 @@ function Calendar() {
   const canEdit = can(PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD);
   // The zone to work out times with: none when the household has none yet, or has one this device doesn't know.
   const timeZone = household.data && !household.data.timeZoneUnknown ? household.data.timeZone : null;
+  // With no zone to use the dialog goes, and stays gone: it must not come back by itself if the zone does.
+  if (dialog && household.data && timeZone === null) setDialog(null);
   const { message } = readError(household.error);
 
   return (

@@ -157,6 +157,12 @@ describe("CalendarPage", () => {
     expect(await screen.findByText(ZONE_NOTICE)).toBeTruthy();
     expect(screen.queryByText("Dentist")).toBeNull();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Known again: the list comes back, but not the form nobody just opened.
+    timeZone = DETROIT;
+    fireEvent(window, new Event("visibilitychange"));
+    expect(await screen.findByText("Dentist")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("a kid sees no Add button, and their rows don't open", async () => {
