@@ -40,9 +40,11 @@ export const AppointmentListResponseSchema = z.object({
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>;
 
 /**
- * The list as a client reads it. An appointment this runtime can't parse (a zone its time zone
- * data lacks, a newer timing kind) is left out and flagged in `unreadable`, so one doesn't blank
- * the list. A malformed `timeZone` or `members` still fails the whole response: that is a broken API.
+ * The list as a client reads it. Any appointment that fails `AppointmentSchema` is left out and
+ * flagged in `unreadable`, so one doesn't blank the list. The usual cause is a newer writer: a zone
+ * this runtime's time zone data lacks, or a timing kind it doesn't know. A `timeZone` that isn't a
+ * string or null, malformed `members` or a non-list still fail the whole response: that is a broken API.
+ * The household's zone is not checked here, so one this runtime doesn't know still passes.
  */
 export const AppointmentListReadSchema = AppointmentListResponseSchema.extend({
   appointments: z.array(AppointmentSchema.nullable().catch(null)),
