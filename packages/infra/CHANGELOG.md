@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.14.0
+
+### Minor Changes
+
+- 19b5fd0: feat: the user pool gets a `maple/api` scope and runs the token trigger on event version 2, and the API's Lambdas get the pool and web client ids and may create and delete app clients
+
 ## 0.13.2
 
 No changes in this release.

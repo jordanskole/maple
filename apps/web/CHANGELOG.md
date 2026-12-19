@@ -1,5 +1,18 @@
 # @maple/web
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [4e8c404]
+- Updated dependencies [0523d82]
+  - @maple/schema@0.14.0
+  - @maple/identity@0.14.0
+  - @maple/automations@0.14.0
+  - @maple/calendar@0.14.0
+  - @maple/library@0.14.0
+  - @maple/team@0.14.0
+
 ## 0.13.2
 
 ### Patch Changes
