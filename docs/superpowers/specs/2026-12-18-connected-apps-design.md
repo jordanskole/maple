@@ -203,7 +203,7 @@ All three API Lambdas use this: team, run log and chat.
 
 Their request and response shapes live in `@maple/schema` `api/`.
 
-**Calendar.** `addAppointment` and `changeAppointment` pass the caller's app to `saveAppointment`. `AppointmentResponse` gains `savedBy: { name, appName | null }` for the latest version.
+**Calendar.** `addAppointment` and `changeAppointment` pass the caller's app to `saveAppointment`. `AppointmentResponse` gains `savedBy: { name, appName | null }` for the version it shows.
 
 ### 7. Where the code goes
 
@@ -235,7 +235,18 @@ AWS's docs don't settle these. Try them on a throwaway user pool, never the live
 5. Deleting an app client also deletes its branding.
 6. Signing a person out everywhere ends their refresh tokens for every client.
 
-If 1 fails, add `openid` and limit which profile fields the client can read. If 2 or 3 fails, the API's own check on every request still holds, so a disconnected app gets tokens that do nothing. If 4 fails, stop and go back to Jordan: the live sign-in comes first.
+**Answers** (2026-12-18, on a throwaway Essentials pool in `us-east-2`, since deleted). All six hold, so no fallback is needed:
+
+1. **Yes.** With only `maple/api`, the app gets an access token and a refresh token and no ID token, and the access token carries `maple:memberId`. Cognito's user info endpoint answers that token with a 401.
+2. **Yes.** A sign-in is `TokenGeneration_HostedAuth` and a refresh is `TokenGeneration_RefreshTokens`, under both event versions. The code still shouldn't depend on the names.
+3. **Yes, at the token URL.** Both a refresh and a code exchange answer 400 with no tokens. Cognito still sends the app a code after a refused sign-in; the exchange is what fails. The `error` field holds **the trigger's own message**, so that message must never contain a name or an id. Once the person allows the app again, the old refresh token works again.
+4. **Nothing changes.** The web client's ID and access tokens have the same claims before and after, for a new sign-in and for a session that was already open when the trigger changed version.
+5. **Yes,** within a few seconds. Deleting a client that is already gone is a `ResourceNotFoundException`.
+6. **Yes.** Afterwards both clients' refresh tokens answer 400 `invalid_grant`.
+
+PKCE also works for a client with a secret: a wrong or missing `code_verifier` is a 400.
+
+The fallbacks, had they been needed: if 1 fails, add `openid` and limit which profile fields the client can read. If 2 or 3 fails, the API's own check on every request still holds, so a disconnected app gets tokens that do nothing. If 4 fails, stop and go back to Jordan: the live sign-in comes first.
 
 ## Testing
 
