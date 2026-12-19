@@ -1,7 +1,7 @@
 import { Badge, Button, Stack, VisuallyHidden } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
-import { IconCalendar, IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
+import { IconApps, IconCalendar, IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
 import { useUnread } from "~/domains/chat";
 import { useSession } from "~/domains/identity";
 
@@ -48,6 +48,12 @@ export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           </Link>
         </Button>
       )}
+      <Button asChild variant="ghost" justifyContent="flex-start">
+        <Link to="/apps" onClick={onNavigate}>
+          <IconApps />
+          Apps
+        </Link>
+      </Button>
     </Stack>
   );
 }

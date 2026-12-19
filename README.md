@@ -2,7 +2,7 @@
 
 A household assistant platform: a family chat with agents in it, and automations that run when things happen in the house. It is meant to run on an always-on home device plus AWS, and to be clonable by another household. See `docs/strategy/vision.md` for the vision.
 
-This is the project skeleton. The web app runs locally with a chat that lasts (rooms, threads, reactions, who has read what, and agents that answer), a Team screen for managing the household's people, and an automations screen: build one (for now it starts on a schedule, and can get the weather forecast or the day's appointments, wait, and post a message or a card in chat), switch it on, run it, and read what each run did.
+This is the project skeleton. The web app runs locally with a chat that lasts (rooms, threads, reactions, who has read what, and agents that answer), a Team screen for managing the household's people, an Apps screen for letting other programs act for someone (see "Connecting an app"), and an automations screen: build one (for now it starts on a schedule, and can get the weather forecast or the day's appointments, wait, and post a message or a card in chat), switch it on, run it, and read what each run did.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ npm run dev -w @maple/functions   # the API, http://127.0.0.1:3200
 npm run dev -w @maple/web         # the app, http://localhost:3000
 ```
 
-Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Parents see Automations and Team; kids don't.
+Sign in as one of the placeholder members (Parent A, Parent B, Kid 1–3). Everyone sees Apps; parents also see Automations and Team.
 
 **Chat.** Sign in and open Chat: the seeded Family room holds everyone, the house agent and each parent's own agent. Messages are saved in `.data/datasets/chat-events/` (gitignored), so they are still there after a restart; the API and the agent runner must both run from this checkout, because both read that folder. Sign in as another member in another window to see a message arrive, and "Seen by" follow, within a few seconds. To see an agent answer, start the agent runner (see "Agents in the chat"), then write `@maple` in Family, or write in a private room that holds only you and one agent.
 
@@ -72,6 +72,36 @@ The comments in `apps/web/.env.example` say which stack output each value is.
 ### Agents in the chat
 
 Optional; the rest of the app works without it, but nobody answers in the chat: a message that should get an answer says the agent couldn't. The agent runner (port 3100) calls a model on AWS, so start it in its own terminal with your profile: `AWS_PROFILE=<profile> AWS_REGION=<region> npm run dev -w @maple/agents`. Under the root `npm run dev` it starts, but Turborepo doesn't pass `AWS_PROFILE` on.
+
+## Connecting an app
+
+Another program can read and change the household's calendar for a person who allows it. It uses standard OAuth (authorization code, then refresh tokens), so an ordinary OAuth library works. It needs a server that can keep a secret: an app that runs only in a browser or on a phone can't connect. In the examples, `maple.example` is the web app, `login.example` the Cognito domain and `api.example` the API (the `MapleApi` stack's `ApiUrl`).
+
+1. **Register it.** A parent opens Apps, presses **Register an app**, and gives a name, its redirect addresses and what it may do. A redirect address is `https`, or `http` on `localhost`. Maple shows the client ID, the client secret and the two URLs below. **The secret is shown once:** if it's lost, remove the app and register it again.
+2. **Send the person to the authorize URL**, `https://maple.example/connect`, with no slash at the end:
+
+   ```
+   https://maple.example/connect?response_type=code&client_id=<client id>&redirect_uri=<redirect address>&state=<random value>
+   ```
+
+   **`redirect_uri` must match a registered address exactly**, character for character (URL-encode it in the query). PKCE (`code_challenge` and `code_challenge_method=S256`) works too. A `scope` is ignored: the registration already says what the app may do. The person signs in if they need to, and allows or refuses it. They come back to the redirect address with `code` and your `state`, or with `error=access_denied`.
+3. **Exchange the code at the token URL**, `https://login.example/oauth2/token`, with the client ID and secret, `grant_type=authorization_code`, `code` and the same `redirect_uri`. The answer has an access token and a refresh token, and no ID token.
+4. **Call the API** with the access token in a header:
+
+   ```bash
+   curl https://api.example/v1/me -H "Authorization: Bearer <access token>"
+   ```
+
+   `GET /v1/me` says whom the app acts for and what it may do now. `GET /v1/household` has the household's time zone. The rest is the calendar, under `/v1/calendar/` (shapes in `packages/schema/src/api/calendar.ts`).
+
+What to plan for:
+
+- **An access token lasts an hour and a refresh token a year.** Refresh at the token URL with `grant_type=refresh_token`. The refresh token stays the same. After a year, the person connects the app again.
+- **Disconnecting cuts an app off at its next request.** The person disconnects it, or a parent removes it, in Apps. Resetting the person's password or removing them disconnects it too. The API then answers 401 and the token URL refuses to refresh: ask the person to connect again.
+- **An app never does more than the person can.** Each request is limited to what the app was registered for and what the person may do at that moment, and anything else is a 403.
+- **Remember the id of each appointment you add.** Adding one twice makes two. To change or cancel one, send its id and the version you last read.
+
+There is no Cognito locally, so Allow saves the person's answer and stops there. To call the local API as an app they allowed, send both `x-maple-dev-member: <member id>` and `x-maple-dev-app: <client id>`.
 
 ## Workspace commands
 

@@ -1,12 +1,12 @@
 import { Alert, Box, Button, Heading, List, Spinner, Stack, Text } from "@chakra-ui/react";
 import { useAllowApp, useAppRequest } from "@maple/connected-apps";
 import { ApiRequestError } from "@maple/identity";
-import { PERMISSION_DESCRIPTIONS } from "@maple/schema";
 import { useEffect, useRef } from "react";
 import { useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { mayHaveWorked, readError } from "~/lib/readError";
 import { authorizeUrl, errorUrl, readConnectRequest, type ConnectRequest } from "../hooks/connectRequest";
+import { describeScope } from "../hooks/describeScope";
 
 /**
  * Leaves for the app or for Cognito. `replace`, so this page isn't in the history: Back then goes to where the person
@@ -16,9 +16,6 @@ const leave = (url: string) => window.location.replace(url);
 
 /** The API's answer was no, so asking again gives the same one. */
 const isRefusal = (error: Error | null) => error instanceof ApiRequestError && error.status < 500;
-
-/** The catalog's words, or the scope itself: what is being allowed is never hidden. */
-const describeScope = (scope: string) => Object.entries(PERMISSION_DESCRIPTIONS).find(([permission]) => permission === scope)?.[1] ?? scope;
 
 /**
  * Asks the signed-in person whether an app may act for them. `search` is the address's query exactly as the app sent it.
