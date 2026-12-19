@@ -28,7 +28,7 @@ A phone, a kiosk or an old browser can carry older time zone data than the serve
 - **`@maple/schema`, `api/calendar.ts`:** the wire shape and the server's `AppointmentListResponse` type stay as they are. Add `AppointmentListReadSchema` for clients. It parses each element of `appointments` with `AppointmentSchema`, keeps the ones that pass, and adds `unreadable: boolean`, true when any failed. Its type is `AppointmentListRead`. Malformed `timeZone` or `members` still fail the whole response, as they do now: those mean a broken API, not a newer writer.
 - **`@maple/calendar`:** `useAppointments` parses with `AppointmentListReadSchema` and returns `AppointmentListRead`.
 - **Web agenda (`CalendarPage.tsx`, `AgendaPage`):** when `unreadable` is true, show a muted line above that page's days: "Some appointments can't be shown on this device. Update the app to see them." This line also replaces "Nothing on …" when every appointment on the page failed.
-- **No count.** The agenda pages' windows overlap the server's two-day margin, and an unreadable appointment has no trusted id to dedupe on, so a count could be wrong. The line says "some".
+- **No count.** An appointment that spans two agenda pages is listed on both, and an unreadable one has no trusted id to dedupe on, so a count could be wrong. The line says "some".
 
 ## Left to the builder
 
