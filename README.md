@@ -99,6 +99,7 @@ npm run test
 | `packages/team` | `@maple/team` | React hooks for managing the household's people through the API |
 | `packages/automations` | `@maple/automations` | React hooks and logic for listing, running and building automations, for any screen |
 | `packages/calendar` | `@maple/calendar` | React hooks for the calendar and the household's time zone, for any screen |
+| `packages/connected-apps` | `@maple/connected-apps` | React hooks for the apps a parent registers and a person allows, for any screen |
 | `packages/identity` | `@maple/identity` | The identity-provider interface, Cognito and a local dev stand-in, the API client and the account logic |
 | `packages/prisma` | `@maple/prisma` | Prisma schema, migrations and seed for config tables |
 | `packages/infra` | `@maple/infra` | AWS CDK (TypeScript) for the AWS side |
