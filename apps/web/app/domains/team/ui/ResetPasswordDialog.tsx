@@ -35,7 +35,7 @@ export default function ResetPasswordDialog({ member, onClose }: { member: TeamM
     >
       <Text>
         {member.displayName} will need the new password next time they sign in. A device that's already signed in can keep working for up
-        to an hour.
+        to an hour. Their connected apps will be disconnected.
       </Text>
     </FormDialog>
   );

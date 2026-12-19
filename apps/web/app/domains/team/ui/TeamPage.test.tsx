@@ -526,6 +526,12 @@ describe("roles", () => {
   });
 });
 
+it.each(["Reset password", "Remove"])("%s says that the person's connected apps will be disconnected", async (action) => {
+  setup();
+  await choose("Kid 1", action);
+  expect((await screen.findByRole("alertdialog")).textContent).toContain("Their connected apps will be disconnected.");
+});
+
 describe("a role you could not give", () => {
   it("can be kept or taken away when the person already has it", async () => {
     const { server } = setup();

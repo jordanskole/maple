@@ -27,8 +27,8 @@ export default function RemoveDialog({ member, onClose }: { member: TeamMember; 
       onClose={onClose}
     >
       <Text>
-        {member.displayName} won't be able to sign in. Their history is kept, and automations they made keep running. You can restore them
-        later.
+        {member.displayName} won't be able to sign in. Their history is kept, and automations they made keep running. Their connected
+        apps will be disconnected. You can restore them later.
       </Text>
     </FormDialog>
   );
