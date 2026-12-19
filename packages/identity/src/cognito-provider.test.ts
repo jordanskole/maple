@@ -1,6 +1,6 @@
 import { PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { ErrorResponse } from "oidc-client-ts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAIMS } from "./aws/claims.js";
 import { CognitoIdentityProvider, identityFromClaims, resolveProviderKind, type OidcClient, type SignInLock } from "./cognito-provider.js";
 import { SessionChangedError } from "./provider.js";
@@ -24,14 +24,23 @@ type StoredUser = { profile: Record<string, unknown>; id_token?: string; expired
 /** What the browser keeps; two clients given the same one are two tabs. */
 type Stored = { user: StoredUser };
 
-function fakeClient(options: { user?: StoredUser; stored?: Stored; callback?: () => Promise<unknown>; silent?: () => Promise<StoredUser> } = {}) {
+function fakeClient(
+  options: {
+    user?: StoredUser;
+    stored?: Stored;
+    callback?: () => Promise<unknown>;
+    /** What the sign-in was started with, as it comes back from the browser's storage. */
+    state?: unknown;
+    silent?: () => Promise<StoredUser>;
+  } = {},
+) {
   const stored = options.stored ?? { user: options.user ?? null };
   const client = {
-    signinRedirect: vi.fn(async () => {}),
-    signinCallback: vi.fn(async () => {
+    signinRedirect: vi.fn<OidcClient["signinRedirect"]>(async () => {}),
+    signinCallback: vi.fn<OidcClient["signinCallback"]>(async () => {
       await (options.callback ?? (async () => {}))();
       stored.user = { profile: parentClaims };
-      return stored.user;
+      return { ...stored.user, state: options.state };
     }),
     getUser: vi.fn(async () => stored.user),
     signinSilent: vi.fn(async () => {
@@ -58,7 +67,7 @@ function signInLock(): SignInLock {
 function browser(href: string, lock = signInLock()) {
   return {
     lock,
-    location: { href, assign: vi.fn() },
+    location: { href, assign: vi.fn(), replace: vi.fn() },
     history: { replaceState: vi.fn() },
   };
 }
@@ -165,6 +174,117 @@ describe("CognitoIdentityProvider", () => {
     expect(env.location.assign).toHaveBeenCalledWith(
       "https://d.example/logout?client_id=cid&logout_uri=http%3A%2F%2Flocalhost%3A3000%2F",
     );
+  });
+});
+
+describe("CognitoIdentityProvider coming back to an app's request", () => {
+  const REQUEST = "/connect?response_type=code&client_id=app&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&state=a%2Bb%2Fc%3D%3D";
+  const signInFrom = async (href: string) => {
+    const client = fakeClient();
+    void new CognitoIdentityProvider({ config, client, ...browser(href) }).signIn();
+    await vi.waitFor(() => expect(client.signinRedirect).toHaveBeenCalledTimes(1));
+    return client.signinRedirect.mock.calls[0]![0];
+  };
+
+  it("signs in from the Allow page with its path and query, as they were", async () => {
+    expect(await signInFrom(`http://localhost:3000${REQUEST}`)).toEqual({ state: { returnTo: REQUEST } });
+  });
+
+  it.each(["/", "/chat/123?x=1", "/connect", "/connect/?client_id=app", "/connected?client_id=app"])("signs in from %s with nowhere to return to", async (path) => {
+    expect(await signInFrom(`http://localhost:3000${path}`)).toBeUndefined();
+  });
+
+  it("goes back to the request, and shows nothing here meanwhile", async () => {
+    const client = fakeClient({ state: { returnTo: REQUEST } });
+    const env = browser("http://localhost:3000/?code=c&state=s");
+    const settled = vi.fn();
+    void new CognitoIdentityProvider({ config, client, ...env }).getIdentity().then(settled, settled);
+    await vi.waitFor(() => expect(env.location.replace).toHaveBeenCalledWith(REQUEST));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).not.toHaveBeenCalled();
+    expect(env.location.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    undefined,
+    null,
+    "/connect?client_id=app",
+    {},
+    { returnTo: 1 },
+    { returnTo: "" },
+    { returnTo: "/" },
+    { returnTo: "/connect" },
+    { returnTo: "/connect/../chat?x=1" },
+    { returnTo: " /connect?x=1" },
+    { returnTo: "//evil.example/connect?x=1" },
+    { returnTo: "https://evil.example/connect?x=1" },
+    { returnTo: "javascript:alert(1)//connect?" },
+  ])("ignores the returned state %j", async (state) => {
+    const client = fakeClient({ state });
+    const env = browser("http://localhost:3000/?code=c&state=s");
+    const identity = await new CognitoIdentityProvider({ config, client, ...env }).getIdentity();
+    expect(identity?.memberId).toBe(parent.id);
+    expect(env.location.replace).not.toHaveBeenCalled();
+    expect(env.history.replaceState).toHaveBeenCalledWith(null, "", "http://localhost:3000/");
+  });
+
+  it.each(["code=x", "error=x"])("leaves a request that carries %s and state alone: only the redirect address is a return", async (extra) => {
+    const client = fakeClient({ user: { profile: parentClaims } });
+    const env = browser(`http://localhost:3000${REQUEST}&${extra}`);
+    const identity = await new CognitoIdentityProvider({ config, client, ...env }).getIdentity();
+    expect(identity?.memberId).toBe(parent.id);
+    expect(client.signinCallback).not.toHaveBeenCalled();
+    expect(env.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  describe("with the real OIDC client", () => {
+    afterEach(() => void vi.unstubAllGlobals());
+
+    function webStorage() {
+      const items = new Map<string, string>();
+      return {
+        items,
+        get length() {
+          return items.size;
+        },
+        key: (index: number) => [...items.keys()][index] ?? null,
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => void items.set(key, value),
+        removeItem: (key: string) => void items.delete(key),
+      };
+    }
+
+    it("keeps the request in this tab's storage while the person is away, and nowhere after", async () => {
+      const [localStorage, sessionStorage] = [webStorage(), webStorage()];
+      const assign = vi.fn<(url: string) => void>();
+      const window = { localStorage, sessionStorage, location: { assign }, addEventListener: () => {} };
+      vi.stubGlobal("window", { ...window, self: window });
+      const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString("base64url");
+      const idToken = `${encode({ alg: "none" })}.${encode(parentClaims)}.x`;
+      vi.stubGlobal("fetch", async (url: string) =>
+        Response.json(
+          url.endsWith("/token")
+            ? { id_token: idToken, access_token: "a", refresh_token: "r", token_type: "Bearer", expires_in: 3600 }
+            : { issuer: config.authority, authorization_endpoint: "https://d.example/authorize", token_endpoint: "https://d.example/token" },
+        ),
+      );
+
+      void new CognitoIdentityProvider({ config, ...browser(`http://localhost:3000${REQUEST}`) }).signIn();
+      await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+      expect([...sessionStorage.items.values()].map((item) => JSON.parse(item).data)).toEqual([{ returnTo: REQUEST }]);
+      expect(localStorage.items.size).toBe(0);
+      const sent = new URL(assign.mock.calls[0]![0]);
+      expect(sent.href).not.toContain("connect");
+
+      const back = browser(`http://localhost:3000/?code=c&state=${sent.searchParams.get("state")}`);
+      void new CognitoIdentityProvider({ config, ...back }).getIdentity();
+      await vi.waitFor(() => expect(back.location.replace).toHaveBeenCalledWith(REQUEST));
+      expect(sessionStorage.items.size).toBe(0);
+      const [user] = [...localStorage.items.values()];
+      expect(user).toContain(idToken);
+      expect(user).not.toContain("connect");
+      expect(localStorage.items.size).toBe(1);
+    });
   });
 });
 

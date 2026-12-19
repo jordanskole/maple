@@ -11,10 +11,14 @@ type OidcUser = { profile: Record<string, unknown>; id_token?: string; expired?:
 /** Refresh a token with less than this left, so it does not expire on its way to the API. */
 const REFRESH_MARGIN_SECONDS = 30;
 
+/** Kept with one sign-in while the person is away at the sign-in page, and removed when they come back. */
+type SignInState = { returnTo: string };
+
 /** The part of oidc-client-ts's UserManager this provider uses. */
 export interface OidcClient {
-  signinRedirect(): Promise<void>;
-  signinCallback(url: string): Promise<unknown>;
+  signinRedirect(args?: { state: SignInState }): Promise<void>;
+  /** Gives the stored user, with the `state` the sign-in was started with. */
+  signinCallback(url: string): Promise<object | undefined>;
   getUser(): Promise<OidcUser | null>;
   signinSilent(): Promise<OidcUser | null>;
   removeUser(): Promise<void>;
@@ -24,6 +28,14 @@ export interface OidcClient {
 export type SignInLock = <T>(run: () => Promise<T>) => Promise<T>;
 
 const browserLock: SignInLock = async (run) => await navigator.locks.request("maple.sign-in", run);
+
+/**
+ * The one page a sign-in comes back to: an app's request to act for someone. Any other sign-in ends at the redirect
+ * address. The value has been in the browser's storage, so it is checked again on return. Beginning with this also
+ * keeps it on this site.
+ */
+const ReturnToSchema = z.string().startsWith("/connect?");
+const SignedInUserSchema = z.object({ state: z.object({ returnTo: ReturnToSchema }) });
 
 const ClaimsSchema = z.object({
   [CLAIMS.memberId]: MemberIdSchema,
@@ -46,7 +58,7 @@ export function identityFromClaims(claims: Record<string, unknown>): SignedInIde
 export class CognitoIdentityProvider implements IdentityProvider {
   private readonly config: CognitoConfig;
   private readonly client: OidcClient;
-  private readonly location: Pick<Location, "href" | "assign">;
+  private readonly location: Pick<Location, "href" | "assign" | "replace">;
   private readonly history: Pick<History, "replaceState">;
   private readonly lock: SignInLock;
   private redirect: Promise<void> | undefined;
@@ -55,7 +67,7 @@ export class CognitoIdentityProvider implements IdentityProvider {
   constructor(options: {
     config: CognitoConfig;
     client?: OidcClient;
-    location?: Pick<Location, "href" | "assign">;
+    location?: Pick<Location, "href" | "assign" | "replace">;
     history?: Pick<History, "replaceState">;
     lock?: SignInLock;
   }) {
@@ -69,6 +81,8 @@ export class CognitoIdentityProvider implements IdentityProvider {
         response_type: "code",
         scope: "openid profile",
         userStore: new WebStorageStateStore({ store: window.localStorage }),
+        // The default is localStorage, which every tab shares. An app's request stays in the tab it was opened in.
+        stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
         // Cognito rotates refresh tokens, so only `currentUser` refreshes, one at a time.
         automaticSilentRenew: false,
       });
@@ -90,9 +104,14 @@ export class CognitoIdentityProvider implements IdentityProvider {
     return user ? identityFromClaims(user.profile) : null;
   }
 
-  /** Redirects to the hosted sign-in page; a member id is ignored (the dev stand-in's choice only). */
+  /**
+   * Redirects to the hosted sign-in page, and comes back to this page if it is an app's request. A member id is ignored
+   * (the dev stand-in's choice only).
+   */
   async signIn(_options?: { memberId?: string }): Promise<SignedInIdentity> {
-    await this.client.signinRedirect();
+    const { pathname, search } = new URL(this.location.href);
+    const returnTo = ReturnToSchema.safeParse(`${pathname}${search}`);
+    await this.client.signinRedirect(returnTo.success ? { state: { returnTo: returnTo.data } } : undefined);
     // The page navigates away; this never settles in a browser.
     return new Promise<SignedInIdentity>(() => {});
   }
@@ -125,15 +144,27 @@ export class CognitoIdentityProvider implements IdentityProvider {
     return user?.id_token ? { authorization: `Bearer ${user.id_token}` } : {};
   }
 
-  /** If this page load is the return from the sign-in page, store who signed in and clean the URL. */
+  /**
+   * If this page load is the return from the sign-in page, store who signed in, then go back to the app's request they
+   * came from, or clean the URL. Only the redirect address is ever a return: an app's request also carries `state`.
+   */
   private async finishRedirect(): Promise<void> {
     const url = new URL(this.location.href);
     const params = url.searchParams;
+    if (url.pathname !== new URL(this.config.redirectUri).pathname) return;
     if (!((params.has("code") || params.has("error")) && params.has("state"))) return;
+    let returnTo: string | undefined;
     try {
-      await this.lock(() => this.client.signinCallback(url.toString()));
+      const user = await this.lock(() => this.client.signinCallback(url.toString()));
+      returnTo = SignedInUserSchema.safeParse(user).data?.state.returnTo;
     } catch {
       // A refused sign-in (for example, an account not linked to a member) is just signed out.
+    }
+    if (returnTo !== undefined) {
+      // A full load, not the router: it may already be redirecting `/` to another page.
+      this.location.replace(returnTo);
+      // The page navigates away. Never settling keeps the app from opening here first.
+      return new Promise<void>(() => {});
     }
     url.search = "";
     this.history.replaceState(null, "", url.toString());
