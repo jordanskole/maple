@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { createMember, createPrismaClient, ensureStarterRoles } from "@maple/prisma";
+import { allowApp, createApp, createMember, createPrismaClient, ensureStarterRoles, removeApp } from "@maple/prisma";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AccountError } from "./accounts.js";
 import { loadPrisma, prismaLinkStore } from "./database.js";
-import { findMemberBySub } from "./pre-token-generation.js";
+import { findMemberBySub, hasGrant, isApp } from "./pre-token-generation.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("identity links (local Postgres)", () => {
   const prisma = createPrismaClient();
@@ -21,6 +21,8 @@ describe.skipIf(!process.env.DATABASE_URL)("identity links (local Postgres)", ()
   });
 
   afterAll(async () => {
+    await prisma.appGrant.deleteMany({ where: { app: { householdId } } });
+    await prisma.app.deleteMany({ where: { householdId } });
     await prisma.identityLink.deleteMany({ where: { member: { householdId } } });
     await prisma.memberRole.deleteMany({ where: { member: { householdId } } });
     await prisma.member.deleteMany({ where: { householdId } });
@@ -72,5 +74,30 @@ describe.skipIf(!process.env.DATABASE_URL)("identity links (local Postgres)", ()
     const removedAt = new Date();
     await prisma.member.update({ where: { id }, data: { removedAt } });
     expect((await findMemberBySub(sub))?.removedAt).toEqual(removedAt);
+  });
+
+  it("isApp and hasGrant: a removed app is still an app, and has no grant", async () => {
+    const memberId = await newMember();
+    const clientId = `client-${randomUUID()}`;
+    expect(await isApp(clientId)).toBe(false);
+
+    const app = await createApp(prisma, {
+      householdId,
+      name: randomUUID(),
+      clientId,
+      redirectUrls: ["https://app.example/callback"],
+      scopes: ["read:calendar@household"],
+      createdById: memberId,
+    });
+    expect(await isApp(clientId)).toBe(true);
+    expect(await hasGrant(clientId, memberId)).toBe(false);
+
+    await allowApp(prisma, { appId: app.id, memberId, scopes: app.scopes });
+    expect(await hasGrant(clientId, memberId)).toBe(true);
+    expect(await hasGrant(clientId, await newMember())).toBe(false);
+
+    await prisma.$transaction((tx) => removeApp(tx, app.id));
+    expect(await isApp(clientId)).toBe(true);
+    expect(await hasGrant(clientId, memberId)).toBe(false);
   });
 });

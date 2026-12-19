@@ -8,7 +8,7 @@ The identity-provider seam and a local stand-in.
 - Keep the package root browser-safe: nothing reachable from `src/index.ts` imports Prisma, Node or the AWS SDK.
 - `DevIdentityProvider` is for local development only: pick a placeholder member, stored under `maple.dev.memberId`. No passwords, tokens or network calls; `authHeaders` is `x-maple-dev-member`, which only the local API accepts. A stale stored id is treated as signed out.
 - `CognitoIdentityProvider` is the real provider (ADR 0003; `docs/superpowers/specs/2026-12-09-cognito-identity-design.md`). It signs in through Cognito's hosted page with `oidc-client-ts` (authorization code + PKCE) and reads the member from the ID token's claims, `CLAIMS` in `src/aws/claims.ts`: `maple:memberId`, `maple:householdId`, `maple:displayName`. A token with a missing or invalid claim is signed out. `authHeaders` sends the ID token as a bearer token. An expired token is refreshed on load and before a request. Calls made together share one refresh, because Cognito rotates refresh tokens. If Cognito refuses the refresh token the member is signed out, but a network failure keeps the stored sign-in and the next call retries. `createCognitoProviderFromEnv` reads `VITE_COGNITO_AUTHORITY`, `VITE_COGNITO_CLIENT_ID` and `VITE_COGNITO_DOMAIN`.
-- The claims come from the pre token generation trigger, `src/aws/pre-token-generation.ts`, deployed by the `MapleIdentity` stack. It finds the member through `IdentityLink` (`provider` `"cognito"`, `providerUserId` the Cognito `sub`) and refuses sign-in for an account with no link or a removed member. It is exported only from `@maple/identity/aws`, never the package root, so Prisma stays out of the browser bundle. **Never key anything on a provider's user id** outside `IdentityLink` and this trigger.
+- The claims come from the pre token generation trigger, `src/aws/pre-token-generation.ts`, deployed by the `MapleIdentity` stack. It finds the member through `IdentityLink` (`provider` `"cognito"`, `providerUserId` the Cognito `sub`) and refuses sign-in for an account with no link or a removed member. See "The token trigger" below. It is exported only from `@maple/identity/aws`, never the package root, so Prisma stays out of the browser bundle. **Never key anything on a provider's user id** outside `IdentityLink` and this trigger.
 
 ## Accounts
 
@@ -22,6 +22,21 @@ Parents manage accounts on the Team screen, through the API. The command line is
 - Names are arguments only. Never write a real family name into the repo.
 - The logic lives in `src/aws/accounts.ts` (exported from `@maple/identity/aws`, shared with the API) behind `AccountStore` and `LinkStore`. `cognitoAccountStore` and `prismaLinkStore` are the real stores; `memoryAccountStore` and `memoryLinkStore` are the fakes for tests and local development; the fake pool's `signIn` and `sessionWorks` show who could get in. `scripts/aws-deps.ts` wires the real ones for the scripts, `apps/functions/src/team/lambda.ts` for the API; both use `generatePassword`. A password is never logged or put in an `AccountError`.
 - `setUpAccount` adopts an unlinked account that has the username or email: new password, enable, end its old sessions, then the username and the link. Keep the link last: it is what lets the account act as the member.
+
+## The token trigger
+
+Cognito runs `pre-token-generation.ts` for every sign-in and every refresh, for the web app and for registered apps. If it breaks, nobody can sign in; if it is too lenient, an app nobody allowed gets a token.
+
+| Client | Event version 1 | Event version 2 |
+| --- | --- | --- |
+| Not an app (no `App` row) | the three claims, ID token | the same three, ID token only |
+| An app with a grant | refused | only `maple:memberId`, access token |
+| An app without a grant, or removed | refused | refused |
+
+- **Cognito sends the message of anything thrown here to the calling app, word for word.** Refuse with `SignInRefused` and a fixed sentence: no name, id or `cause`. Any other error, such as a failed query, is logged and replaced by `Sign-in failed: try again later`.
+- It answers both event versions because the function and the pool's setting don't change at the same moment in a deploy. Any other version is refused. Don't branch on `triggerSource`.
+- `isApp` counts removed apps, or a removed app would be taken for the web app. `hasGrant` is `findGrant` from `@maple/prisma`, the one answer to "may this app act for this person?".
+- Cognito waits about 5 seconds in all, cold start included. The web app's path is two lookups; add nothing slower.
 
 ## Checking tokens in code
 
