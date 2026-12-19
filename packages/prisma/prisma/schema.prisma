@@ -45,6 +45,7 @@ model Household {
   automationInstances AutomationInstance[]
   rooms               Room[]
   appointments        Appointment[]
+  apps                App[]
 }
 
 // Anyone who can act: a member, an agent or an automation. A Member or Agent row
@@ -66,6 +67,8 @@ model Principal {
   automationVersions  AutomationVersion[]
   rooms               RoomMember[]
   appointmentVersions AppointmentVersion[]
+  // The apps this principal registered.
+  apps                App[]
 }
 
 model Member {
@@ -84,6 +87,7 @@ model Member {
   // legacy: see AutomationDefinition.createdByMemberId
   automations   AutomationDefinition[]
   appointments  AppointmentVersionMember[]
+  appGrants     AppGrant[]
 
   @@unique([householdId, displayName])
 }
@@ -320,6 +324,9 @@ model AppointmentVersion {
   extensions    Json
   createdById   String                     @db.Uuid
   createdBy     Principal                  @relation(fields: [createdById], references: [id])
+  // The app it was saved through, for the person in createdById. Null when saved directly.
+  appId         String?                    @db.Uuid
+  app           App?                       @relation(fields: [appId], references: [id], onDelete: Restrict)
   changeNote    String?
   createdAt     DateTime                   @default(now())
   members       AppointmentVersionMember[]
@@ -336,5 +343,41 @@ model AppointmentVersionMember {
   member    Member             @relation(fields: [memberId], references: [id])
 
   @@id([versionId, memberId])
+  @@index([memberId])
+}
+
+// A program a household lets act for its people. Kept after removal: appointments point at it.
+model App {
+  id           String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId  String               @db.Uuid
+  household    Household            @relation(fields: [householdId], references: [id])
+  name         String
+  // The Cognito app client's id. The client secret is never stored here.
+  clientId     String               @unique
+  redirectUrls String[]
+  scopes       String[]
+  // The principal who registered it.
+  createdById  String               @db.Uuid
+  createdBy    Principal            @relation(fields: [createdById], references: [id])
+  createdAt    DateTime             @default(now())
+  removedAt    DateTime?
+  grants       AppGrant[]
+  appointments AppointmentVersion[]
+
+  @@index([householdId])
+}
+
+// One person has allowed one app. Disconnecting deletes the row.
+model AppGrant {
+  appId      String    @db.Uuid
+  app        App       @relation(fields: [appId], references: [id])
+  memberId   String    @db.Uuid
+  member     Member    @relation(fields: [memberId], references: [id])
+  scopes     String[]
+  grantedAt  DateTime  @default(now())
+  // Written at most every 15 minutes.
+  lastUsedAt DateTime?
+
+  @@id([appId, memberId])
   @@index([memberId])
 }

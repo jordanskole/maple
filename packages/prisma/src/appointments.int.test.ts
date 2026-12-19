@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { AppointmentContent, AppointmentStatus } from "@maple/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppointmentConflict, findAppointment, HouseholdNeedsTimeZone, listAppointments, saveAppointment } from "./appointments.js";
+import { AppointmentConflict, appointmentSavedBy, findAppointment, HouseholdNeedsTimeZone, listAppointments, saveAppointment } from "./appointments.js";
 import { createPrismaClient } from "./index.js";
+import { createApp } from "./apps.js";
+import { createAutomation } from "./automations.js";
 import { createMember, ensureStarterRoles } from "./members.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () => {
@@ -49,6 +51,11 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
 
   afterAll(async () => {
     const where = { householdId: { in: householdIds } };
+    await prisma.appointmentVersion.updateMany({ where: { appointment: where }, data: { appId: null } });
+    await prisma.app.deleteMany({ where });
+    await prisma.automationVersion.deleteMany({ where: { definition: where } });
+    await prisma.automationDefinition.deleteMany({ where });
+    await prisma.agent.deleteMany({ where });
     await prisma.appointmentVersionMember.deleteMany({ where: { version: { appointment: where } } });
     await prisma.appointmentVersion.deleteMany({ where: { appointment: where } });
     await prisma.appointment.deleteMany({ where });
@@ -226,6 +233,68 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
       const [row] = await prisma.$queryRaw<{ extensions: { later?: { x: number } } }[]>`
         SELECT "extensions" FROM "AppointmentVersion" WHERE "appointmentId" = ${appointment.id}::uuid AND "version" = 2`;
       expect(row!.extensions).toMatchObject({ later: { x: 1 } });
+    });
+  });
+
+  describe("who saved a version", () => {
+    const register = (h: Household) =>
+      createApp(prisma, {
+        householdId: h.id,
+        name: "Hearth",
+        clientId: `client-${randomUUID()}`,
+        redirectUrls: ["https://hearth.example/callback"],
+        scopes: ["update:calendar@household"],
+        createdById: h.parentId,
+      });
+
+    it("names the person and the app a version was saved through, and the person alone otherwise", async () => {
+      const h = await newHousehold();
+      const app = await register(h);
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: app.id });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Parent A", appName: "Hearth" });
+
+      const plain = await add(h, concert(h));
+      expect(await appointmentSavedBy(prisma, plain.appointment.id, 1)).toEqual({ name: "Parent A", appName: null });
+    });
+
+    it("refuses another household's app and writes nothing, but accepts a removed app of its own household", async () => {
+      const h = await newHousehold();
+      const other = await newHousehold();
+      const theirs = await register(other);
+      await expect(
+        saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: theirs.id }),
+      ).rejects.toThrow("An app that saves an appointment must be in its household");
+      expect(await versionsIn(h)).toBe(0);
+
+      const mine = await register(h);
+      await prisma.app.update({ where: { id: mine.id }, data: { removedAt: new Date() } });
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: mine.id });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Parent A", appName: "Hearth" });
+    });
+
+    it("says null for the app when a later change is made without it, and keeps the old version's", async () => {
+      const h = await newHousehold();
+      const app = await register(h);
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: app.id });
+      await change(h, appointment.id, 1, { ...concert(h), title: "Moved" });
+      expect(await appointmentSavedBy(prisma, appointment.id, 2)).toEqual({ name: "Parent A", appName: null });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Parent A", appName: "Hearth" });
+    });
+
+    it("names an agent by its display name", async () => {
+      const h = await newHousehold();
+      const agent = await prisma.principal.create({ data: { kind: "agent", householdId: h.id } });
+      await prisma.agent.create({ data: { id: agent.id, householdId: h.id, handle: "helper", displayName: "Helper", permissions: [] } });
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: agent.id, content: concert(h) });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Helper", appName: null });
+    });
+
+    it("names an automation by its name", async () => {
+      const h = await newHousehold();
+      const config = { trigger: { eventType: "Maple.Test.Triggered" }, actions: [{ order: 0, action: { type: "logNote", text: "hi" } }] };
+      const automation = await createAutomation(prisma, { householdId: h.id, name: "Weekly planner", createdById: h.parentId, config, roomIds: [] });
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: automation.principalId, content: concert(h) });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Weekly planner", appName: null });
     });
   });
 

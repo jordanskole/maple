@@ -53,6 +53,8 @@ export type SaveAppointment = {
   createdById: string;
   content: AppointmentContent;
   changeNote?: string;
+  /** The app this was saved through, for the person in `createdById`. The caller says which; leave out when saved directly. */
+  appId?: string;
   /**
    * Leave out to add one. To change one, say which version the change was made from.
    * `keepExtensions` writes the latest version's stored extensions unchanged, keys this
@@ -113,6 +115,9 @@ export async function saveAppointment(
 
       const creator = await tx.principal.count({ where: { id: input.createdById, householdId } });
       if (creator === 0) throw new Error("Whoever saves an appointment must be in its household");
+      if (input.appId !== undefined && (await tx.app.count({ where: { id: input.appId, householdId } })) === 0) {
+        throw new Error("An app that saves an appointment must be in its household");
+      }
       let previousStatus: AppointmentStatus | null = null;
       let version = 1;
       let alreadyNamed: string[] = [];
@@ -164,6 +169,7 @@ export async function saveAppointment(
           extensions,
           createdById: input.createdById,
           changeNote: input.changeNote ?? null,
+          appId: input.appId ?? null,
           members: { create: memberIds.map((memberId) => ({ memberId })) },
         },
         include: withMembers,
@@ -188,6 +194,34 @@ export async function findAppointment(prisma: PrismaClient, householdId: string,
     include: withMembers,
   });
   return row ? toAppointment(row) : null;
+}
+
+/**
+ * Who saved a version, by name, and the app they saved it through (null when they saved it directly).
+ * `name` is null when there is no such version, or its creator has no name to show. The caller
+ * checks the appointment is in its household.
+ */
+export async function appointmentSavedBy(
+  db: PrismaClient | Prisma.TransactionClient,
+  appointmentId: string,
+  version: number,
+): Promise<{ name: string | null; appName: string | null }> {
+  const row = await db.appointmentVersion.findUnique({
+    where: { appointmentId_version: { appointmentId, version } },
+    select: {
+      app: { select: { name: true } },
+      createdBy: {
+        select: {
+          member: { select: { displayName: true } },
+          agent: { select: { displayName: true } },
+          automation: { select: { name: true } },
+        },
+      },
+    },
+  });
+  if (row === null) return { name: null, appName: null };
+  const { member, agent, automation } = row.createdBy;
+  return { name: member?.displayName ?? agent?.displayName ?? automation?.name ?? null, appName: row.app?.name ?? null };
 }
 
 const KIND_ORDER = { allDay: 0, timeTbd: 1, timed: 2 } as const;
