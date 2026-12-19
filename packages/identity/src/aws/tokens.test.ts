@@ -1,9 +1,11 @@
 import { createPublicKey, createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { cognitoTokenVerifier } from "./tokens.js";
 
 const USER_POOL_ID = "us-east-2_AbCdEf123";
 const ISSUER = `https://cognito-idp.us-east-2.amazonaws.com/${USER_POOL_ID}`;
+const GLOBAL_ISSUER = `https://issuer-cognito-idp.us-east-2.amazonaws.com/${USER_POOL_ID}`;
 const WEB_CLIENT = "web-client";
 const APP_CLIENT = "app-1";
 const MEMBER_ID = "0192f0c4-7a5e-7c3a-8f55-3d2b1c4e9a10";
@@ -101,11 +103,24 @@ describe("cognitoTokenVerifier", () => {
     ["an ID token with no maple:memberId", () => bearer(sign({ ...idClaims(), "maple:memberId": undefined }))],
     ["an empty maple:memberId", () => bearer(sign({ ...accessClaims(), "maple:memberId": "" }))],
     ["a maple:memberId that isn't text", () => bearer(sign({ ...accessClaims(), "maple:memberId": 7 }))],
+    ["an access token with an empty client_id", () => bearer(sign({ ...accessClaims(""), client_id: "" }))],
+    ["a token whose use is neither id nor access, naming the web client", () => bearer(sign({ ...accessClaims(), token_use: "refresh", client_id: APP_CLIENT }))],
+    ["the pool's second, global-format issuer", () => bearer(sign({ ...idClaims(), iss: GLOBAL_ISSUER }))],
     ["a token that is neither ID nor access", () => bearer(sign({ ...idClaims(), token_use: "refresh" }))],
   ];
   it.each(cases)("answers null for %s", async (_name, header) => {
     const { verify } = setUp();
     expect(await verify(header())).toBeNull();
+  });
+
+  it("fetches nothing beyond its own JWKS address for a token naming the second issuer", async () => {
+    const { verify, fetchKeys } = setUp();
+    expect(await verify(bearer(sign({ ...idClaims(), iss: GLOBAL_ISSUER })))).toBeNull();
+    expect(fetchKeys.mock.calls.map(([uri]) => uri)).toEqual([`${ISSUER}/.well-known/jwks.json`]);
+  });
+
+  it("refuses a malformed pool id when it is created, not on the first request", () => {
+    expect(() => cognitoTokenVerifier({ userPoolId: "not-a-pool", webClientId: WEB_CLIENT })).toThrow();
   });
 
   it("answers null for a key id the pool doesn't have, and still accepts a known one after", async () => {
@@ -142,10 +157,23 @@ describe("cognitoTokenVerifier", () => {
     await expect(verify(bearer(sign(idClaims(), { kid: "another-made-up" })))).rejects.toThrow();
   });
 
-  it("never puts the token in a thrown error", async () => {
-    const { verify } = setUp(vi.fn(async (_uri: string): Promise<ArrayBuffer> => Promise.reject(new Error("network down"))));
-    const token = sign(idClaims());
-    const error = await verify(bearer(token)).catch((caught: Error) => caught);
-    expect(String(error)).not.toContain(token.split(".")[1]);
+  it("never puts any part of the token in the errors the library makes", async () => {
+    const hasNoPart = (error: Error, token: string) => {
+      const everything = inspect(error, { depth: null });
+      for (const part of token.split(".")) expect(everything).not.toContain(part);
+    };
+
+    const waiting = setUp();
+    await waiting.verify(bearer(sign(idClaims(), { kid: "made-up" })));
+    const waitToken = sign(idClaims(), { kid: "another-made-up" });
+    const waitError = await waiting.verify(bearer(waitToken)).catch((caught: Error) => caught);
+    expect(waitError).toBeInstanceOf(Error);
+    hasNoPart(waitError as Error, waitToken);
+
+    const malformed = setUp(vi.fn(async (_uri: string) => Buffer.from("{}").buffer));
+    const badKeysToken = sign(idClaims());
+    const keysError = await malformed.verify(bearer(badKeysToken)).catch((caught: Error) => caught);
+    expect(keysError).toBeInstanceOf(Error);
+    hasNoPart(keysError as Error, badKeysToken);
   });
 });

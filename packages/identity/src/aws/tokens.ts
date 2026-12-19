@@ -1,11 +1,9 @@
-import { CognitoJwtVerifier } from "aws-jwt-verify";
+import { JwtVerifier } from "aws-jwt-verify";
 import {
-  FailedAssertionError,
   FetchError,
   JwkInvalidKtyError,
   JwkInvalidUseError,
   JwkValidationError,
-  JwksNotAvailableInCacheError,
   JwksValidationError,
   JwtBaseError,
   NotSupportedError,
@@ -23,24 +21,26 @@ export type TokenVerifier = (authorization: string | undefined) => Promise<Token
 const BEARER = /^Bearer +(\S+)$/i;
 
 /**
- * True for errors that mean the keys, or our setup, are wrong rather than the token. They must surface as
- * a 500, because a 401 would sign the web app out. `FailedAssertionError` is also the parent of the
- * bad-token errors, so the two key ones are listed before it.
- * `ParameterValidationError` is not here: while verifying, it only means the token's issuer isn't ours.
+ * The library's errors that mean the keys, or our setup, are wrong rather than the token. They must
+ * surface as a 500, because a 401 would sign the web app out. Anything that isn't one of the library's
+ * own errors counts too. Every other library error is about the token. (`ParameterValidationError` is
+ * the library refusing its own settings, which happens when the verifier is created, not while verifying.)
  */
+const KEY_ERRORS = [
+  FetchError,
+  WaitPeriodNotYetEndedJwkError,
+  JwksValidationError,
+  JwkValidationError,
+  JwkInvalidKtyError,
+  JwkInvalidUseError,
+  NotSupportedError,
+];
+
 function isKeyProblem(error: Error): boolean {
-  if (error instanceof JwkInvalidKtyError || error instanceof JwkInvalidUseError) return true;
-  if (error instanceof FailedAssertionError) return false;
-  return (
-    error instanceof FetchError ||
-    error instanceof WaitPeriodNotYetEndedJwkError ||
-    error instanceof JwksValidationError ||
-    error instanceof JwkValidationError ||
-    error instanceof JwksNotAvailableInCacheError ||
-    error instanceof NotSupportedError ||
-    !(error instanceof JwtBaseError)
-  );
+  return !(error instanceof JwtBaseError) || KEY_ERRORS.some((keyError) => error instanceof keyError);
 }
+
+const USER_POOL_ID = /^(?<region>[a-z]{2}(?:-[a-z]+)+-\d)_[A-Za-z0-9]+$/;
 
 /**
  * Accepts exactly two kinds of token from the pool: the web client's ID token (`clientId: null`) and an
@@ -55,8 +55,13 @@ export function cognitoTokenVerifier(options: {
   fetchKeys?: (uri: string) => Promise<ArrayBuffer>;
 }): TokenVerifier {
   const { fetchKeys } = options;
-  const verifier = CognitoJwtVerifier.create(
-    { userPoolId: options.userPoolId, tokenUse: null, clientId: null },
+  const region = USER_POOL_ID.exec(options.userPoolId)?.groups?.["region"];
+  if (region === undefined) throw new Error("Not a Cognito user pool id");
+  // Only the issuer the gateway pins. The library's Cognito verifier also accepts a second,
+  // "issuer-cognito-idp" one, with a JWKS address of its own.
+  const issuer = `https://cognito-idp.${region}.amazonaws.com/${options.userPoolId}`;
+  const verifier = JwtVerifier.create(
+    { issuer, jwksUri: `${issuer}/.well-known/jwks.json`, audience: null },
     fetchKeys ? { jwksCache: new SimpleJwksCache({ fetcher: { fetch: fetchKeys } }) } : undefined,
   );
 
@@ -81,7 +86,7 @@ export function cognitoTokenVerifier(options: {
     }
     if (payload.token_use === "access") {
       const clientId = payload.client_id;
-      return typeof clientId === "string" && clientId !== options.webClientId ? { memberId, clientId } : null;
+      return typeof clientId === "string" && clientId !== "" && clientId !== options.webClientId ? { memberId, clientId } : null;
     }
     return null;
   };
