@@ -23,6 +23,11 @@ describe("RedirectUrlSchema", () => {
     "http://2130706433/cb",
     "http://LOCALHOST/cb",
     "http://[0:0:0:0:0:0:0:1]/cb",
+    // The parser drops an empty port and leading zeros, so the address would be registered and never match.
+    "http://localhost:/cb",
+    "http://localhost:080/cb",
+    "https://a.example:/cb",
+    "https://a.example:080/cb",
     "https://a.example/cb#x",
     "https://a.example/cb#",
     "https://u:p@a.example/cb",

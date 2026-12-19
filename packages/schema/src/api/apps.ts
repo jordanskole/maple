@@ -12,6 +12,9 @@ const REPAIRED = /[\s\\\p{C}]/u;
 /** The scheme, two slashes and a host, with no `@`. The parser also accepts other shapes, such as `https:a.example`. */
 const PLAIN_START = /^https?:\/\/[^/?#@]+(?:[/?]|$)/;
 
+/** A colon with no port, or a port the parser would rewrite: `:`, `:0`, `:080`. */
+const ODD_PORT = /^https?:\/\/[^/?#]*:(?:|0\d*)(?:[/?]|$)/;
+
 /** The host of a plain `http` address as typed, without its port. The parser rewrites hosts (`127.1`, `LOCALHOST`), so it can't say what was typed. */
 const HTTP_HOST = /^http:\/\/([^/?]+?)(?::\d*)?(?:[/?]|$)/;
 
@@ -32,7 +35,7 @@ export const RedirectUrlSchema = z
   .string()
   .max(1024, "Use 1024 characters or fewer")
   .refine((value) => {
-    if (REPAIRED.test(value) || value.includes("#") || !PLAIN_START.test(value)) return false;
+    if (REPAIRED.test(value) || value.includes("#") || !PLAIN_START.test(value) || ODD_PORT.test(value)) return false;
     const url = parsed(value);
     if (url === null) return false;
     if (url.protocol === "https:") return true;
