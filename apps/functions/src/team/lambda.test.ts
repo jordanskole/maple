@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const MEMBER_ID = "01890a5d-ac96-774b-bcce-b302099a8057";
 
-/** What API Gateway sends for `GET /v1/me` (payload format 2.0). `authorizer` is what its JWT authorizer verified, which the API does not read. */
+/** What API Gateway sends for `GET /v1/me` (payload format 2.0). `authorizer` is what the gateway's old JWT authorizer added, which the API never reads. */
 function gatewayEvent(options: { authorizer?: unknown; headers?: Record<string, string> } = {}) {
   return {
     version: "2.0",

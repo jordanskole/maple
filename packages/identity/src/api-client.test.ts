@@ -72,7 +72,7 @@ describe("createApiClient", () => {
     expect(onUnauthenticated).toHaveBeenCalledTimes(1);
   });
 
-  it("treats the gateway's own 401, which has another shape, as a 401", async () => {
+  it("treats a 401 with another shape as a 401", async () => {
     const { client, onUnauthenticated } = setup(() => json(401, { message: "Unauthorized" }));
     const error = await client.request("GET", "/v1/me", { schema }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiRequestError);

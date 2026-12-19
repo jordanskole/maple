@@ -10,7 +10,7 @@ const event = {
   headers: {},
   requestContext: {
     domainName: "api.example",
-    // The gateway still checks tokens in this release; what it found is not read.
+    // Claims like these came from the gateway's authorizer, which is gone; they are never read.
     authorizer: { jwt: { claims: { "maple:memberId": "01890a5d-ac96-774b-bcce-b302099a8057" }, scopes: null } },
     http: { method: "GET", path: "/v1/automations/0190a000-0000-7000-8000-000000000002/runs" },
   },

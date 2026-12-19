@@ -58,7 +58,7 @@ export function cognitoTokenVerifier(options: {
   const { fetchKeys } = options;
   const region = USER_POOL_ID.exec(options.userPoolId)?.groups?.["region"];
   if (region === undefined) throw new Error("Not a Cognito user pool id");
-  // Only the issuer the gateway pins. The library's Cognito verifier also accepts a second,
+  // Only the pool's own issuer. The library's Cognito verifier also accepts a second,
   // "issuer-cognito-idp" one, with a JWKS address of its own.
   const issuer = `https://cognito-idp.${region}.amazonaws.com/${options.userPoolId}`;
   const verifier = JwtVerifier.create(

@@ -113,7 +113,7 @@ export function createApiClient(options: {
       const refusal = parseErrorBody(text);
       if (response.status === 401) {
         end(options.onUnauthenticated);
-        // API Gateway refuses a bad token itself, with a body of its own shape.
+        // A 401 may not have our error shape (a proxy's own, say).
         throw new ApiRequestError({ status: 401, ...(refusal ?? { code: "UNAUTHENTICATED", message: "Sign in to continue." }) });
       }
       if (!refusal) throw new ApiUnreachableError();

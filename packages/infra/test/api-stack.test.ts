@@ -60,9 +60,9 @@ it("keeps chat events where @maple/datasets does", () => {
 });
 
 describe("ApiStack", () => {
-  it("puts the JWT authorizer on every route", () => {
+  it("leaves the token check to the functions", () => {
     const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).map((route) => route.Properties);
-    // Exactly these: an OPTIONS, ANY or $default route would put preflight requests behind the authorizer.
+    // Exactly these: an OPTIONS, ANY or $default route would catch the preflight requests API Gateway answers itself.
     expect(routes.map((route) => route.RouteKey).sort()).toEqual(
       [
         ...["DELETE", "GET", "PATCH", "POST", "PUT"].map((method) => `${method} /v1/{proxy+}`),
@@ -70,26 +70,20 @@ describe("ApiStack", () => {
         ...["GET", "POST", "PUT"].map((method) => `${method} /v1/chat/{proxy+}`),
       ].sort(),
     );
-    const authorizerId = Object.keys(template.findResources("AWS::ApiGatewayV2::Authorizer"))[0];
+    expect(template.findResources("AWS::ApiGatewayV2::Authorizer")).toEqual({});
+    for (const route of routes) expect(route.AuthorizationType).toBe("NONE");
+
+    // With the gateway not checking, a function without both ids would answer without checking anything, or fail every
+    // request. Follow each route to its integration and on to the function, so a new route can't skip this.
+    const integrations = template.findResources("AWS::ApiGatewayV2::Integration");
+    const functions = template.findResources("AWS::Lambda::Function");
     for (const route of routes) {
-      expect(route.AuthorizationType).toBe("JWT");
-      expect(route.AuthorizerId).toEqual({ Ref: authorizerId });
+      const integration = integrations[route.Target["Fn::Join"][1][1].Ref]!;
+      const behind = functions[integration.Properties.IntegrationUri["Fn::GetAtt"][0]]!;
+      const { USER_POOL_ID, WEB_CLIENT_ID } = behind.Properties.Environment.Variables;
+      expect(imported(USER_POOL_ID), route.RouteKey).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
+      expect(imported(WEB_CLIENT_ID), route.RouteKey).toEqual({ Ref: webClientId() });
     }
-  });
-
-  it("accepts only this pool's web client", () => {
-    const authorizer = only("AWS::ApiGatewayV2::Authorizer");
-    expect(authorizer.AuthorizerType).toBe("JWT");
-    expect(authorizer.IdentitySource).toEqual(["$request.header.Authorization"]);
-
-    const { Issuer, Audience } = authorizer.JwtConfiguration;
-    const [separator, [host, poolId]] = Issuer["Fn::Join"];
-    expect(separator).toBe("");
-    expect(host).toBe("https://cognito-idp.us-east-2.amazonaws.com/");
-    expect(imported(poolId)).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
-
-    expect(Audience).toHaveLength(1);
-    expect(imported(Audience[0])).toEqual({ Ref: idOf("AWS::Cognito::UserPoolClient") });
   });
 
   it("sends the run log to its own function", () => {

@@ -54,7 +54,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the Lambda handler (local Postgres)"
     await prisma.$disconnect();
   });
 
-  /** `GET /v1/me` with this token. The gateway's claims always name the parent. */
+  /** `GET /v1/me` with this token. The event's gateway claims, which the API never reads, always name the parent. */
   async function me(authorization: string) {
     const event = {
       version: "2.0",

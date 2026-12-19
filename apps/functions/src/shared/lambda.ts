@@ -7,7 +7,7 @@ import { toErrorResponse } from "./errors.js";
 
 /**
  * Who is calling, from the request's own token once `verify` accepts it, and from nowhere else. In particular not from
- * the claims API Gateway puts on the event.
+ * any claims on the event.
  */
 export const identityFrom =
   (verify: TokenVerifier) =>
