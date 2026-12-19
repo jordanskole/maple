@@ -10,7 +10,11 @@ import {
 } from "./apps.js";
 
 describe("RedirectUrlSchema", () => {
-  it.each(["https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb"])("accepts %s", (url) => {
+  it.each([
+    "https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb",
+    // Not the scheme's own default, so the parser keeps them.
+    "https://a.example:80/cb", "http://localhost:443/cb", "https://a.example:4430/cb", "http://localhost:8080/cb", "https://a.example/cb:443",
+  ])("accepts %s", (url) => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(true);
   });
 
@@ -28,6 +32,7 @@ describe("RedirectUrlSchema", () => {
     "http://localhost:080/cb",
     "https://a.example:/cb",
     "https://a.example:080/cb",
+    "http://localhost:0/cb", // nothing can listen there
     "https://a.example/cb#x",
     "https://a.example/cb#",
     "https://u:p@a.example/cb",
@@ -49,6 +54,16 @@ describe("RedirectUrlSchema", () => {
   ])("refuses %s", (url) => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(false);
   });
+
+  // The parser drops these, so an OAuth library that tidies the address would never match the one registered.
+  it.each(["https://a.example:443/cb", "https://a.example:443", "https://a.example:443?x=1", "http://localhost:80/cb", "http://[::1]:80/cb"])(
+    "refuses %s, whose port is its scheme's default, and says why",
+    (url) => {
+      expect(RedirectUrlSchema.safeParse(url).error?.issues.map((issue) => issue.message)).toEqual([
+        "Leave out the port: 443 is the default for https, and 80 for http",
+      ]);
+    },
+  );
 
   it("keeps a redirect URL exactly as typed", () => {
     expect(RedirectUrlSchema.parse("https://A.example")).toBe("https://A.example");

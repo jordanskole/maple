@@ -12,8 +12,11 @@ const REPAIRED = /[\s\\\p{C}]/u;
 /** The scheme, two slashes and a host, with no `@`. The parser also accepts other shapes, such as `https:a.example`. */
 const PLAIN_START = /^https?:\/\/[^/?#@]+(?:[/?]|$)/;
 
-/** A colon with no port, or a port the parser would rewrite: `:`, `:0`, `:080`. */
+/** A colon with no port or a port with leading zeros, which the parser would rewrite (`:`, `:080`), or port 0, where nothing can listen. */
 const ODD_PORT = /^https?:\/\/[^/?#]*:(?:|0\d*)(?:[/?]|$)/;
+
+/** The scheme's own default port. The parser drops it, so a library that tidies the address would never match the one registered. */
+const DEFAULT_PORT = /^(?:https:\/\/[^/?#]*:443|http:\/\/[^/?#]*:80)(?:[/?]|$)/;
 
 /** The host of a plain `http` address as typed, without its port. The parser rewrites hosts (`127.1`, `LOCALHOST`), so it can't say what was typed. */
 const HTTP_HOST = /^http:\/\/([^/?]+?)(?::\d*)?(?:[/?]|$)/;
@@ -41,7 +44,8 @@ export const RedirectUrlSchema = z
     if (url.protocol === "https:") return true;
     const host = HTTP_HOST.exec(value)?.[1];
     return host !== undefined && LOOPBACK_HOSTS.includes(host);
-  }, "Use an https address, or http on localhost");
+  }, "Use an https address, or http on localhost")
+  .refine((value) => !DEFAULT_PORT.test(value), "Leave out the port: 443 is the default for https, and 80 for http");
 export type RedirectUrl = z.infer<typeof RedirectUrlSchema>;
 
 const AppScopeSchema = z.enum(APP_SCOPES);
