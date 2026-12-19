@@ -91,6 +91,9 @@ describe("cognitoAppClientStore.create", () => {
     await expect(store().create({ name: "Hearth", redirectUrls: ["http://localhost:8976/cb"] })).rejects.toThrow(
       "Cognito returned no client id or secret",
     );
+    expect(cognito.commandCalls(DeleteUserPoolClientCommand).map((call) => call.args[0].input)).toEqual([
+      { UserPoolId: "us-east-2_test", ClientId: "client-1" },
+    ]);
     cognito.on(CreateUserPoolClientCommand).resolves({ UserPoolClient: { ClientSecret: SECRET } });
     const failure = await store()
       .create({ name: "Hearth", redirectUrls: ["http://localhost:8976/cb"] })

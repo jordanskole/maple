@@ -76,7 +76,7 @@ export function cognitoAppClientStore(options: { userPoolId: string; region?: st
   };
 }
 
-/** For tests and local development. Its clients grant nothing. */
+/** For tests and local development. Its clients grant nothing, and it checks neither names nor redirect URLs as Cognito does. */
 export function memoryAppClientStore(): AppClientStore & { clientIds(): string[] } {
   const clients = new Set<string>();
   return {
