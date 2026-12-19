@@ -129,6 +129,36 @@ describe("CalendarPage", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  const UNKNOWN_ZONE = "Mars/Olympus_Mons";
+  const ZONE_NOTICE = `This device doesn't know your household's time zone (${UNKNOWN_ZONE}). Update the app to see the calendar.`;
+
+  it.each([
+    ["a parent", undefined],
+    ["a kid", KID],
+  ])("tells %s when this device doesn't know the household's zone, and offers no other", async (_who, permissions) => {
+    const { requests } = renderCalendar(server({ timeZone: UNKNOWN_ZONE, appointments: [appointment()] }), permissions);
+    expect(await screen.findByText(ZONE_NOTICE)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Calendar" })).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("Your calendar isn't set up yet.")).toBeNull();
+    expect(requests.map((r) => r.path)).toEqual(["/v1/household"]);
+  });
+
+  it("replaces the list and an open form when the zone becomes one this device doesn't know", async () => {
+    let timeZone = DETROIT;
+    const extra = (r: TestRequest) => (r.method === "GET" && r.path === "/v1/household" ? ok(household(timeZone)) : undefined);
+    renderCalendar(server({ appointments: [appointment()], extra }));
+    fireEvent.click(await screen.findByRole("button", { name: /Dentist/ }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    timeZone = UNKNOWN_ZONE;
+    // Coming back to the window loads the household again.
+    fireEvent(window, new Event("visibilitychange"));
+    expect(await screen.findByText(ZONE_NOTICE)).toBeTruthy();
+    expect(screen.queryByText("Dentist")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("a kid sees no Add button, and their rows don't open", async () => {
     renderCalendar(server({ appointments: [appointment()] }), KID);
     expect(await screen.findByText("Dentist")).toBeTruthy();
