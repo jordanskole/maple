@@ -1,5 +1,19 @@
 # @maple/web
 
+## 0.13.1
+
+### Patch Changes
+
+- e2e8743: The agenda says when some appointments can't be shown on this device
+- Updated dependencies [203e35f]
+- Updated dependencies [9dde570]
+  - @maple/calendar@0.13.1
+  - @maple/schema@0.13.1
+  - @maple/automations@0.13.1
+  - @maple/identity@0.13.1
+  - @maple/library@0.13.1
+  - @maple/team@0.13.1
+
 ## 0.13.0
 
 ### Patch Changes

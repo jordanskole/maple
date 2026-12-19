@@ -1,5 +1,12 @@
 # @maple/datasets
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [9dde570]
+  - @maple/schema@0.13.1
+
 ## 0.13.0
 
 ### Patch Changes

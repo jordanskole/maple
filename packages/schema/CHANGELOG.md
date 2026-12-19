@@ -1,5 +1,11 @@
 # @maple/schema
 
+## 0.13.1
+
+### Patch Changes
+
+- 9dde570: `AppointmentListReadSchema`: a client reads each listed appointment on its own and flags the ones it can't
+
 ## 0.13.0
 
 No changes in this release.
