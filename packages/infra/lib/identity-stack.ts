@@ -13,7 +13,7 @@ export type IdentityStackProps = StackProps & { webUrls: string[] };
 
 /**
  * Who people are: one Cognito user pool, a hosted sign-in page, the web app's client,
- * and a trigger that puts the linked member into the ID token.
+ * and a trigger that puts the linked member into the web app's ID token, or into a connected app's access token.
  *
  * The pool's sign-in settings cannot change after creation, and every IdentityLink is
  * keyed on this pool's `sub`: the pool is retained, never replaced.
