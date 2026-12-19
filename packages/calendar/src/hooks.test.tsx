@@ -83,6 +83,21 @@ describe("@maple/calendar hooks", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(calls).toEqual([{ method: "GET", path: "/v1/calendar/appointments?from=2026-12-16&to=2027-01-05", body: undefined }]);
     expect(result.current.data?.appointments).toEqual([appointment]);
+    expect(result.current.data?.unreadable).toBe(false);
+  });
+
+  it("leaves out an appointment it can't read, and says so", async () => {
+    const lost = { ...appointment, timing: { ...appointment.timing, timeZone: "Mars/Olympus_Mons" } };
+    const { client } = fakeClient((method, path) =>
+      path.startsWith("/v1/calendar/appointments?")
+        ? { timeZone: "America/Detroit", appointments: [appointment, lost], members: one.members }
+        : answers(method, path),
+    );
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => useAppointments({ from: "2026-12-16", to: "2026-12-16" }), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.appointments).toEqual([appointment]);
+    expect(result.current.data?.unreadable).toBe(true);
   });
 
   it("reads one appointment, the household and the people", async () => {
