@@ -49,7 +49,7 @@ function server({
     if (method === "GET" && path === "/v1/household")
       return ok({ id: "0190a000-0000-7000-8000-0000000000ff", name: "Placeholder", timeZone: DETROIT });
     if (method === "GET" && path.startsWith("/v1/calendar/appointments?"))
-      return ok({ timeZone: DETROIT, appointments: listed as Json, members, savedBy: SAVED_BY });
+      return ok({ timeZone: DETROIT, appointments: listed as Json, members });
     if (method === "GET" && path === `/v1/calendar/appointments/${ID}`) return ok({ appointment: latest as Json, members, savedBy: SAVED_BY });
     if (method === "GET" && path === "/v1/calendar/people") return ok({ members: PEOPLE });
     throw new Error(`No answer for ${method} ${path}`);

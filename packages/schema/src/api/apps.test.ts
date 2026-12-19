@@ -10,6 +10,7 @@ describe("RedirectUrlSchema", () => {
     "http://a.example/cb",
     "http://localhost.evil.example/cb",
     "https://a.example/cb#x",
+    "https://a.example/cb#",
     "https://u:p@a.example/cb",
     "myapp://cb",
     "javascript:alert(1)",
