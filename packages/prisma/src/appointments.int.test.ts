@@ -257,6 +257,21 @@ describe.skipIf(!process.env.DATABASE_URL)("appointments (local Postgres)", () =
       expect(await appointmentSavedBy(prisma, plain.appointment.id, 1)).toEqual({ name: "Parent A", appName: null });
     });
 
+    it("refuses another household's app and writes nothing, but accepts a removed app of its own household", async () => {
+      const h = await newHousehold();
+      const other = await newHousehold();
+      const theirs = await register(other);
+      await expect(
+        saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: theirs.id }),
+      ).rejects.toThrow("An app that saves an appointment must be in its household");
+      expect(await versionsIn(h)).toBe(0);
+
+      const mine = await register(h);
+      await prisma.app.update({ where: { id: mine.id }, data: { removedAt: new Date() } });
+      const { appointment } = await saveAppointment(prisma, { householdId: h.id, createdById: h.parentId, content: concert(h), appId: mine.id });
+      expect(await appointmentSavedBy(prisma, appointment.id, 1)).toEqual({ name: "Parent A", appName: "Hearth" });
+    });
+
     it("says null for the app when a later change is made without it, and keeps the old version's", async () => {
       const h = await newHousehold();
       const app = await register(h);

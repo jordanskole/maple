@@ -107,6 +107,14 @@ describe.skipIf(!process.env.DATABASE_URL)("apps (local Postgres)", () => {
     expect(await grantFor((appId) => disconnectApp(prisma, appId, h.kidId))).toBeNull();
     expect(await grantFor((appId) => prisma.$transaction((tx) => removeApp(tx, appId)))).toBeNull();
     expect(await grantFor(() => disconnectAllApps(prisma, h.kidId))).toBeNull();
+    // Removed with the grant row still there: findGrant's own filter, not removeApp's cleanup.
+    expect(
+      await grantFor(async (appId) => {
+        await prisma.app.update({ where: { id: appId }, data: { removedAt: new Date() } });
+        expect(await prisma.appGrant.count({ where: { appId } })).toBe(1);
+        expect(await listConnectedApps(prisma, h.kidId)).toEqual([]);
+      }),
+    ).toBeNull();
     // Last, because it removes the kid.
     expect(
       await grantFor(async () => {

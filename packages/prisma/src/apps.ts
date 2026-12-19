@@ -73,7 +73,10 @@ export async function removeApp(tx: Prisma.TransactionClient, id: string): Promi
   await tx.appGrant.deleteMany({ where: { appId: id } });
 }
 
-/** Allow an app for a person, or change what they allowed. The caller checks the app and the person share a household. */
+/**
+ * Allow an app for a person, or change what they allowed. It doesn't check whether the app is removed or
+ * whether the person shares its household: the caller does, and `findGrant` refuses such a grant regardless.
+ */
 export async function allowApp(db: Db, data: { appId: string; memberId: string; scopes: string[] }): Promise<void> {
   const { appId, memberId, scopes } = data;
   await db.appGrant.upsert({
