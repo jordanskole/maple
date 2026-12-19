@@ -2,6 +2,7 @@ import {
   AppointmentConflict,
   AppointmentMembersRefused,
   AppointmentNotFound,
+  appointmentSavedBy,
   calendarMembers,
   currentMembers,
   findAppointment,
@@ -46,12 +47,12 @@ async function withMembers(
   householdId: string,
   appointment: Appointment,
 ): Promise<AppointmentResponse> {
-  // Who saved it arrives with the apps layer; until then every version reads as unknown.
-  return {
-    appointment,
-    members: await calendarMembers(prisma, householdId, appointment.memberIds),
-    savedBy: { name: null, appName: null },
-  };
+  // Who saved the version shown, not whichever version is latest by the time this is read.
+  const [members, savedBy] = await Promise.all([
+    calendarMembers(prisma, householdId, appointment.memberIds),
+    appointmentSavedBy(prisma, appointment.id, appointment.version),
+  ]);
+  return { appointment, members, savedBy };
 }
 
 /** Confirmed and tentative appointments on `from` to `to` of the household's clock, with the people they name. */
@@ -82,7 +83,7 @@ export async function readAppointment(prisma: PrismaClient, caller: Caller, id: 
   return withMembers(prisma, caller.householdId, appointment);
 }
 
-/** Adds an appointment, made by the caller. */
+/** Adds an appointment, made by the caller, and by the app they used when it was one. */
 export async function addAppointment(
   prisma: PrismaClient,
   caller: Caller,
@@ -93,6 +94,7 @@ export async function addAppointment(
     const { appointment } = await saveAppointment(prisma, {
       householdId: caller.householdId,
       createdById: caller.id,
+      appId: caller.app?.id,
       content,
     });
     return await withMembers(prisma, caller.householdId, appointment);
@@ -113,6 +115,7 @@ export async function changeAppointment(
     const { appointment } = await saveAppointment(prisma, {
       householdId: caller.householdId,
       createdById: caller.id,
+      appId: caller.app?.id,
       // The browser can't round-trip extensions (unknown keys are dropped), so the stored ones are kept.
       content: { ...content, extensions: {} },
       change: { id, fromVersion, keepExtensions: true },
