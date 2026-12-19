@@ -64,7 +64,7 @@ Two permissions join the catalog:
 - `STARTER_ROLES.parent` is every permission in the catalog today. It becomes every permission except `@owner` ones, which are only for agents.
 - **Shared agents.** `packages/schema/src/agents/CLAUDE.md` says mail is never given through `@owner`, because an agent owned by both parents would carry one's mail to the other. Jordan wants mail to use the normal `@owner` shape. *My call, to satisfy both:* `read:mail@owner` works only for an agent with exactly **one** owner, and that owner must be a member. An agent with several gets no mail through it. This design changes that rule's text; the check is written when agents get mail tools.
 - **An automation reads mail for whoever saved its version**, the person `postMessage` already checks. It isn't an agent and holds no permission of its own.
-- A connected app (`2026-12-18-connected-apps-design.md`) can never be given a mail permission.
+- A connected app can never be given a mail permission. That work (`docs/connected-apps-design` branch) isn't on `main`, and this design doesn't wait for it: whichever lands second adds the test.
 
 **The shared school account.** Each parent who wants it in their automations connects it themselves, and each gets their own mailbox record for the same address.
 
@@ -86,13 +86,13 @@ change or delete it.
 - Connecting goes to Google and comes back to this page. Cancelling there, or leaving the read box unticked, shows a short message and connects nothing.
 - A person may connect several accounts. *My call:* a shared school account and a personal one is the expected case.
 - If the deployment has no Google client set up, the page says so and has no button.
-- Disconnecting says that automations using the mailbox will fail. It does not change them.
+- Disconnecting says that automations using the mailbox will fail until the same account is connected again. It does not change them. A disconnected mailbox leaves this list.
 
-In the builder, both actions have a **Mailbox** setting that lists only your own mailboxes. In an automation someone else saved, it reads "Someone else's mailbox", with no address.
+In the builder, both actions have a **Mailbox** setting that lists only your own mailboxes. A disconnected one of your own shows its address and "Disconnected". In an automation someone else saved, it reads "Someone else's mailbox", with no address.
 
 ### 3. Connecting
 
-1. `POST /v1/mailboxes/gmail/start` saves an attempt and returns Google's address to go to. An attempt holds a hash of a random `state`, the member, the PKCE verifier and an expiry 10 minutes away.
+1. `POST /v1/mailboxes/gmail/start` saves an attempt and returns Google's address to go to. An attempt holds a hash of a random `state`, the member, the PKCE verifier, the return address and an expiry 10 minutes away.
 2. Google sends the browser back to the **web app**, at `/connections/gmail`, because the API accepts only requests with maple's token and a redirect from Google has none.
 3. That page removes the code from the address bar and sends `code` and `state` to `POST /v1/mailboxes/gmail/finish`.
 4. The API uses up the attempt. It must exist, be in date and belong to the caller; otherwise nothing is connected. It then exchanges the code, checks that `gmail.readonly` was granted, reads the address from Gmail's profile call, stores the refresh token and saves the mailbox.
@@ -105,12 +105,13 @@ In the builder, both actions have a **Mailbox** setting that lists only your own
 
 - The only Google scope is `gmail.readonly`. `gmail.metadata` can't search.
 - The request asks for offline access and always shows Google's consent page, so a refresh token comes back every time.
-- The redirect address is built from the API's configured web address, never from the request. Locally it is `http://localhost:3000/connections/gmail`.
+- **The return address** is the calling page's origin plus `/connections/gmail`. The API accepts only an origin in the stack's `webUrls`, the list CORS already uses, which it now gets as a setting. So the live site and a local web app both work. It is saved with the attempt, because Google wants the same address again when the code is exchanged.
+- **The sign-in code needs a change first.** On every page load, `CognitoIdentityProvider.finishRedirect` takes any address with `code` (or `error`) and `state` as the return from maple's own sign-in, and removes them before a page is shown. It must do so only at Cognito's own redirect path. Otherwise connecting works with the dev sign-in and fails on the live site.
 - Connecting an address you already have replaces its token and keeps the mailbox's id, so automations keep working. That is also how Reconnect works.
 
-**Disconnecting** deletes the token and the row. It also revokes maple's access at Google, unless another mailbox record has the same address: revoking may cut off every token maple holds for that Google account, including the other parent's. A failed revoke is logged and does not stop the disconnect.
+**Disconnecting** deletes the token and marks the row disconnected. The row stays, with its address, so connecting the same account again brings back the same id and its automations work again. *My call:* automations can't be edited yet, so a new id would mean rebuilding them. It also revokes maple's access at Google, unless another connected mailbox has the same address: revoking may cut off every token maple holds for that Google account, including the other parent's. A failed revoke is logged and does not stop the disconnect.
 
-**Removing a person** disconnects their mailboxes. *My call:* restoring them does not bring the mailboxes back.
+**Removing a person** disconnects their mailboxes. *My call:* after being restored, they connect them again themselves.
 
 ### 4. Data
 
@@ -124,6 +125,8 @@ model Mailbox {
   connectedAt    DateTime  @default(now())
   // Set when Google refuses the token; cleared by reconnecting.
   needsReconnect Boolean   @default(false)
+  // Set by disconnecting, when the token is deleted; cleared by connecting the same account again.
+  disconnectedAt DateTime?
 
   @@unique([memberId, provider, address])
 }
@@ -133,6 +136,7 @@ model MailboxConnectAttempt {
   stateHash    String   @id
   memberId     String   @db.Uuid
   codeVerifier String
+  returnUrl    String
   expiresAt    DateTime
 }
 ```
@@ -166,12 +170,13 @@ Both are in a new `mail` library and need `read:mail@self`.
 **What the actions return**
 
 ```
-{ count: 3, hasMore: false, emails: [{ mailboxId, messageId }, …] }
+{ count: 3, hasMore: false, mailboxId, emails: [{ messageId }, …] }
 ```
 
 - **IDs only: no sender, subject, date or text.** Every result is written to the run log, which is kept for good and can be read by anyone who can see the household's automations. The mail belongs to one person, so it must not be there. A step that needs an email, such as a later AI step, fetches it by ID while it runs and returns only what it was asked to extract.
 - The cost: until such a step exists, a chat post can say "3 new school emails" but not what they are.
 - This is the safe direction. Fields can be added to a result later but never removed.
+- The run log leaves out any result over 32 KB. `mailboxId` appears once so that the largest result, 500 emails, stays under it.
 - The **search text** is part of the automation, so people who can see the automation can read it. The setting says so.
 
 **What "new" means**
@@ -187,7 +192,7 @@ Both are in a new `mail` library and need `read:mail@self`.
 **Checks**
 
 - **At save:** the mailbox must belong to the person saving. Someone else's gets the same refusal as one that doesn't exist.
-- **At every run:** whoever saved the version must still be in the household, still hold `read:mail@self` and still own the mailbox. If not, the step fails with a reason.
+- **At every run:** whoever saved the version must still be in the household, still hold `read:mail@self`, and still own the mailbox and have it connected. If not, the step fails with a reason.
 - Another parent may switch the automation on or off or run it, as today. It still reads the saver's mailbox, and shows them only IDs and a count.
 
 **When Gmail refuses**
@@ -198,7 +203,9 @@ Both are in a new `mail` library and need `read:mail@self`.
 
 ### 6. Google setup, once per deployment
 
-Maple is open source, so each household that runs it makes its own Google Cloud project. The README gets the steps: enable the Gmail API, set up the consent screen, and make a web client with the two redirect addresses.
+Maple is open source, so each household that runs it makes its own Google Cloud project. The README gets the steps: enable the Gmail API, set up the consent screen, and make a web client with its redirect address.
+
+**Use a second Google project for local development** (*my call*). Revoking acts on a whole project, so with one project, pressing Disconnect locally could cut off the live mailbox. `.env` holds the two clients under separate names, and `deploy:secrets` uploads only the live one. Running the web app locally against the live API also needs the localhost address on the live client.
 
 - **Audience: External, published to production, unverified.** In Testing, sign-ins expire after 7 days. Google's docs describe that limit only for Testing, so production should not have it; the live check confirms it. "Personal" allows only the project creator's own account, which doesn't fit people connecting their own.
 - People see an "unverified app" warning and click through it. The project can have 100 users over its lifetime.
@@ -216,7 +223,7 @@ Four stacked pull requests:
 
 1. Permissions, the migration and the decision records.
 2. The Gmail client, the token store, the API routes and their AWS permissions.
-3. The Connections page.
+3. The sign-in change, then the Connections page.
 4. The two actions, the Mailbox setting and the runner's checks.
 
 ## Later
@@ -234,6 +241,7 @@ Four stacked pull requests:
 
 - Unit tests with a fake Gmail: the connect flow (a wrong, expired, reused or someone else's `state`; the scope not granted), the period for "new", paging and `hasMore`, and each refusal.
 - A test that puts a marked address, subject, search and token through both actions, succeeding and failing, and checks that none is in the results or errors.
-- Database tests for mailbox ownership, the migration, and removing a person.
+- A test with the Cognito provider that `/connections/gmail` keeps its `code`, `error` and `state`, and that maple's own sign-in still completes.
+- Database tests for mailbox ownership, the migration, disconnecting and connecting again, and removing a person.
 - Infra tests that only the two functions can read member tokens.
 - **Live, with Jordan's OK:** make the Google project, connect the school account, run both actions, check the edges of the "new" period, and check after 8 days that the sign-in still works.
