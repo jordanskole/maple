@@ -7,6 +7,8 @@ config({ path: path.resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 export default defineConfig({
   test: {
+    // One suite at a time on the shared database.
+    globalSetup: "../../packages/prisma/src/test-turns.ts",
     include: ["src/**/*.test.ts"],
     fileParallelism: false,
   },
