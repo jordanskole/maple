@@ -1,5 +1,15 @@
 # @maple/infra
 
+## 0.15.0
+
+### Minor Changes
+
+- a6817bd: feat: the API's gateway no longer checks tokens, so connected apps' tokens reach the Lambdas, which check every token themselves
+
+### Patch Changes
+
+- e5b6307: fix: the redirect from `www` to the main domain keeps the query, so an app's request (`/connect?client_id=…`) arrives whole
+
 ## 0.14.0
 
 ### Minor Changes

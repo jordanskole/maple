@@ -1,5 +1,26 @@
 # @maple/web
 
+## 0.15.0
+
+### Minor Changes
+
+- a59c379: feat: an Allow page (`/connect`) that asks a person before a connected app may act for them
+- ae595dd: feat: an Apps screen (`/apps`), where people see and disconnect the apps they allowed, and parents register and remove the household's apps
+- 6d7740d: feat: an appointment says who saved it, and through which app; resetting a password or removing someone says their connected apps will be disconnected
+
+### Patch Changes
+
+- Updated dependencies [d88209f]
+- Updated dependencies [6e63e8b]
+- Updated dependencies [82010b1]
+  - @maple/connected-apps@0.15.0
+  - @maple/identity@0.15.0
+  - @maple/schema@0.15.0
+  - @maple/automations@0.15.0
+  - @maple/calendar@0.15.0
+  - @maple/library@0.15.0
+  - @maple/team@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

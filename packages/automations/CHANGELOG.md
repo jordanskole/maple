@@ -1,5 +1,13 @@
 # @maple/automations
 
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [82010b1]
+  - @maple/schema@0.15.0
+  - @maple/library@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes
