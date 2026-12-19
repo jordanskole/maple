@@ -5,11 +5,11 @@
 - **Builds on:** `2026-12-09-cognito-identity-design.md`, `2026-12-11-team-management-design.md`, ADR 0003
 - **Follow-up, in its own repo:** hearth connects to maple and publishes its appointments
 
-*My call* marks a choice made while writing this that Jordan has not made himself.
+*My call* marks a choice made while writing this that Jordan has not made.
 
 ## Why
 
-Jordan wants hearth to be able to create appointments in maple. Signing hearth in through the web app's own Cognito client would give it everything he can do, with no record of it and no way to switch it off alone. He asked for the usual pattern for connecting one program to another (HubSpot's apps were his example): register an app in maple's web app, let it ask a person for access, and have it act for that person.
+Jordan wants hearth to be able to create appointments in maple. Signing hearth in through the web app's own Cognito client would give it everything Jordan can do, with no record of it and no way to switch it off alone. Jordan asked for the usual pattern for connecting one program to another (HubSpot's apps were the example): register an app in maple's web app, let it ask a person for access, and have it act for that person.
 
 ## Goals
 
@@ -18,7 +18,7 @@ Jordan wants hearth to be able to create appointments in maple. Signing hearth i
 - The app then calls maple's API as that person, through standard OAuth (authorization code and refresh token), so an ordinary OAuth library works.
 - An app can never do more than **both** its scopes and the person's current permissions allow.
 - A person can disconnect an app, and a parent can remove one. Either takes effect on the next request.
-- An appointment an app saved says so: "Jordan via Hearth".
+- An appointment an app saved says so: "Parent A via Hearth".
 
 ## Non-goals
 
@@ -55,7 +55,7 @@ Apps you've allowed
   Hearth    See and change the calendar    Used 12 min ago   [Disconnect]
 
 Registered in this household
-  Hearth    Registered by Jordan           2 people          [Remove]
+  Hearth    Registered by Parent A         2 people          [Remove]
 ```
 
 "Registered in this household" needs `read:app@household`, and the buttons need their own permissions (section 2).
@@ -65,7 +65,7 @@ Registered in this household
 **The Allow page**, `/connect`:
 
 ```
-Hearth wants to use maple as you, Jordan
+Hearth wants to use maple as you, Parent A
 
   • See the household's calendar.
   • Add, change and cancel things on the household's calendar.
@@ -78,7 +78,7 @@ You can disconnect it at any time in Apps.
 
 It always asks, even if the person has allowed the app before. *My call.*
 
-**The appointment dialog** shows "Saved by Jordan via Hearth", or "Saved by Jordan" when no app was involved.
+**The appointment dialog** shows "Saved by Parent A via Hearth", or "Saved by Parent A" when no app was involved.
 
 ### 2. Scopes and permissions
 
@@ -187,9 +187,9 @@ Everything else is a 401. If the pool's keys can't be fetched, the answer is a 5
 
 All three API Lambdas use this: team, run log and chat.
 
-**The caller carries the app.** `Caller` gains `app: { id, name } | null`, and its `permissions` are already narrowed as in section 2. Existing guards then work unchanged. `loadCaller` takes the app as well as the member id, so a reload inside a transaction can't widen an app's permissions.
+**The caller carries the app.** `Caller` gains `app: { id, name, clientId } | null`, and its `permissions` are already narrowed as in section 2. Existing guards then work unchanged. `loadCaller` takes the app as well as the member id, so a reload inside a transaction can't widen an app's permissions.
 
-**Apps are refused by default where no permission is checked.** Several routes are guarded only by `"signed-in"`, including four chat routes. `ApiRoute` gets an explicit mark that lets apps in. Without it, an app gets a 403 on a `"signed-in"` route. Only `GET /v1/me` and `GET /v1/household` (which an app needs for the time zone) are marked. `/v1/me` returns the narrowed permissions.
+**Apps are refused by default where no permission is checked.** Several routes are guarded only by `"signed-in"`, including four chat routes. `ApiRoute` gets an explicit mark that lets apps in. Without it, an app gets a 403 on a `"signed-in"` route. Only `GET /v1/me` and `GET /v1/household` (which an app needs for the time zone) are marked. `/v1/me` returns the narrowed permissions, and no role names: an app has no business knowing the person's roles.
 
 **New routes**, none of them open to apps:
 

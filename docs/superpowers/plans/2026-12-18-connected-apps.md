@@ -54,6 +54,8 @@
 
 ### Task 1: Check Cognito's behavior on a throwaway pool
 
+**Done on 2026-12-18. Don't run it again:** the answers are in the spec under "Check first", and everything it created was deleted.
+
 Nothing is merged from this task except the answers. **Stop and get Jordan's OK before step 1**, naming what will be created: one user pool with a domain, two app clients, one Lambda and its role, all in `us-east-2` under the project's profile, deleted in step 4.
 
 **Files:**
@@ -431,11 +433,13 @@ it("refuses every one of these routes to an app", … // 403 for all seven
 
 **Files:**
 - Modify: `packages/infra/lib/identity-stack.ts`, `packages/infra/lib/api-stack.ts`, `packages/infra/CLAUDE.md`
-- Test: `packages/infra/test/identity-stack.test.ts`, `packages/infra/test/api-stack.test.ts`
+- Test: `packages/infra/test/identity-stack.test.ts`, `packages/infra/test/api-stack.test.ts`, `packages/infra/test/web-stack.test.ts`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
+// web-stack.test.ts (passes already: it pins what the Allow page relies on)
+// The distribution's only cache behavior uses AWS's managed security headers policy, so no other site can frame the app.
 // identity-stack.test.ts
 // The pool's LambdaConfig has PreTokenGenerationConfig { LambdaVersion: "V2_0", LambdaArn: anyValue }.
 // One AWS::Cognito::UserPoolResourceServer: Identifier "maple", Scopes [{ ScopeName: "api", ScopeDescription: anyValue }].
@@ -569,7 +573,7 @@ it("is null when client_id or redirect_uri is missing or sent twice", …)
   - The secret dialog shows the client ID, secret, authorize URL (`<origin>/connect`) and token URL (`<Cognito domain>/oauth2/token`). Escape and clicking outside don't close it. After Done the secret isn't in the page or the query cache.
   - A failed removal shows the API's message and Retry, and Retry sends `DELETE` again.
   - The sidebar shows Apps to everyone.
-  - The appointment dialog shows "Saved by Jordan via Hearth" and "Saved by Jordan", using placeholder names, and shows nothing when the name is null.
+  - The appointment dialog shows "Saved by Parent A via Hearth" and "Saved by Parent A", and shows nothing when the name is null.
   - The reset and remove dialogs say "Their connected apps will be disconnected."
 - [ ] **Step 2: Run** `npm test -w @maple/web`. Expected: FAIL.
 - [ ] **Step 3: Implement,** following the Team screen's dialogs.
