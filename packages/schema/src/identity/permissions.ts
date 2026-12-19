@@ -17,6 +17,9 @@ export const PERMISSIONS = {
   // One permission for adding, changing and cancelling, on purpose (calendar event spec); the approval flow may split it.
   UPDATE_CALENDAR_HOUSEHOLD: "update:calendar@household",
   UPDATE_HOUSEHOLD_HOUSEHOLD: "update:household@household",
+  READ_APP_HOUSEHOLD: "read:app@household",
+  CREATE_APP_HOUSEHOLD: "create:app@household",
+  REMOVE_APP_HOUSEHOLD: "remove:app@household",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -33,4 +36,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "read:calendar@household": "See the household's calendar.",
   "update:calendar@household": "Add, change and cancel things on the household's calendar.",
   "update:household@household": "Change the household's settings, such as its time zone.",
+  "read:app@household": "See the apps registered in the household.",
+  "create:app@household": "Register an app.",
+  "remove:app@household": "Remove an app for everyone.",
 };

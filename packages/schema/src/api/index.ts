@@ -1,3 +1,4 @@
+export * from "./apps.js";
 export * from "./automations.js";
 export * from "./calendar.js";
 export * from "./chat.js";

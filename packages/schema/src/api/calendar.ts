@@ -54,8 +54,19 @@ export const AppointmentListReadSchema = AppointmentListResponseSchema.extend({
 });
 export type AppointmentListRead = z.output<typeof AppointmentListReadSchema>;
 
-/** One appointment's latest version, with the people it names. */
-export const AppointmentResponseSchema = z.object({ appointment: AppointmentSchema, members: z.array(CalendarMemberSchema) });
+/** Who saved a version: the person, and the app they used, when it was one. Both null when the version's author is unknown. */
+export const AppointmentSavedBySchema = z.object({ name: z.string().nullable(), appName: z.string().nullable() });
+export type AppointmentSavedBy = z.infer<typeof AppointmentSavedBySchema>;
+
+/** One appointment's latest version, with the people it names and who saved it. */
+export const AppointmentResponseSchema = z.object({
+  appointment: AppointmentSchema,
+  members: z.array(CalendarMemberSchema),
+  // Default, so a browser still running this code reads an answer from the previous API, which leaves savedBy out.
+  // The output type still requires the field, so the API can't forget to send it. Remove the default once no release
+  // without savedBy could be put back.
+  savedBy: AppointmentSavedBySchema.default({ name: null, appName: null }),
+});
 export type AppointmentResponse = z.infer<typeof AppointmentResponseSchema>;
 
 /** `POST /v1/calendar/appointments`. */

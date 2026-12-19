@@ -26,6 +26,7 @@ const PEOPLE = [
   { id: KID_B, displayName: "Kid B" },
   { id: PARENT_A, displayName: "Parent A" },
 ];
+const SAVED_BY = { name: null, appName: null };
 const named = (removed: string[] = []) =>
   [...PEOPLE, { id: KID_C, displayName: "Kid C" }].map((p) => ({ ...p, removed: removed.includes(p.id) }));
 
@@ -49,7 +50,7 @@ function server({
       return ok({ id: "0190a000-0000-7000-8000-0000000000ff", name: "Placeholder", timeZone: DETROIT });
     if (method === "GET" && path.startsWith("/v1/calendar/appointments?"))
       return ok({ timeZone: DETROIT, appointments: listed as Json, members });
-    if (method === "GET" && path === `/v1/calendar/appointments/${ID}`) return ok({ appointment: latest as Json, members });
+    if (method === "GET" && path === `/v1/calendar/appointments/${ID}`) return ok({ appointment: latest as Json, members, savedBy: SAVED_BY });
     if (method === "GET" && path === "/v1/calendar/people") return ok({ members: PEOPLE });
     throw new Error(`No answer for ${method} ${path}`);
   };
@@ -86,7 +87,7 @@ afterEach(() => {
 describe("AppointmentDialog", () => {
   it("adds an appointment and closes", async () => {
     const { requests } = renderCalendar(
-      server({ reply: (r) => (r.method === "POST" ? ok({ appointment: dentist() as Json, members: named() }, 201) : undefined) }),
+      server({ reply: (r) => (r.method === "POST" ? ok({ appointment: dentist() as Json, members: named(), savedBy: SAVED_BY }, 201) : undefined) }),
     );
     await openAdd();
     type("Title", "Dentist");
@@ -146,7 +147,7 @@ describe("AppointmentDialog", () => {
             return refuse(409, "CONFLICT", "Someone changed this appointment while you were editing it.");
           }
           if (r.method === "GET" && r.path === `/v1/calendar/appointments/${ID}` && changed)
-            return ok({ appointment: theirs as Json, members: named() });
+            return ok({ appointment: theirs as Json, members: named(), savedBy: SAVED_BY });
           return undefined;
         },
       }),
@@ -174,7 +175,7 @@ describe("AppointmentDialog", () => {
             return refuse(409, "CONFLICT", "Someone changed this appointment while you were editing it.");
           }
           if (r.method === "GET" && r.path === `/v1/calendar/appointments/${ID}` && changed)
-            return ok({ appointment: dentist({ version: 2, status: "cancelled" }) as Json, members: named() });
+            return ok({ appointment: dentist({ version: 2, status: "cancelled" }) as Json, members: named(), savedBy: SAVED_BY });
           return undefined;
         },
       }),
@@ -281,7 +282,7 @@ describe("AppointmentDialog", () => {
       server({
         listed: [dentist()],
         reply: (r) =>
-          r.method === "PUT" ? ok({ appointment: dentist({ version: 2, status: "cancelled" }) as Json, members: named() }) : undefined,
+          r.method === "PUT" ? ok({ appointment: dentist({ version: 2, status: "cancelled" }) as Json, members: named(), savedBy: SAVED_BY }) : undefined,
       }),
     );
     const dialog = await openEdit();
@@ -334,7 +335,7 @@ describe("AppointmentDialog", () => {
     const { requests } = renderCalendar(
       server({
         listed: [dentist()],
-        reply: (r) => (r.method === "PUT" ? ok({ appointment: dentist({ version: 2 }) as Json, members: named() }) : undefined),
+        reply: (r) => (r.method === "PUT" ? ok({ appointment: dentist({ version: 2 }) as Json, members: named(), savedBy: SAVED_BY }) : undefined),
       }),
     );
     const dialog = await openEdit();
@@ -349,7 +350,7 @@ describe("AppointmentDialog", () => {
 
   it("Tentative is off by default, and ticking it saves status tentative", async () => {
     const { requests } = renderCalendar(
-      server({ reply: (r) => (r.method === "POST" ? ok({ appointment: dentist() as Json, members: named() }, 201) : undefined) }),
+      server({ reply: (r) => (r.method === "POST" ? ok({ appointment: dentist() as Json, members: named(), savedBy: SAVED_BY }, 201) : undefined) }),
     );
     await openAdd();
     const tentative = screen.getByRole("checkbox", { name: "Tentative" }) as HTMLInputElement;

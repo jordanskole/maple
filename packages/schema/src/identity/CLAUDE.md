@@ -10,6 +10,10 @@ Scopes, lowest to highest: `self` < `owner` < `kids` < `household`. A grant at a
 
 Add it to `PERMISSIONS` in `permissions.ts` with a one-line entry in `PERMISSION_DESCRIPTIONS`, then decide who holds it. Roles are database rows, so giving an existing role the new permission is a migration plus the same change to `STARTER_ROLES` in `roles.ts` (the template for new households and the seed). This catalog is the source; an identity provider is configured from it.
 
+## App scopes
+
+An app's scopes are permissions from `APP_SCOPES` (`apps.ts`), currently reading and updating the calendar. `appPermissions` gives an app what its scopes, `APP_SCOPES` and the person's current permissions all allow. Adding a scope means checking every route that permission opens: an app that holds it reaches them all, as the person who allowed it. Never add a permission that manages people, roles, apps or the household.
+
 ## Roles and managing people
 
 - **Never check a role.** Check a permission with `hasPermission`. `STARTER_ROLES` (`parent`, `kid`) is only a template; nothing reads it at request time, and `effectivePermissions` unions the permissions of the roles a person holds.
