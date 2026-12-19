@@ -17,6 +17,7 @@
     "@emotion/react": "^11.14.0",
     "@maple/automations": "*",
     "@maple/calendar": "*",
+    "@maple/connected-apps": "*",
     "@maple/identity": "*",
     "@maple/library": "*",
     "@maple/schema": "*",

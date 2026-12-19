@@ -32,3 +32,4 @@ Add `hooks/`, `ui/` and `api/` only as a domain needs them.
 | `calendar` | The household's agenda by day, its time zone panel, and the form that adds, changes and cancels appointments |
 | `automations` | The automations list and the builder canvas |
 | `team` | The household's people: the list, and the dialogs that add and manage them |
+| `apps` | Connected apps: the page that asks a person whether an app may act for them |
