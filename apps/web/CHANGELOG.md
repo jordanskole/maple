@@ -1,5 +1,18 @@
 # @maple/web
 
+## 0.13.2
+
+### Patch Changes
+
+- c00a147: The calendar says when this device doesn't know the household's time zone, instead of breaking
+- Updated dependencies [2d3b301]
+  - @maple/calendar@0.13.2
+  - @maple/automations@0.13.2
+  - @maple/identity@0.13.2
+  - @maple/library@0.13.2
+  - @maple/schema@0.13.2
+  - @maple/team@0.13.2
+
 ## 0.13.1
 
 ### Patch Changes

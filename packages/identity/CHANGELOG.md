@@ -1,5 +1,12 @@
 # @maple/identity
 
+## 0.13.2
+
+### Patch Changes
+
+- @maple/prisma@0.13.2
+  - @maple/schema@0.13.2
+
 ## 0.13.1
 
 ### Patch Changes
