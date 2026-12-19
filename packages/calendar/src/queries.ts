@@ -42,9 +42,9 @@ function retryPolicy(queryClient: QueryClient) {
 }
 
 /** The household, and whether its zone is one this device's time zone data lacks. */
-export type Household = HouseholdResponse & { timeZoneUnknown: boolean };
+export type HouseholdRead = HouseholdResponse & { timeZoneUnknown: boolean };
 
-const asHousehold = (household: HouseholdResponse): Household => ({
+const asHousehold = (household: HouseholdResponse): HouseholdRead => ({
   ...household,
   timeZoneUnknown: household.timeZone !== null && !isTimeZone(household.timeZone),
 });
@@ -54,7 +54,7 @@ const asHousehold = (household: HouseholdResponse): Household => ({
  * `timeZoneUnknown` means there is one, but this device doesn't know it: `Intl` would throw, so don't work out
  * times with it, and don't offer to choose another, which would replace the right one for everyone.
  */
-export function useHousehold(): UseQueryResult<Household> {
+export function useHousehold(): UseQueryResult<HouseholdRead> {
   const client = useCalendarClient();
   const queryClient = useQueryClient();
   return useQuery({
