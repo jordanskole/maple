@@ -1,5 +1,31 @@
 # @maple/functions
 
+## 0.14.0
+
+### Minor Changes
+
+- b5dc576: feat: check tokens in the API's own Lambdas, and let a connected app act for a person who allowed it, limited to its scopes and to what that person holds now
+
+  feat: resetting a person's password, or removing them, disconnects their apps, and restoring them does not bring the apps back
+
+  feat: appointments say which connected app saved them
+
+  feat: routes to register, list and remove a household's connected apps, and for each person to allow, list and disconnect their own
+
+### Patch Changes
+
+- 4e8c404: feat: the shapes and permissions for connected apps (`APP_SCOPES`, `read:app`, `create:app` and `remove:app` for parents), and an appointment names who saved it
+- Updated dependencies [bd12e7a]
+- Updated dependencies [4e8c404]
+- Updated dependencies [0523d82]
+  - @maple/prisma@0.14.0
+  - @maple/schema@0.14.0
+  - @maple/identity@0.14.0
+  - @maple/durable-functions@0.14.0
+  - @maple/chat@0.14.0
+  - @maple/datasets@0.14.0
+  - @maple/library@0.14.0
+
 ## 0.13.2
 
 ### Patch Changes

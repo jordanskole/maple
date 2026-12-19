@@ -1,5 +1,11 @@
 # @maple/schema
 
+## 0.14.0
+
+### Minor Changes
+
+- 4e8c404: feat: the shapes and permissions for connected apps (`APP_SCOPES`, `read:app`, `create:app` and `remove:app` for parents), and an appointment names who saved it
+
 ## 0.13.2
 
 No changes in this release.

@@ -1,5 +1,22 @@
 # @maple/identity
 
+## 0.14.0
+
+### Minor Changes
+
+- 0523d82: feat: check Cognito tokens in code (`cognitoTokenVerifier`): the web app's ID token, or an app's access token, for the API to use in place of the gateway's check
+
+  feat: create and delete a Cognito app client for each connected app (`AppClientStore`, `cognitoAppClientStore`, `memoryAppClientStore`)
+
+  feat: the pre token generation trigger gives a registered app a token only for a person who has allowed it, and answers event versions 1 and 2. An unexpected failure no longer shows its details to the app signing in
+
+### Patch Changes
+
+- Updated dependencies [bd12e7a]
+- Updated dependencies [4e8c404]
+  - @maple/prisma@0.14.0
+  - @maple/schema@0.14.0
+
 ## 0.13.2
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @maple/prisma
 
+## 0.14.0
+
+### Minor Changes
+
+- bd12e7a: feat: store connected apps and who allowed them (`App` and `AppGrant`, `apps.ts`), and the app an appointment version was saved through
+
+### Patch Changes
+
+- Updated dependencies [4e8c404]
+  - @maple/schema@0.14.0
+
 ## 0.13.2
 
 ### Patch Changes
