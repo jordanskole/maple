@@ -3,6 +3,7 @@ import {
   AppointmentResponseSchema,
   CalendarPeopleResponseSchema,
   HouseholdResponseSchema,
+  isTimeZone,
   type AppointmentListRead,
   type AppointmentResponse,
   type CalendarPeopleResponse,
@@ -40,14 +41,27 @@ function retryPolicy(queryClient: QueryClient) {
   };
 }
 
-/** The caller's household; `timeZone` null means it must be chosen before the calendar holds anything. */
-export function useHousehold(): UseQueryResult<HouseholdResponse> {
+/** The household, and whether its zone is one this device's time zone data lacks. */
+export type HouseholdRead = HouseholdResponse & { timeZoneUnknown: boolean };
+
+const asHousehold = (household: HouseholdResponse): HouseholdRead => ({
+  ...household,
+  timeZoneUnknown: household.timeZone !== null && !isTimeZone(household.timeZone),
+});
+
+/**
+ * The caller's household. `timeZone` null means it must be chosen before the calendar holds anything.
+ * `timeZoneUnknown` means there is one, but this device doesn't know it: `Intl` would throw, so don't work out
+ * times with it, and don't offer to choose another, which would replace the right one for everyone.
+ */
+export function useHousehold(): UseQueryResult<HouseholdRead> {
   const client = useCalendarClient();
   const queryClient = useQueryClient();
   return useQuery({
     ...CONNECTION,
     queryKey: HOUSEHOLD_KEY,
     queryFn: () => client.request("GET", "/v1/household", { schema: HouseholdResponseSchema }),
+    select: asHousehold,
     retry: retryPolicy(queryClient),
   });
 }
