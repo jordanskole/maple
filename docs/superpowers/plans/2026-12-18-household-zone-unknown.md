@@ -24,7 +24,7 @@
 - **A parent on an old device** must not see the zone chooser. Task 2 tests this.
 - **A household with no zone yet** still gets the chooser, or the kid's message. The flag is false for null (Task 1), and the existing page tests cover the screen.
 - **The zone changes to one the device doesn't know while the page is open:** the message replaces the list and any open dialog. Task 2 tests the list.
-- **The zone changes to a known one while the message shows:** the calendar appears after the next refetch. The flag is worked out from the current data, so there is no extra test.
+- **The zone changes to a known one while the message shows:** the calendar appears after the next refetch. The flag is worked out from the current data, and Task 2 tests that a dialog open before does not come back.
 
 ---
 
@@ -37,7 +37,7 @@
 
 **Interfaces:**
 - Consumes: `isTimeZone(name: string): boolean` from `@maple/schema`.
-- Produces: `type Household = HouseholdResponse & { timeZoneUnknown: boolean }`, exported from the package, and `useHousehold(): UseQueryResult<Household>`.
+- Produces: `type HouseholdRead = HouseholdResponse & { timeZoneUnknown: boolean }`, exported from the package, and `useHousehold(): UseQueryResult<HouseholdRead>`.
 
 - [ ] **Step 1: Write the failing test** `"says when the household's zone isn't one this device knows"`, with `it.each` over the zone the fake client answers:
   - `"Mars/Olympus_Mons"`: `data` equals `{ ...household, timeZone: "Mars/Olympus_Mons", timeZoneUnknown: true }`

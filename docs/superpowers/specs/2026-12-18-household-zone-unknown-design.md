@@ -26,6 +26,6 @@ A phone, a kiosk or an old browser can carry older time zone data than the serve
 
 ## Design
 
-- **`@maple/calendar`:** `useHousehold` returns `Household`, which is `HouseholdResponse & { timeZoneUnknown: boolean }`. The flag is true when there is a zone and `isTimeZone` refuses it. `timeZone` keeps the stored name, so a screen can say which one it is.
-- **Web, `CalendarPage`:** when the flag is set, the page shows its heading and this text, to parents and kids alike: "This device doesn't know your household's time zone (America/Example). Update the app to see the calendar." There is no Add button, zone chooser, list or dialog, and no request for appointments.
+- **`@maple/calendar`:** `useHousehold` returns `HouseholdRead`, which is `HouseholdResponse & { timeZoneUnknown: boolean }`. The flag is true when there is a zone and `isTimeZone` refuses it. `timeZone` keeps the stored name, so a screen can say which one it is.
+- **Web, `CalendarPage`:** when the flag is set, the page shows its heading and this text, to parents and kids alike: "This device doesn't know your household's time zone (America/Example). Update the app to see the calendar." There is no Add button, zone chooser, list or dialog, and no request for appointments. An open dialog is closed for good, so it does not come back by itself if the zone becomes known again.
 - The server, the database and `@maple/schema` don't change.
