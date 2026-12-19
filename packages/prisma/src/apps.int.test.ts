@@ -173,6 +173,13 @@ describe.skipIf(!process.env.DATABASE_URL)("apps (local Postgres)", () => {
     expect(await appNameTaken(prisma, h.id, "Hearth")).toBe(false);
   });
 
+  it("compares names literally: a backslash, a percent sign and an underscore are ordinary characters", async () => {
+    const h = await newHousehold();
+    for (const name of ["a\\b", "aXb", "100%", "ends in \\"]) await register(h, name);
+    for (const name of ["a\\b", "A\\B", "AxB", "100%", "Ends in \\"]) expect(await appNameTaken(prisma, h.id, name), name).toBe(true);
+    for (const name of ["a_b", "a%", "%", "a\\\\b", "ab", "other \\"]) expect(await appNameTaken(prisma, h.id, name), name).toBe(false);
+  });
+
   it("lists apps not removed, by name, with who registered them and how many people allowed them", async () => {
     const h = await newHousehold();
     const zed = await register(h, "Zed");

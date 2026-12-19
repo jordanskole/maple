@@ -51,7 +51,9 @@ export async function findApp(db: Db, householdId: string, id: string): Promise<
 
 /** Case-insensitive, among apps not removed. */
 export async function appNameTaken(db: Db, householdId: string, name: string): Promise<boolean> {
-  const count = await db.app.count({ where: { householdId, removedAt: null, name: { equals: name, mode: "insensitive" } } });
+  // Prisma compares without case by using the name as an ILIKE pattern, where these three characters are special.
+  const literal = name.replace(/[\\%_]/g, "\\$&");
+  const count = await db.app.count({ where: { householdId, removedAt: null, name: { equals: literal, mode: "insensitive" } } });
   return count > 0;
 }
 
