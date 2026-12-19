@@ -124,9 +124,11 @@ export async function findGrant(db: Db, clientId: string, memberId: string): Pro
   return { app: { id: row.app.id, name: row.app.name, clientId: row.app.clientId }, memberId: row.memberId, scopes: row.scopes, lastUsedAt: row.lastUsedAt };
 }
 
-/** Writes only when `lastUsedAt` is null or 15 minutes old or more, so reading is not a write each time. */
+/** Writes only when `lastUsedAt` is null or 15 minutes old or more, so reading is not a write, or even a query, each time. */
 export async function touchGrant(db: Db, grant: Grant, now: Date): Promise<void> {
   const staleBefore = new Date(now.getTime() - TOUCH_EVERY_MS);
+  if (grant.lastUsedAt !== null && grant.lastUsedAt > staleBefore) return;
+  // Checked again here: another request may have written it since the grant was read.
   await db.appGrant.updateMany({
     where: { appId: grant.app.id, memberId: grant.memberId, OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: staleBefore } }] },
     data: { lastUsedAt: now },
