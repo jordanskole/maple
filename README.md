@@ -106,11 +106,14 @@ curl https://api.example/v1/calendar/appointments -H "Authorization: Bearer <acc
 }'
 ```
 
+- **`memberIds` are the people it's about,** or `[]`. `GET /v1/calendar/people` lists the household's people with their ids. It needs the permission to change the calendar.
 - Times are local to `timeZone` and **have no seconds**: `15:00:00` is a 400.
 - The answer's `appointment` has its `id` and `version`. **Remember the id:** adding one twice makes two.
+- **To list them,** `GET /v1/calendar/appointments?from=2027-01-01&to=2027-01-31`. Both days are included, on the household's clock, and one request may cover at most 62 days. Cancelled appointments are left out.
 - **To change one,** `PUT /v1/calendar/appointments/<id>` with `{ "fromVersion": <the version you last read>, "content": { … } }`. `content` is the whole appointment as above without `extensions`, not only what changed.
 - **To cancel one,** send the same `PUT` with `"status": "cancelled"`. There is no `DELETE`.
-- **A 409 to a `PUT`** means someone changed it since that version: read it again (`GET` the same address), then retry from the new version.
+- **A 409 to a `PUT`** usually means someone changed it since that version: read it again (`GET` the same address), then retry from the new version. Reading needs the permission to see the calendar, which changing doesn't include, so register an app that changes appointments for both.
+- **A 409 can also mean the household has no time zone yet,** to a `POST` or a `PUT`. Don't retry that one: a parent has to choose the zone on the Calendar screen. Both have the error code `CONFLICT` and only the message differs, so don't go by the code: ask `GET /v1/household`, whose `timeZone` is null in this case.
 
 ### What to plan for
 
