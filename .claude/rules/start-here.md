@@ -14,7 +14,7 @@ How agents work here (worktrees, superpowers, stacked PRs, AI reviews) is in [`w
 | `events/`: the CloudEvents envelope and the run log's records | Every event we store: the runner, the starter, `@maple/datasets` |
 | `calendar/`: appointments, their timing in wall-clock time plus a zone, and turning them into instants | Schedules' time and zone checks; the household's zone; saving and listing appointments (`@maple/prisma`); the automation runner's day of appointments, the calendar API (`apps/functions`), the hooks (`@maple/calendar`) and the calendar screen |
 | `chat/`: rooms and who may read them, the chat events and their fold into messages, the card on a message, the Markdown, the run stream | `@maple/chat`, the chat API (`apps/functions`), the chat screen, the agent runner, the automation runner (posting) |
-| `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`, `@maple/calendar`, `@maple/automations`) and the session (`@maple/identity`) |
+| `api/`: the team, automations and chat APIs' request, response and error shapes | The API (`apps/functions`), the hooks that call it (`@maple/team`, `@maple/calendar`, `@maple/automations`, `@maple/connected-apps`) and the session (`@maple/identity`) |
 
 ## Rules that are hard to change later
 
@@ -41,6 +41,7 @@ packages/chat       @maple/chat      the server side of chat: who may read a roo
 packages/identity   @maple/identity  the identity-provider seam, the API client, the dev stand-in and the Cognito account logic
 packages/automations @maple/automations React hooks and logic for listing, running and building automations, for any screen
 packages/calendar   @maple/calendar  React hooks for the calendar and the household's zone, for any screen (web now; mobile or a kiosk later)
+packages/connected-apps @maple/connected-apps React hooks for registering apps and allowing them, between the API and the Apps screens in `apps/web`
 packages/team       @maple/team      React hooks for managing people, between the API and the Team screen in `apps/web`
 packages/reviewer   @maple/reviewer  a second opinion on pull requests, from a model on Bedrock (run by CI only)
 packages/prisma     @maple/prisma    config tables on Postgres (local: Docker; deployed: Neon)
