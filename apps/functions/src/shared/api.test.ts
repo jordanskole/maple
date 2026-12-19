@@ -1,5 +1,6 @@
 import { APP_SCOPES, hasPermission } from "@maple/schema";
 import { describe, expect, it } from "vitest";
+import { APP_ROUTES } from "../apps/routes.js";
 import { AUTOMATION_ROUTES } from "../automations/routes.js";
 import { RUNS_ROUTES } from "../automations/runs-routes.js";
 import { CALENDAR_ROUTES } from "../calendar/routes.js";
@@ -10,7 +11,7 @@ import { createApi, type ApiRoute } from "./api.js";
 import { testIdentityOf } from "./test-identity.js";
 
 /** Every route table there is. */
-const ROUTES = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...RUNS_ROUTES, ...CHAT_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES];
+const ROUTES = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...RUNS_ROUTES, ...CHAT_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES, ...APP_ROUTES];
 
 describe("createApi", () => {
   it("serves exactly the routes in its tables, each with a guard", () => {

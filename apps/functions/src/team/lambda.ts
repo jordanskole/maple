@@ -1,7 +1,9 @@
 // The AWS entry: the same app as locally, behind an API Gateway HTTP API. It checks each request's token itself.
 // The run log is not here: it has its own Lambda (`automations/runs-lambda.ts`).
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
-import { cognitoAccountStore, generatePassword, loadPrisma, prismaLinkStore } from "@maple/identity/aws";
+import { cognitoAccountStore, cognitoAppClientStore, generatePassword, loadPrisma, prismaLinkStore } from "@maple/identity/aws";
+import type { AppsDeps } from "../apps/apps.js";
+import { APP_ROUTES } from "../apps/routes.js";
 import type { AutomationDeps } from "../automations/automations.js";
 import { AUTOMATION_ROUTES } from "../automations/routes.js";
 import { awsSchedules, schedulerClient } from "../automations/schedules.js";
@@ -23,10 +25,11 @@ export const handler = lambdaHandler(async () => {
   });
   const lambda = new LambdaClient({});
   const prisma = await loadPrisma();
-  const routes = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES];
-  return createApi<TeamDeps & AutomationDeps>(routes, {
+  const routes = [...TEAM_ROUTES, ...AUTOMATION_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES, ...APP_ROUTES];
+  return createApi<TeamDeps & AutomationDeps & AppsDeps>(routes, {
     prisma,
     accounts: { store: cognitoAccountStore({ userPoolId }), links: prismaLinkStore(prisma), generatePassword },
+    appClients: cognitoAppClientStore({ userPoolId }),
     ...schedules,
     startRun: async (input) => {
       const payload = new TextEncoder().encode(JSON.stringify(input));
