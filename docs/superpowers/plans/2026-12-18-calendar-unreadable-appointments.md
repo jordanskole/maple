@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Zod 4, TanStack Query 5, React with Chakra v3, Vitest.
 
-**Spec:** `/Users/jordan/code/jarvis-maple-edition/.claude/worktrees/calendar-screen/docs/superpowers/specs/2026-12-18-calendar-unreadable-appointments-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-18-calendar-unreadable-appointments-design.md`
 
 ## Global Constraints
 
