@@ -1,5 +1,17 @@
 # @maple/identity
 
+## 0.15.0
+
+### Minor Changes
+
+- 6e63e8b: feat: signing in from an app's request (`/connect`) comes back to that request, which is kept in that tab only
+
+### Patch Changes
+
+- Updated dependencies [82010b1]
+  - @maple/schema@0.15.0
+  - @maple/prisma@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes
