@@ -96,14 +96,21 @@ function AgendaPage({ from, to, today, timeZone, onOpen }: { from: string; to: s
   if (!list.data) return <Spinner aria-label="Loading appointments" />;
 
   const days = agendaDays(list.data.appointments, timeZone, { from, to });
+  // `useAppointments` leaves out an appointment this device can't read, such as one in a zone its time zone data lacks.
+  const unreadable = list.data.unreadable && (
+    <Text color="fg.muted">Some appointments can't be shown on this device. Update the app to see them.</Text>
+  );
   if (days.length === 0)
     return (
-      <Text color="fg.muted">
-        Nothing on from {formatDayHeading(from, "")} to {formatDayHeading(to, "")}.
-      </Text>
+      unreadable || (
+        <Text color="fg.muted">
+          Nothing on from {formatDayHeading(from, "")} to {formatDayHeading(to, "")}.
+        </Text>
+      )
     );
   return (
     <Stack direction="column" gap="5">
+      {unreadable}
       {days.map((day) => (
         <AgendaDay
           key={day.date}

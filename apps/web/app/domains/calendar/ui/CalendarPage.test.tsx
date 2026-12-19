@@ -152,6 +152,22 @@ describe("CalendarPage", () => {
     expect(screen.getByText("Dentist")).toBeTruthy();
   });
 
+  const NOTICE = "Some appointments can't be shown on this device. Update the app to see them.";
+  const lost = () => appointment({ title: "Lost", timing: { kind: "timed", start: "2026-12-15T14:00", end: null, timeZone: "Mars/Olympus_Mons" } });
+
+  it("shows what it can read, and says some can't be shown", async () => {
+    renderCalendar(server({ appointments: [appointment(), lost()] }));
+    expect(await screen.findByText("Dentist")).toBeTruthy();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    expect(screen.queryByText("Lost")).toBeNull();
+  });
+
+  it("says some can't be shown instead of nothing on", async () => {
+    renderCalendar(server({ appointments: [lost()] }));
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.queryByText("Nothing on from Tue Dec 15 to Mon Jan 4.")).toBeNull();
+  });
+
   it("an empty range says so and still offers Show more", async () => {
     renderCalendar(server());
     expect(await screen.findByText("Nothing on from Tue Dec 15 to Mon Jan 4.")).toBeTruthy();
