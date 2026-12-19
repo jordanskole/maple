@@ -29,3 +29,12 @@ Parents manage accounts on the Team screen, through the API. The command line is
 
 - **A bad token is `null` (a 401). Keys that can't be read throw (a 500).** A 401 signs the web app out, so a Cognito outage must never look like one. The throw covers a failed fetch, a key set that doesn't parse, and `WaitPeriodNotYetEndedJwkError`, which `aws-jwt-verify` throws instead of fetching again for 10 seconds after a key id it couldn't find. A cached key skips that wait, so a valid token is never refused because of someone else's made-up `kid`. But any second unknown key id within those 10 seconds throws, whoever sent it, so a stranger can cause such a 500 and one is not proof that Cognito is down. Only the issuer `https://cognito-idp.<region>.amazonaws.com/<pool id>` is accepted; the library's Cognito verifier would also accept an `issuer-cognito-idp` one, so the generic `JwtVerifier` is used.
 - Create the verifier once per container so the keys stay cached. Nothing here logs or throws a token.
+
+## App clients
+
+`AppClientStore` (`src/aws/app-clients.ts`, exported from `@maple/identity/aws`) makes and removes the Cognito client each registered app gets. `cognitoAppClientStore` is the real one and `memoryAppClientStore` the fake. `create` returns `{ clientId, clientSecret }`: the secret is shown once, so never store, log or put it in an error, including as a `cause`.
+
+- The settings are fixed, and were tried against real Cognito: authorization code grant only, the one scope `APP_OAUTH_SCOPE` (`maple/api`), `ALLOW_REFRESH_TOKEN_AUTH` as the only auth flow (Cognito's default also allows password sign-in), 1-hour access tokens, 365-day refresh tokens, token revocation on. Don't change them without trying them against Cognito again.
+- A managed login branding style is created with the client, because Cognito's sign-in page doesn't work without one. If it fails, the new client is deleted and the original error is rethrown, even when that delete fails too. A response with no client id or secret is an error.
+- `ClientName` allows only `[\w\s+=,.@-]`; anything else becomes `-`. The real name lives in our row.
+- `delete` treats `ResourceNotFoundException` as done and rethrows anything else. Cognito removes the client's branding itself.
