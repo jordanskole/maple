@@ -1,4 +1,4 @@
-import TextField from "./TextField";
+import TextField from "~/lib/TextField";
 
 export default function EmailField({
   value,

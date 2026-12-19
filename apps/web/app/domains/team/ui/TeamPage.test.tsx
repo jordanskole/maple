@@ -336,14 +336,8 @@ describe("a new password", () => {
     expect(screen.getByText(PASSWORD)).toBeTruthy();
   });
 
-  it("says so when it can't be copied", async () => {
-    await reset(); // jsdom has neither the Clipboard API nor the copy command
-    await click("Copy password");
-    expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
-  });
-
   it("says so again on a second copy, and only beside the last one copied", async () => {
-    await reset();
+    await reset(); // jsdom has neither the Clipboard API nor the copy command
     const shown = () => screen.getAllByRole("status").map((status) => status.textContent);
     const failed = expect.stringContaining("Couldn't copy");
     await click("Copy password");
@@ -530,6 +524,12 @@ describe("roles", () => {
     expect(box.closest("label")!.textContent).toContain("permissions you don't have");
     expect(screen.getByRole("checkbox", { name: "parent" }).hasAttribute("disabled")).toBe(false);
   });
+});
+
+it.each(["Reset password", "Remove"])("%s says that the person's connected apps will be disconnected", async (action) => {
+  setup();
+  await choose("Kid 1", action);
+  expect((await screen.findByRole("alertdialog")).textContent).toContain("Their connected apps will be disconnected.");
 });
 
 describe("a role you could not give", () => {

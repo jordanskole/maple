@@ -1,9 +1,9 @@
 import type { TeamMember } from "@maple/schema";
 import { useAssignRoles } from "@maple/team";
 import { useState } from "react";
+import FormDialog from "~/lib/FormDialog";
 import { readError } from "~/lib/readError";
 import RoleCheckboxes from "./RoleCheckboxes";
-import TeamDialog from "./TeamDialog";
 
 export default function RolesDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const assign = useAssignRoles();
@@ -12,7 +12,7 @@ export default function RolesDialog({ member, onClose }: { member: TeamMember; o
   const { message, fields } = readError(assign.error, ["roleIds"]);
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Change roles for ${member.displayName}`}
       message={message}
       submitLabel="Save"
@@ -23,6 +23,6 @@ export default function RolesDialog({ member, onClose }: { member: TeamMember; o
       onClose={onClose}
     >
       <RoleCheckboxes autoFocus selectedIds={roleIds} heldIds={heldIds} error={fields.roleIds} onChange={setRoleIds} />
-    </TeamDialog>
+    </FormDialog>
   );
 }

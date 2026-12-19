@@ -2,9 +2,9 @@ import { Text } from "@chakra-ui/react";
 import type { TeamMember } from "@maple/schema";
 import { useRemoveMember } from "@maple/team";
 import { useRef } from "react";
+import FormDialog from "~/lib/FormDialog";
 import { readError } from "~/lib/readError";
 import { teamHeading } from "../hooks/teamHeading";
-import TeamDialog from "./TeamDialog";
 
 export default function RemoveDialog({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const remove = useRemoveMember();
@@ -16,7 +16,7 @@ export default function RemoveDialog({ member, onClose }: { member: TeamMember; 
   }
 
   return (
-    <TeamDialog
+    <FormDialog
       title={`Remove ${member.displayName}?`}
       message={readError(remove.error).message}
       submitLabel="Remove"
@@ -27,9 +27,9 @@ export default function RemoveDialog({ member, onClose }: { member: TeamMember; 
       onClose={onClose}
     >
       <Text>
-        {member.displayName} won't be able to sign in. Their history is kept, and automations they made keep running. You can restore them
-        later.
+        {member.displayName} won't be able to sign in. Their history is kept, and automations they made keep running. Their connected
+        apps will be disconnected. You can restore them later.
       </Text>
-    </TeamDialog>
+    </FormDialog>
   );
 }
