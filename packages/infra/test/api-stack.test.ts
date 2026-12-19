@@ -43,7 +43,7 @@ const runnerId = (type: string, name: string) => Object.keys(runnerTemplate.find
 
 /** A function's environment without the two ids every API function has (checked on their own). */
 function withoutTokenCheck(name: string) {
-  const { USER_POOL_ID, WEB_CLIENT_ID, ...rest } = fn(name).Environment.Variables;
+  const { USER_POOL_ID: _pool, WEB_CLIENT_ID: _client, ...rest } = fn(name).Environment.Variables;
   return rest;
 }
 
