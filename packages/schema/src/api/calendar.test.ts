@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AppointmentListReadSchema,
   AppointmentListResponseSchema,
   ChangeAppointmentRequestSchema,
   ListAppointmentsQuerySchema,
@@ -80,5 +81,37 @@ describe("AppointmentListResponseSchema", () => {
       members: [{ id: KID, displayName: "Kid A", removed: false }],
     });
     expect(parsed.appointments).toHaveLength(1);
+  });
+});
+
+describe("AppointmentListReadSchema", () => {
+  const stored = { ...validContent, id: APPOINTMENT, version: 1 };
+  const list = (appointments: unknown[]) => ({ timeZone: "America/Detroit", appointments, members: [] });
+
+  it("keeps the readable appointments and flags an unknown zone", () => {
+    const lost = { ...stored, timing: { ...stored.timing, timeZone: "Mars/Olympus_Mons" } };
+    const read = AppointmentListReadSchema.parse(list([stored, lost]));
+    expect(read.appointments).toEqual([stored]);
+    expect(read.unreadable).toBe(true);
+  });
+
+  it("flags a timing kind it doesn't know", () => {
+    const read = AppointmentListReadSchema.parse(list([stored, { ...stored, timing: { kind: "repeating", rule: "FREQ=WEEKLY" } }]));
+    expect(read.appointments).toEqual([stored]);
+    expect(read.unreadable).toBe(true);
+  });
+
+  it("flags an element that isn't an appointment", () => {
+    const read = AppointmentListReadSchema.parse(list([null, "x", stored]));
+    expect(read.appointments).toEqual([stored]);
+    expect(read.unreadable).toBe(true);
+  });
+
+  it("is not flagged when every appointment reads", () => {
+    expect(AppointmentListReadSchema.parse(list([stored])).unreadable).toBe(false);
+  });
+
+  it("still refuses malformed members", () => {
+    expect(AppointmentListReadSchema.safeParse({ ...list([stored]), members: [{ id: "nope" }] }).success).toBe(false);
   });
 });
