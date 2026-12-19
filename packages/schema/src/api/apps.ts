@@ -5,6 +5,23 @@ import { APP_SCOPES } from "../identity/apps.js";
 const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
 /**
+ * Text that `new URL` would repair instead of refusing: spaces, invisible characters, backslashes. Redirects match by
+ * exact string, so a repaired one would be registered and then never match.
+ */
+const REPAIRED = /[\s\\\p{C}]/u;
+/** The scheme, two slashes and a host, with no `@`. The parser also accepts other shapes, such as `https:a.example`. */
+const PLAIN_START = /^https?:\/\/[^/?#@]+(?:[/?]|$)/;
+
+const parsed = (value: string) => {
+  // `URL.canParse` is missing before Safari 17, and the web app's form uses this too.
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Where an app may send a person back to. `https`, or `http` on the person's own machine, with no
  * fragment and no credentials. Redirects match by exact string, so the input is returned unchanged.
  */
@@ -12,9 +29,9 @@ export const RedirectUrlSchema = z
   .string()
   .max(1024, "Use 1024 characters or fewer")
   .refine((value) => {
-    if (!URL.canParse(value)) return false;
-    const url = new URL(value);
-    if (url.hash !== "" || value.includes("#") || url.username !== "" || url.password !== "") return false;
+    if (REPAIRED.test(value) || value.includes("#") || !PLAIN_START.test(value)) return false;
+    const url = parsed(value);
+    if (url === null) return false;
     return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname));
   }, "Use an https address, or http on localhost");
 export type RedirectUrl = z.infer<typeof RedirectUrlSchema>;
@@ -36,7 +53,7 @@ export const RegisterAppRequestSchema = z.object({
 });
 export type RegisterAppRequest = z.infer<typeof RegisterAppRequestSchema>;
 
-/** An app as the household's parents see it. `scopes` is read as any strings: a read shape never refuses what was stored. */
+/** An app as the household's parents see it. `scopes` is read as any strings: a read shape never refuses what was stored. `appPermissions` is what ignores a scope apps may not hold. */
 export const RegisteredAppSchema = z.object({
   id: z.uuid(),
   name: z.string(),

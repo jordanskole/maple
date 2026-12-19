@@ -63,7 +63,8 @@ export const AppointmentResponseSchema = z.object({
   appointment: AppointmentSchema,
   members: z.array(CalendarMemberSchema),
   // Default, so a browser still running this code reads an answer from the previous API, which leaves savedBy out.
-  // The output type still requires the field, so the API can't forget to send it.
+  // The output type still requires the field, so the API can't forget to send it. Remove the default once no release
+  // without savedBy could be put back.
   savedBy: AppointmentSavedBySchema.default({ name: null, appName: null }),
 });
 export type AppointmentResponse = z.infer<typeof AppointmentResponseSchema>;

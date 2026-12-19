@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { RedirectUrlSchema, RegisterAppRequestSchema } from "./apps.js";
+import {
+  AppIdResponseSchema,
+  AppListResponseSchema,
+  AppRequestResponseSchema,
+  ConnectedAppsResponseSchema,
+  RedirectUrlSchema,
+  RegisterAppRequestSchema,
+  RegisterAppResponseSchema,
+} from "./apps.js";
 
 describe("RedirectUrlSchema", () => {
   it.each(["https://a.example/cb", "http://localhost:8976/cb", "http://127.0.0.1:1/cb", "http://[::1]:1/cb"])("accepts %s", (url) => {
@@ -16,6 +24,17 @@ describe("RedirectUrlSchema", () => {
     "javascript:alert(1)",
     "/cb",
     "",
+    // The URL parser would quietly repair each of these, and then no app's request would ever match it.
+    " https://a.example/cb",
+    "https://a.example/cb ",
+    "https://a.example/cb\n",
+    "https://a.example/c\tb",
+    "https://a.example/cb\u200b",
+    "https:\\\\a.example\\cb",
+    "https://a.example\\cb",
+    "https:a.example/cb",
+    "https:///a.example/cb",
+    "https://@a.example/cb",
   ])("refuses %s", (url) => {
     expect(RedirectUrlSchema.safeParse(url).success).toBe(false);
   });
@@ -53,5 +72,45 @@ describe("RegisterAppRequestSchema", () => {
     ).toBe(false);
     const eleven = Array.from({ length: 11 }, (_, i) => `https://a.example/${i}`);
     expect(RegisterAppRequestSchema.safeParse({ ...valid, redirectUrls: eleven }).success).toBe(false);
+  });
+});
+
+describe("what the API answers about apps", () => {
+  const id = "01a252f3-3401-7a88-be25-3af006cb5f4e";
+  // A scope the catalog no longer has: a stored one must never make the list unreadable.
+  const scopes = ["read:calendar@household", "read:retired@household"];
+  const at = "2026-12-18T12:00:00.000Z";
+  const registered = {
+    id,
+    name: "Cal",
+    clientId: "client",
+    redirectUrls: ["https://a.example/cb"],
+    scopes,
+    registeredBy: null,
+    registeredAt: at,
+    people: 2,
+  };
+  const connected = { id, name: "Cal", scopes, allowedAt: at, lastUsedAt: null };
+
+  it("reads every shape, with a scope the catalog doesn't have", () => {
+    expect(AppListResponseSchema.parse({ apps: [registered] })).toEqual({ apps: [registered] });
+    expect(RegisterAppResponseSchema.parse({ app: registered, clientSecret: "s" })).toEqual({ app: registered, clientSecret: "s" });
+    expect(ConnectedAppsResponseSchema.parse({ apps: [connected] })).toEqual({ apps: [connected] });
+    expect(AppRequestResponseSchema.parse({ id, name: "Cal", scopes })).toEqual({ id, name: "Cal", scopes });
+    expect(AppIdResponseSchema.parse({ id })).toEqual({ id });
+  });
+
+  it.each([{ id: "app-1" }, { registeredAt: "yesterday" }, { people: 1.5 }])("refuses a registered app with %o", (wrong) => {
+    expect(AppListResponseSchema.safeParse({ apps: [{ ...registered, ...wrong }] }).success).toBe(false);
+  });
+
+  it.each([{ id: "app-1" }, { allowedAt: "yesterday" }, { lastUsedAt: "never" }])("refuses a connected app with %o", (wrong) => {
+    expect(ConnectedAppsResponseSchema.safeParse({ apps: [{ ...connected, ...wrong }] }).success).toBe(false);
+  });
+
+  it("refuses a registration without its secret, and an id that isn't a UUID", () => {
+    expect(RegisterAppResponseSchema.safeParse({ app: registered }).success).toBe(false);
+    expect(AppIdResponseSchema.safeParse({ id: "app-1" }).success).toBe(false);
+    expect(AppRequestResponseSchema.safeParse({ id: "app-1", name: "Cal", scopes }).success).toBe(false);
   });
 });
