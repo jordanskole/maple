@@ -1,9 +1,9 @@
 import {
-  AppointmentListResponseSchema,
+  AppointmentListReadSchema,
   AppointmentResponseSchema,
   CalendarPeopleResponseSchema,
   HouseholdResponseSchema,
-  type AppointmentListResponse,
+  type AppointmentListRead,
   type AppointmentResponse,
   type CalendarPeopleResponse,
   type HouseholdResponse,
@@ -53,14 +53,14 @@ export function useHousehold(): UseQueryResult<HouseholdResponse> {
 }
 
 /** Confirmed and tentative appointments on `from` to `to` (inclusive) of the household's clock. */
-export function useAppointments({ from, to }: { from: string; to: string }): UseQueryResult<AppointmentListResponse> {
+export function useAppointments({ from, to }: { from: string; to: string }): UseQueryResult<AppointmentListRead> {
   const client = useCalendarClient();
   const queryClient = useQueryClient();
   const query = new URLSearchParams({ from, to });
   return useQuery({
     ...CONNECTION,
     queryKey: [...CALENDAR_KEY, "appointments", from, to],
-    queryFn: () => client.request("GET", `/v1/calendar/appointments?${query}`, { schema: AppointmentListResponseSchema }),
+    queryFn: () => client.request("GET", `/v1/calendar/appointments?${query}`, { schema: AppointmentListReadSchema }),
     retry: retryPolicy(queryClient),
   });
 }
