@@ -517,6 +517,18 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       expect(await t.connected(t.parentB)).toBe(true);
     });
 
+    it("removing someone again still disconnects their apps", async () => {
+      const t = await newTeam();
+      const remove = { method: "DELETE", path: `/v1/members/${t.kid}` };
+      await expectMember(await t.call(t.parentA, remove));
+      await t.connect(t.kid); // a grant row that appeared after the first removal
+      expect(await t.grantRows(t.kid)).toBe(1);
+
+      await expectMember(await t.call(t.parentA, remove));
+
+      expect(await t.grantRows(t.kid)).toBe(0);
+    });
+
     it("a removal whose Cognito step fails has still disconnected them", async () => {
       const t = await newTeam();
       vi.spyOn(console, "error").mockImplementation(() => {});
