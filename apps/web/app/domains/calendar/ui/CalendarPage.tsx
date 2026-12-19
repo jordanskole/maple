@@ -30,7 +30,10 @@ function Calendar() {
   // The dialog belongs to the page, not a row: the list refreshes under it.
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const canEdit = can(PERMISSIONS.UPDATE_CALENDAR_HOUSEHOLD);
-  const timeZone = household.data?.timeZone ?? null;
+  // The zone to work out times with: none when the household has none yet, or has one this device doesn't know.
+  const timeZone = household.data && !household.data.timeZoneUnknown ? household.data.timeZone : null;
+  // With no zone to use the dialog goes, and stays gone: it must not come back by itself if the zone does.
+  if (dialog && household.data && timeZone === null) setDialog(null);
   const { message } = readError(household.error);
 
   return (
@@ -51,8 +54,14 @@ function Calendar() {
       )}
       {!household.data && !message && <Spinner aria-label="Loading the calendar" />}
 
+      {household.data?.timeZoneUnknown && (
+        // Never the zone chooser: saving there would replace the household's right zone for everyone.
+        <Text color="fg.muted">
+          {`This device doesn't know your household's time zone (${household.data.timeZone}). Update the app to see the calendar.`}
+        </Text>
+      )}
       {household.data &&
-        timeZone === null &&
+        household.data.timeZone === null &&
         (can(PERMISSIONS.UPDATE_HOUSEHOLD_HOUSEHOLD) ? <TimeZonePanel /> : <Text color="fg.muted">Your calendar isn't set up yet.</Text>)}
       {timeZone && (
         <Agenda
