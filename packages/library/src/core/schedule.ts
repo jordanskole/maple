@@ -1,4 +1,4 @@
-import { defineEvent, LocalTimeSchema, TimeZoneSchema } from "@maple/schema";
+import { addDays, defineEvent, localDate, LocalTimeSchema, resolveLocalTime, TimeZoneSchema } from "@maple/schema";
 import { z } from "zod";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -32,6 +32,21 @@ export function describeSchedule({ time, days, timeZone }: ScheduleSettings): st
   const [hour, minute] = time.split(":");
   const h = Number(hour);
   return `${describeDays(days)} at ${h % 12 || 12}:${minute} ${h < 12 ? "AM" : "PM"}, ${timeZone}`;
+}
+
+/** `DAYS` starts on Monday, `getUTCDay` on Sunday. */
+const dayOf = (date: string) => DAYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
+
+/** The first time the schedule matches strictly later than `after`: at most a week away, give or take a clock change. */
+export function nextOccurrence({ time, days, timeZone }: ScheduleSettings, after: Date): Date {
+  const today = localDate(after, timeZone);
+  // Eight days, because today's time may have passed and today may be the only day chosen.
+  for (let ahead = 0; ahead <= DAYS.length; ahead += 1) {
+    const date = addDays(today, ahead);
+    const at = resolveLocalTime(`${date}T${time}`, timeZone);
+    if (days.includes(dayOf(date)) && at > after) return at;
+  }
+  throw new Error("No day is chosen");
 }
 
 /** Addressed to one automation, so it never goes in the shared event store. */

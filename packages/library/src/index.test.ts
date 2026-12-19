@@ -14,6 +14,7 @@ describe("the libraries Maple ships", () => {
     expect(registries.events.get("Core.Schedule.Fired")?.label).toBe("On a schedule");
     expect(registries.actions.get("getForecast")?.label).toBe("Get the forecast");
     expect(registries.actions.get("wait")?.label).toBe("Wait");
+    expect(registries.actions.get("waitUntil")?.label).toBe("Wait until");
   });
 
   it("give every result a title, since people pick them from a menu", () => {

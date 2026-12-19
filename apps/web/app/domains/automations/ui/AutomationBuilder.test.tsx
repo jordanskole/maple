@@ -104,7 +104,7 @@ describe("the builder", () => {
   it("shows no value on the card for a number that was cleared", async () => {
     setup();
     await clickCard("Add action");
-    await click(/^Wait/);
+    await click(/^Wait(?! until)/);
     await type(/^How long/, "5");
     expect(await (await canvas()).findByText("5 minutes")).toBeTruthy();
     await type(/^How long/, "");
@@ -116,7 +116,7 @@ describe("the builder", () => {
     const { requests } = setup();
     await pickSchedule();
     await clickCard("Add action");
-    await click(/^Wait/);
+    await click(/^Wait(?! until)/);
     // Each control has its own id, so the label points at the number only.
     const [box, unit] = [await screen.findByLabelText(/^How long/), await screen.findByLabelText(/^Unit/)];
     expect(box.tagName).toBe("INPUT");
@@ -133,6 +133,25 @@ describe("the builder", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     expect(requests.find((r) => r.method === "POST")?.body).toMatchObject({ config: { actions: [{ order: 0, action: { type: "wait", durationMs: 2000 } }] } });
+  });
+
+  it("waits until a time on chosen days", async () => {
+    const { requests } = setup();
+    await pickSchedule();
+    await clickCard("Add action");
+    await click(/^Wait until/);
+    await type(/^Time$/, "17:00");
+    await type(/^Time zone/, "America/Chicago");
+    for (const day of ["Mon", "Wed", "Fri", "Sat", "Sun"]) fireEvent.click(await screen.findByLabelText(day));
+    expect(await (await canvas()).findByText("Tue, Thu at 5:00 PM, America/Chicago")).toBeTruthy();
+    await click("Done");
+    await type(/^Name/, "Later");
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    expect(requests.find((r) => r.method === "POST")?.body).toMatchObject({
+      config: { actions: [{ order: 0, action: { type: "waitUntil", time: "17:00", days: ["tue", "thu"], timeZone: "America/Chicago" } }] },
+    });
   });
 
   it("chooses days", async () => {

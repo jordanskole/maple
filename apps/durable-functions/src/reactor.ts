@@ -1,4 +1,4 @@
-import { scheduleFired } from "@maple/library";
+import { nextOccurrence, scheduleFired, ScheduleSettingsSchema, waitUntil } from "@maple/library";
 import {
   ACTION_FINISHED,
   fillParams,
@@ -146,8 +146,16 @@ export async function runReactor(ctx: RunContext, input: ReactorInput, deps: Rea
     let failure: string | null = null;
     let output: unknown = null;
     try {
-      if (type === "wait") {
-        await ctx.wait(`wait-${n}`, Number(params.durationMs));
+      if (type === "wait" || type === waitUntil.type) {
+        // Durable waits take a length of time, so the clock is read once, in a step.
+        const durationMs =
+          type === "wait"
+            ? Number(params.durationMs)
+            : await ctx.step(`wait-length-${n}`, async () => {
+                const now = new Date();
+                return nextOccurrence(ScheduleSettingsSchema.parse(params), now).getTime() - now.getTime();
+              });
+        await ctx.wait(`wait-${n}`, durationMs);
         const goOn = startedByHand(event) || (await ctx.step(`still-on-${n}`, () => instances.isEnabled(instance.id)));
         if (!goOn) throw new Error("Stopped: this automation was switched off while it was waiting");
       } else {

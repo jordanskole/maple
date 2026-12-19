@@ -36,6 +36,8 @@ it.each([
 
 it.each([
   [{ type: "wait", durationMs: 60_000 }, "1 minute"],
+  [{ type: "waitUntil", time: "17:00", days: ["tue", "thu"], timeZone: "America/Chicago" }, "Tue, Thu at 5:00 PM, America/Chicago"],
+  [{ type: "waitUntil", time: "", days: ["tue"], timeZone: "America/Chicago" }, "Wait until"],
   [{ type: "getForecast", place: "Chicago, IL", units: "fahrenheit" }, "Chicago, IL, fahrenheit"],
   [{ type: "logNote", text: "hi" }, "hi"],
 ])("writes an action's settings in a line: %j", (action, line) => {
