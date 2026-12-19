@@ -14,7 +14,7 @@ import { readBody } from "../shared/body.js";
 import type { AppEnv } from "../shared/caller.js";
 import { ApiError } from "../shared/errors.js";
 
-/** A signed-in caller is always a person: agents act through the runner, never through this API. */
+/** A caller here is always a person: agents act through the runner, and connected apps are refused on every chat route. */
 const actorOf = (c: Context<AppEnv>): Actor => {
   const caller = c.get("caller");
   return { id: caller.id, kind: "member", householdId: caller.householdId };

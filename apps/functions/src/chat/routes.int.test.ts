@@ -8,6 +8,7 @@ import { createMember, createPrismaClient } from "@maple/prisma";
 import { ChatPageSchema, CloudEventSchema, MarkReadResponseSchema, SyncResponseSchema, eventIdAt, type CloudEvent } from "@maple/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { testHouseholds } from "../automations/test-household.js";
 import { CHAT_ROUTES } from "./routes.js";
 
@@ -39,7 +40,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the chat routes (local Postgres)", (
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "chat-routes-test-"));
     store = localFileStore(dir);
-    app = createApi(CHAT_ROUTES, { prisma, store, memberIdOf: (c) => c.req.header("x-test-member") ?? null });
+    app = createApi(CHAT_ROUTES, { prisma, store, identityOf: testIdentityOf });
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -171,7 +172,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the chat routes (local Postgres)", (
     app = createApi(CHAT_ROUTES, {
       prisma,
       store: { ...store, put: () => Promise.reject(new Error("The disk is full", { cause: { key: "chat-events/x" } })), list: store.list, exists: store.exists, get: store.get },
-      memberIdOf: (c) => c.req.header("x-test-member") ?? null,
+      identityOf: testIdentityOf,
     });
     const res = await post(home.parentId, family, say(secretText));
     expect(res.status).toBe(500);

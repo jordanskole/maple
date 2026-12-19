@@ -19,6 +19,7 @@ export const HOUSEHOLD_ROUTES: ApiRoute<HouseholdDeps>[] = [
     method: "GET",
     path: "/v1/household",
     guard: "signed-in",
+    apps: true, // for the time zone
     handler: async (c, deps) => c.json(await callersHousehold(deps.prisma, c.get("caller").householdId)),
   },
   {

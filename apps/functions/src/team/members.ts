@@ -33,7 +33,7 @@ import {
   type TeamMember,
 } from "@maple/schema";
 import { z } from "zod";
-import { assertHolds, loadCaller, type Caller } from "../shared/caller.js";
+import { assertHolds, identityOfCaller, loadCaller, type Caller } from "../shared/caller.js";
 import { ApiError } from "../shared/errors.js";
 
 export type TeamDeps = { prisma: PrismaClient; accounts: Accounts };
@@ -89,9 +89,9 @@ const REFUSALS: Record<Extract<ManageResult, { ok: false }>["reason"], string> =
   "grant-not-held": "You can't give a role with permissions you don't have.",
 };
 
-/** The caller as they are now: 401 if they were removed since the request began, 403 if they lost the permission. */
+/** The caller as they are now: 401 if they were removed, or their app disconnected, since the request began, 403 if they lost the permission. */
 async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof MANAGE_PERMISSIONS): Promise<Caller> {
-  const current = await loadCaller(tx, caller.id);
+  const current = await loadCaller(tx, identityOfCaller(caller));
   assertHolds(current, MANAGE_PERMISSIONS[action]);
   return current;
 }

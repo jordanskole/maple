@@ -5,6 +5,7 @@ import { ApiErrorBodySchema, AutomationDetailSchema, AutomationSummarySchema, Sa
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { AUTOMATION_ROUTES } from "./routes.js";
 import { testHouseholds } from "./test-household.js";
 
@@ -25,7 +26,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
     putSchedule,
     deleteSchedule,
     startRun,
-    memberIdOf: (c) => c.req.header("x-test-member") ?? null,
+    identityOf: testIdentityOf,
   });
   let home: Awaited<ReturnType<typeof households.create>>;
   let logged: ReturnType<typeof vi.spyOn>;

@@ -38,6 +38,7 @@ export const TEAM_ROUTES: ApiRoute<TeamDeps>[] = [
     method: "GET",
     path: "/v1/me",
     guard: "signed-in",
+    apps: true,
     handler: (c) => {
       const caller = c.get("caller");
       return c.json({

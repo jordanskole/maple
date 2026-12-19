@@ -2,19 +2,16 @@ import { randomUUID } from "node:crypto";
 import { memoryAccountStore, memoryLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
 import { createMember, createPrismaClient, ensureStarterRoles } from "@maple/prisma";
 import { ApiErrorBodySchema, MeSchema, PERMISSIONS, TeamMemberSchema } from "@maple/schema";
-import type { Context } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { TEAM_ROUTES } from "./app.js";
-
-// The tests send the caller's id in a header of their own, standing in for the verified token.
-const memberIdOf = (c: Context) => c.req.header("x-test-member") ?? null;
 
 describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () => {
   const prisma = createPrismaClient();
   const accounts: Accounts = { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => "Pw-for-tests-1" };
-  const app = createApi(TEAM_ROUTES, { prisma, accounts, memberIdOf });
+  const app = createApi(TEAM_ROUTES, { prisma, accounts, identityOf: testIdentityOf });
   const householdIds: string[] = [];
 
   let householdId: string;

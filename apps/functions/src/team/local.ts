@@ -1,4 +1,5 @@
-// The dev entry: the same app as on AWS, served by Node on loopback. The only file that accepts x-maple-dev-member.
+// The dev entry: the same app as on AWS, served by Node on loopback. The only file that accepts
+// x-maple-dev-member and x-maple-dev-app.
 import path from "node:path";
 import { config } from "dotenv";
 import type { ChatDeps } from "@maple/chat";
@@ -47,7 +48,11 @@ const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps>([
   deleteSchedule: async () => {},
   // Not awaited: as on AWS, the answer doesn't wait for the run.
   startRun: async (input) => void startLocalRun(input).catch((error: unknown) => console.error("Run failed to start:", error)),
-  memberIdOf: (c) => c.req.header("x-maple-dev-member") ?? null,
+  // Stands in for a token. An app's client id needs a member, and then a real grant, as on AWS.
+  identityOf: async (c) => {
+    const memberId = c.req.header("x-maple-dev-member");
+    return memberId === undefined ? null : { memberId, clientId: c.req.header("x-maple-dev-app") ?? null };
+  },
 });
 
 serve({ fetch: app.fetch, hostname: host, port }, () => {

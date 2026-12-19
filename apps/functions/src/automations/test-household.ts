@@ -23,6 +23,8 @@ export function testHouseholds(prisma: PrismaClient) {
       await prisma.appointmentVersionMember.deleteMany({ where: { version: { appointment: where } } });
       await prisma.appointmentVersion.deleteMany({ where: { appointment: where } });
       await prisma.appointment.deleteMany({ where });
+      await prisma.appGrant.deleteMany({ where: { app: where } });
+      await prisma.app.deleteMany({ where });
       await prisma.automationInstance.deleteMany({ where });
       await prisma.automationVersion.deleteMany({ where: { definition: where } });
       await prisma.automationDefinition.deleteMany({ where });

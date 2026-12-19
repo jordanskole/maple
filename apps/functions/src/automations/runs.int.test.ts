@@ -8,6 +8,7 @@ import { AutomationRunSchema, createRunEvent, RUN_STARTED } from "@maple/schema"
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { RUNS_ROUTES } from "./runs-routes.js";
 import { testHouseholds } from "./test-household.js";
 
@@ -23,7 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)("GET /v1/automations/:id/runs (local 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "runs-test-"));
     const store = localFileStore(dir);
-    const app = createApi(RUNS_ROUTES, { prisma, store, memberIdOf: (c) => c.req.header("x-test-member") ?? null });
+    const app = createApi(RUNS_ROUTES, { prisma, store, identityOf: testIdentityOf });
     get = (id, memberId) => app.request(`/v1/automations/${id}/runs`, { headers: { "x-test-member": memberId } });
     home = await households.create();
     const config = { trigger: { eventType: "Core.Schedule.Fired" }, actions: [{ order: 0, action: { type: "wait", durationMs: 1 } }] };

@@ -3,14 +3,13 @@ import { inspect } from "node:util";
 import { AccountError, memoryAccountStore, memoryLinkStore, prismaLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
 import { createMember, createPrismaClient, ensureStarterRoles, findMember, type PrismaClient } from "@maple/prisma";
 import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberSchema, type TeamMember } from "@maple/schema";
-import type { Context } from "hono";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApi } from "../shared/api.js";
+import { loadCaller } from "../shared/caller.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { TEAM_ROUTES } from "./app.js";
 import { assignRoles, removeMember, resetMemberPassword, restoreMember } from "./members.js";
-
-const memberIdOf = (c: Context) => c.req.header("x-test-member") ?? null;
 
 const SELF = "You can't do this to yourself.";
 const HOLDS_MORE = "This person has permissions you don't have.";
@@ -50,7 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       generatePassword: () => `Secret-for-tests-${(passwords += 1)}`,
     };
     const deps = { prisma: client, accounts };
-    const app = createApi(TEAM_ROUTES, { ...deps, memberIdOf });
+    const app = createApi(TEAM_ROUTES, { ...deps, identityOf: testIdentityOf });
 
     const person = async (displayName: string, roleIds: string[], username?: string) => {
       const { id } = await createMember(prisma, { householdId, displayName, roleIds });
@@ -361,7 +360,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
 
     it("checks the caller again inside the write: 401 once removed, 403 once the permission is gone", async () => {
       const t = await newTeam();
-      const asLoadedBefore = (await findMember(prisma, t.parentB))!;
+      const asLoadedBefore = await loadCaller(prisma, { memberId: t.parentB, clientId: null });
 
       await prisma.memberRole.deleteMany({ where: { memberId: t.parentB } });
       await expect(removeMember(t.deps, asLoadedBefore, t.kid)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -501,7 +500,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
 
     it("a caller removed while restoring does not bring the person back", async () => {
       const t = await newTeam();
-      const caller = (await findMember(prisma, t.parentA))!;
+      const caller = await loadCaller(prisma, { memberId: t.parentA, clientId: null });
       await prisma.member.update({ where: { id: t.kid }, data: { removedAt: new Date() } });
       // The caller loses access between the first check and the write.
       vi.spyOn(t.accounts.store, "enable").mockImplementationOnce(async () => {

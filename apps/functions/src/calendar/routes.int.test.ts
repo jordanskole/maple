@@ -9,12 +9,13 @@ import {
 import { afterAll, describe, expect, it } from "vitest";
 import { testHouseholds } from "../automations/test-household.js";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { CALENDAR_ROUTES } from "./routes.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("the calendar API (local Postgres)", () => {
   const prisma = createPrismaClient();
   const households = testHouseholds(prisma);
-  const app = createApi(CALENDAR_ROUTES, { prisma, memberIdOf: (c) => c.req.header("x-test-member") ?? null });
+  const app = createApi(CALENDAR_ROUTES, { prisma, identityOf: testIdentityOf });
   type Home = Awaited<ReturnType<typeof households.create>>;
 
   const send = (memberId: string, method: string, path: string, body?: unknown) =>
