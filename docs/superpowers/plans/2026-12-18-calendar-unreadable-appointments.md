@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- **A response whose `members` or `timeZone` is malformed** must still fail the whole parse, not be swallowed. Task 1 tests this.
+- **A response whose `members` is malformed, or whose `timeZone` isn't a string or null,** must still fail the whole parse, not be swallowed. Task 1 tests this. (A well-formed household zone the device doesn't know is out of scope; see the spec's non-goals.)
 - **An element that isn't even an object** (`null`, a string) counts as unreadable, without throwing. Task 1 tests this.
 - **Every appointment on a page unreadable:** the notice shows instead of "Nothing on …". Task 3 tests this.
 - **A readable page next to an unreadable one:** only the page with the bad appointment shows the notice. The per-page rendering covers this; no extra test.

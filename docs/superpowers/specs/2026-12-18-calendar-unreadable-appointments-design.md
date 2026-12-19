@@ -15,7 +15,8 @@ A phone, a kiosk or an old browser can carry older time zone data than the serve
 ## Non-goals
 
 - Showing an appointment the device can't read at a guessed time. Jordan chose against this: a time hours off that no one notices is worse than a gap the page explains.
-- The single-appointment read (`useAppointment`). An appointment is only opened from the list, so one this device can't read is never opened.
+- The single-appointment read (`useAppointment`). An appointment is only opened from the list, so one this device can't read is not offered. If another device saves a version this one can't read after the list loaded, the dialog shows an error; that is narrow and blanks nothing.
+- The household's own zone. `timeZone` is a plain string in the response, so a zone this device's data lacks passes the parse and still breaks the page when `agendaDays` uses it. That is a follow-up: it needs its own design for what the page shows.
 - The server. It checks every zone it saves, and server updates only add zones.
 
 ## Approaches
@@ -25,7 +26,7 @@ A phone, a kiosk or an old browser can carry older time zone data than the serve
 
 ## Design
 
-- **`@maple/schema`, `api/calendar.ts`:** the wire shape and the server's `AppointmentListResponse` type stay as they are. Add `AppointmentListReadSchema` for clients. It parses each element of `appointments` with `AppointmentSchema`, keeps the ones that pass, and adds `unreadable: boolean`, true when any failed. Its type is `AppointmentListRead`. Malformed `timeZone` or `members` still fail the whole response, as they do now: those mean a broken API, not a newer writer.
+- **`@maple/schema`, `api/calendar.ts`:** the wire shape and the server's `AppointmentListResponse` type stay as they are. Add `AppointmentListReadSchema` for clients. It parses each element of `appointments` with `AppointmentSchema`, keeps the ones that pass, and adds `unreadable: boolean`, true when any failed. Its type is `AppointmentListRead`. A `timeZone` that isn't a string or null, malformed `members`, or an `appointments` that isn't a list still fail the whole response, as they do now: those mean a broken API, not a newer writer. Any appointment that fails `AppointmentSchema`, for whatever reason, is left out.
 - **`@maple/calendar`:** `useAppointments` parses with `AppointmentListReadSchema` and returns `AppointmentListRead`.
 - **Web agenda (`CalendarPage.tsx`, `AgendaPage`):** when `unreadable` is true, show a muted line above that page's days: "Some appointments can't be shown on this device. Update the app to see them." This line also replaces "Nothing on …" when every appointment on the page failed.
 - **No count.** An appointment that spans two agenda pages is listed on both, and an unreadable one has no trusted id to dedupe on, so a count could be wrong. The line says "some".
