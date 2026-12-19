@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { AccountError, memoryAccountStore, memoryLinkStore, prismaLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
-import { createMember, createPrismaClient, ensureStarterRoles, findMember, type PrismaClient } from "@maple/prisma";
+import { allowApp, createApp, createMember, createPrismaClient, ensureStarterRoles, findGrant, findMember, type PrismaClient } from "@maple/prisma";
 import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberSchema, type TeamMember } from "@maple/schema";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -75,7 +75,22 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
     const sub = async (id: string) => (await accounts.links.findLinkByMember(id))!.providerUserId;
     const cognitoName = async (id: string) => (await accounts.store.findBySub(await sub(id)))!.username;
 
-    return { householdId, parentRole, kidRole, parentA, parentB, kid, accounts, deps, person, newRole, call, listed, listedPerson, sub, cognitoName };
+    // One app for the household. `connect` is the person allowing it; `grantRows` counts the rows, which `findGrant` can't:
+    // it is null for a removed person whatever the rows hold.
+    const clientId = `client-${randomUUID()}`;
+    const connectedApp = await createApp(prisma, {
+      householdId,
+      name: "Test app",
+      clientId,
+      redirectUrls: ["https://app.example.test/callback"],
+      scopes: [PERMISSIONS.READ_MEMBER_HOUSEHOLD],
+      createdById: parentA,
+    });
+    const connect = (memberId: string) => allowApp(prisma, { appId: connectedApp.id, memberId, scopes: [PERMISSIONS.READ_MEMBER_HOUSEHOLD] });
+    const connected = async (memberId: string) => (await findGrant(prisma, clientId, memberId)) !== null;
+    const grantRows = (memberId: string) => prisma.appGrant.count({ where: { memberId } });
+
+    return { householdId, parentRole, kidRole, parentA, parentB, kid, accounts, deps, person, newRole, call, listed, listedPerson, sub, cognitoName, connect, connected, grantRows };
   }
 
   async function expectError(res: Response, status: number, message?: string | RegExp) {
@@ -103,6 +118,8 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
 
   afterAll(async () => {
     const where = { householdId: { in: householdIds } };
+    await prisma.appGrant.deleteMany({ where: { member: where } });
+    await prisma.app.deleteMany({ where });
     await prisma.identityLink.deleteMany({ where: { member: where } });
     await prisma.memberRole.deleteMany({ where: { member: where } });
     await prisma.member.deleteMany({ where });
@@ -445,6 +462,70 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       expect(passwords).toHaveLength(3);
       expect(logged).toHaveLength(1); // the failure is logged, without the password
       for (const password of passwords) expect(logged.join("\n") + failed).not.toContain(password);
+    });
+  });
+
+  describe("connected apps", () => {
+    it("a password reset disconnects the person's apps and no one else's", async () => {
+      const t = await newTeam();
+      await t.connect(t.kid);
+      await t.connect(t.parentB);
+      expect(await t.connected(t.kid)).toBe(true);
+
+      await expectCredentials(await t.call(t.parentA, { method: "POST", path: `/v1/members/${t.kid}/password` }), 200);
+
+      expect(await t.connected(t.kid)).toBe(false);
+      expect(await t.grantRows(t.kid)).toBe(0);
+      expect(await t.connected(t.parentB)).toBe(true);
+    });
+
+    it("a password reset whose Cognito step fails has still disconnected them", async () => {
+      const t = await newTeam();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await t.connect(t.kid);
+      vi.spyOn(t.accounts.store, "setPermanentPassword").mockRejectedValueOnce(new Error("Cognito is down"));
+
+      await expectError(await t.call(t.parentA, { method: "POST", path: `/v1/members/${t.kid}/password` }), 500);
+
+      expect(await t.grantRows(t.kid)).toBe(0);
+    });
+
+    it("a refused reset or removal leaves the apps connected", async () => {
+      const t = await newTeam();
+      await t.connect(t.parentA);
+      await t.connect(t.parentB);
+
+      // Yourself, and a person who holds permissions the caller does not.
+      await expectError(await t.call(t.parentA, { method: "POST", path: `/v1/members/${t.parentA}/password` }), 403, SELF);
+      await expectError(await t.call(t.kid, { method: "DELETE", path: `/v1/members/${t.parentB}` }), 403);
+
+      expect(await t.connected(t.parentA)).toBe(true);
+      expect(await t.connected(t.parentB)).toBe(true);
+    });
+
+    it("removing a person deletes their grants, and restoring them does not bring the apps back", async () => {
+      const t = await newTeam();
+      await t.connect(t.kid);
+      await t.connect(t.parentB);
+
+      await expectMember(await t.call(t.parentA, { method: "DELETE", path: `/v1/members/${t.kid}` }));
+      expect(await t.grantRows(t.kid)).toBe(0); // `findGrant` is null for a removed person whatever the rows hold
+      expect(await t.grantRows(t.parentB)).toBe(1);
+
+      await expectMember(await t.call(t.parentA, { method: "POST", path: `/v1/members/${t.kid}/restore` }));
+      expect(await t.connected(t.kid)).toBe(false);
+      expect(await t.connected(t.parentB)).toBe(true);
+    });
+
+    it("a removal whose Cognito step fails has still disconnected them", async () => {
+      const t = await newTeam();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await t.connect(t.kid);
+      vi.spyOn(t.accounts.store, "disable").mockRejectedValueOnce(new Error("Cognito is down"));
+
+      await expectError(await t.call(t.parentA, { method: "DELETE", path: `/v1/members/${t.kid}` }), 500);
+
+      expect(await t.grantRows(t.kid)).toBe(0);
     });
   });
 

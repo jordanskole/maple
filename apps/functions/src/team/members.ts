@@ -11,6 +11,7 @@ import {
 } from "@maple/identity/aws";
 import {
   createMember,
+  disconnectAllApps,
   findMember,
   listMembers,
   listRoles,
@@ -242,19 +243,26 @@ export async function assignRoles(deps: TeamDeps, caller: Caller, id: string, ro
   return withAccount(deps, changed);
 }
 
+/** Their apps are disconnected first, in the same transaction as the checks, so a Cognito failure can't leave one connected. */
 export async function resetMemberPassword(deps: TeamDeps, caller: Caller, id: string): Promise<CredentialsResponse> {
-  const target = await serializable(deps.prisma, (tx) => checkTarget(tx, caller, id, "reset-password"));
+  const target = await serializable(deps.prisma, async (tx) => {
+    const checked = await checkTarget(tx, caller, id, "reset-password");
+    await disconnectAllApps(tx, checked.id);
+    return checked;
+  });
   const { username, password } = await resetPassword(deps.accounts, target.id);
   return { member: toTeamMember(target, { username }), username, password };
 }
 
 /**
  * Remove a person. `removedAt` comes first: it blocks the API and new tokens at once, even if disabling the account
- * then fails. Repeating the call keeps the original date and disables the account again.
+ * then fails. Repeating the call keeps the original date and disables the account again. Their apps are disconnected in
+ * the same transaction, and stay so when they are restored.
  */
 export async function removeMember(deps: TeamDeps, caller: Caller, id: string): Promise<TeamMember> {
   const removed = await serializable(deps.prisma, async (tx) => {
     const target = await checkTarget(tx, caller, id, "remove");
+    await disconnectAllApps(tx, target.id);
     if (target.removedAt) return target;
     const removedAt = new Date();
     await tx.member.update({ where: { id: target.id }, data: { removedAt } });
