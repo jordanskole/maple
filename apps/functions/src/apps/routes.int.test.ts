@@ -126,24 +126,29 @@ describe.skipIf(!process.env.DATABASE_URL)("the apps API (local Postgres)", () =
     });
 
     it("lets one of two people registering one name at once succeed, and keeps no client for the other", async () => {
-      const t = await setUp();
-      // Hold both requests until each has passed the first check and has a client.
-      const create = t.appClients.create;
-      let made = 0;
+      // Hold each first save until both transactions have found the name free, so only their isolation can refuse one.
+      let saving = 0;
       let release!: () => void;
-      const bothMade = new Promise<void>((resolve) => (release = resolve));
-      vi.spyOn(t.appClients, "create").mockImplementation(async (input) => {
-        const client = await create(input);
-        made += 1;
-        if (made === 2) release();
-        await bothMade;
-        return client;
+      const bothChecked = new Promise<void>((resolve) => (release = resolve));
+      const held = prisma.$extends({
+        query: {
+          app: {
+            create: async ({ args, query }) => {
+              saving += 1;
+              if (saving === 2) release();
+              await bothChecked;
+              return query(args);
+            },
+          },
+        },
       });
+      const t = await setUp({ client: held as never as PrismaClient });
       const results = await Promise.all([t.register(), t.register()]);
       expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
       await expectError(results.find((res) => res.status === 409)!, 409, "CONFLICT", NAME_IN_USE);
       expect(t.appClients.clientIds()).toEqual((await t.list()).map((app) => app.clientId));
       expect(await t.rows()).toBe(1);
+      expect(saving).toBeGreaterThanOrEqual(2);
     });
 
     it("checks the caller again when it saves the row, and deletes the client if they lost the permission", async () => {
