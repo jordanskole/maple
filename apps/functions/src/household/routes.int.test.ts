@@ -3,6 +3,7 @@ import { ApiErrorBodySchema, HouseholdResponseSchema } from "@maple/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import { testHouseholds } from "../automations/test-household.js";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { HOUSEHOLD_ROUTES } from "./routes.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("the household API (local Postgres)", () => {
@@ -10,7 +11,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the household API (local Postgres)",
   const households = testHouseholds(prisma);
   const app = createApi(HOUSEHOLD_ROUTES, {
     prisma,
-    memberIdOf: (c) => c.req.header("x-test-member") ?? null,
+    identityOf: testIdentityOf,
   });
 
   const send = (memberId: string, method: string, body?: unknown) =>

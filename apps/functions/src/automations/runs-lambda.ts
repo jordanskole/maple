@@ -3,10 +3,11 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { s3FileStore } from "@maple/datasets";
 import { loadPrisma } from "@maple/identity/aws";
 import { createApi } from "../shared/api.js";
-import { lambdaHandler, memberIdOf, requireEnv } from "../shared/lambda.js";
+import { cognitoIdentity, lambdaHandler, requireEnv } from "../shared/lambda.js";
 import { RUNS_ROUTES } from "./runs-routes.js";
 
 export const handler = lambdaHandler(async () => {
   const store = s3FileStore(new S3Client({}), requireEnv("DATASETS_BUCKET"));
-  return createApi(RUNS_ROUTES, { prisma: await loadPrisma(), store, memberIdOf });
+  const identityOf = cognitoIdentity();
+  return createApi(RUNS_ROUTES, { prisma: await loadPrisma(), store, identityOf });
 });

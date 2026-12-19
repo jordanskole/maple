@@ -1,7 +1,9 @@
-// The dev entry: the same app as on AWS, served by Node on loopback. The only file that accepts x-maple-dev-member.
+// The dev entry: the same app as on AWS, served by Node on loopback. The only file that accepts
+// x-maple-dev-member and x-maple-dev-app.
 import path from "node:path";
 import { config } from "dotenv";
 import type { ChatDeps } from "@maple/chat";
+import type { AppsDeps } from "../apps/apps.js";
 import type { AutomationDeps } from "../automations/automations.js";
 import type { RunsDeps } from "../automations/runs.js";
 import type { TeamDeps } from "./members.js";
@@ -10,10 +12,11 @@ import type { TeamDeps } from "./members.js";
 config({ path: path.resolve(import.meta.dirname, "../../../../.env"), quiet: true });
 
 const { serve } = await import("@hono/node-server");
-const { memoryAccountStore, memoryLinkStore } = await import("@maple/identity/aws");
+const { memoryAccountStore, memoryAppClientStore, memoryLinkStore } = await import("@maple/identity/aws");
 const { createPrismaClient } = await import("@maple/prisma");
 const { createLocalStarter } = await import("@maple/durable-functions/local");
 const { localFileStore } = await import("@maple/datasets");
+const { APP_ROUTES } = await import("../apps/routes.js");
 const { AUTOMATION_ROUTES } = await import("../automations/routes.js");
 const { CHAT_ROUTES } = await import("../chat/routes.js");
 const { HOUSEHOLD_ROUTES } = await import("../household/routes.js");
@@ -31,23 +34,30 @@ const prisma = createPrismaClient();
 const store = localFileStore(path.resolve(import.meta.dirname, "../../../../.data/datasets"));
 const startLocalRun = createLocalStarter({ prisma, store });
 
-const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps>([
+const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps>([
   ...TEAM_ROUTES,
   ...AUTOMATION_ROUTES,
   ...RUNS_ROUTES,
   ...CHAT_ROUTES,
   ...HOUSEHOLD_ROUTES,
   ...CALENDAR_ROUTES,
+  ...APP_ROUTES,
 ], {
   prisma,
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
   accounts: { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => crypto.randomUUID() },
+  // Registered apps get a client id and secret that no sign-in server knows.
+  appClients: memoryAppClientStore(),
   store,
   putSchedule: async () => {},
   deleteSchedule: async () => {},
   // Not awaited: as on AWS, the answer doesn't wait for the run.
   startRun: async (input) => void startLocalRun(input).catch((error: unknown) => console.error("Run failed to start:", error)),
-  memberIdOf: (c) => c.req.header("x-maple-dev-member") ?? null,
+  // Stands in for a token. An app's client id needs a member, and then a real grant, as on AWS.
+  identityOf: async (c) => {
+    const memberId = c.req.header("x-maple-dev-member");
+    return memberId === undefined ? null : { memberId, clientId: c.req.header("x-maple-dev-app") ?? null };
+  },
 });
 
 serve({ fetch: app.fetch, hostname: host, port }, () => {

@@ -1,33 +1,28 @@
 // What every AWS entry shares: who is calling, and starting the app once per container.
 import { handle, type APIGatewayProxyResult, type LambdaContext, type LambdaEvent } from "@hono/aws-lambda";
-import { CLAIMS } from "@maple/identity/aws";
+import { cognitoTokenVerifier, type TokenIdentity, type TokenVerifier } from "@maple/identity/aws";
 import type { Context, Hono } from "hono";
-import { z } from "zod";
 import type { AppEnv } from "./caller.js";
 import { toErrorResponse } from "./errors.js";
 
-const VerifiedEventSchema = z.object({
-  requestContext: z.object({
-    authorizer: z.object({ jwt: z.object({ claims: z.object({ [CLAIMS.memberId]: z.string() }) }) }),
-  }),
-});
-
 /**
- * The member id from the claims API Gateway verified, and from nowhere else in the event.
- * Null when there is none: an access token, for example, passes the authorizer but has no member id.
+ * Who is calling, from the request's own token once `verify` accepts it, and from nowhere else. In particular not from
+ * the claims API Gateway puts on the event.
  */
-export function memberIdFromClaims(event: unknown): string | null {
-  const result = VerifiedEventSchema.safeParse(event);
-  return result.success ? result.data.requestContext.authorizer.jwt.claims[CLAIMS.memberId] : null;
-}
-
-export const memberIdOf = (c: Context): string | null => memberIdFromClaims(c.env.event);
+export const identityFrom =
+  (verify: TokenVerifier) =>
+  (c: Context): Promise<TokenIdentity | null> =>
+    verify(c.req.header("authorization"));
 
 export function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set`);
   return value;
 }
+
+/** `identityFrom` on this deployment's user pool. Call it once, inside `start`, so a container fetches the keys once. */
+export const cognitoIdentity = () =>
+  identityFrom(cognitoTokenVerifier({ userPoolId: requireEnv("USER_POOL_ID"), webClientId: requireEnv("WEB_CLIENT_ID") }));
 
 /** A Lambda handler for the app `start` makes. A failed start is not kept, so the next request tries again. */
 export function lambdaHandler(start: () => Promise<Hono<AppEnv>>) {

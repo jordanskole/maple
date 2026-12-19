@@ -11,6 +11,7 @@ import {
 } from "@maple/identity/aws";
 import {
   createMember,
+  disconnectAllApps,
   findMember,
   listMembers,
   listRoles,
@@ -33,7 +34,7 @@ import {
   type TeamMember,
 } from "@maple/schema";
 import { z } from "zod";
-import { assertHolds, loadCaller, type Caller } from "../shared/caller.js";
+import { assertHolds, identityOfCaller, loadCaller, type Caller } from "../shared/caller.js";
 import { ApiError } from "../shared/errors.js";
 
 export type TeamDeps = { prisma: PrismaClient; accounts: Accounts };
@@ -89,9 +90,9 @@ const REFUSALS: Record<Extract<ManageResult, { ok: false }>["reason"], string> =
   "grant-not-held": "You can't give a role with permissions you don't have.",
 };
 
-/** The caller as they are now: 401 if they were removed since the request began, 403 if they lost the permission. */
+/** The caller as they are now: 401 if they were removed, or their app disconnected, since the request began, 403 if they lost the permission. */
 async function recheckCaller(tx: Tx, caller: Caller, action: keyof typeof MANAGE_PERMISSIONS): Promise<Caller> {
-  const current = await loadCaller(tx, caller.id);
+  const current = await loadCaller(tx, identityOfCaller(caller));
   assertHolds(current, MANAGE_PERMISSIONS[action]);
   return current;
 }
@@ -242,19 +243,26 @@ export async function assignRoles(deps: TeamDeps, caller: Caller, id: string, ro
   return withAccount(deps, changed);
 }
 
+/** Their apps are disconnected first, in the same transaction as the checks, so a Cognito failure can't leave one connected. */
 export async function resetMemberPassword(deps: TeamDeps, caller: Caller, id: string): Promise<CredentialsResponse> {
-  const target = await serializable(deps.prisma, (tx) => checkTarget(tx, caller, id, "reset-password"));
+  const target = await serializable(deps.prisma, async (tx) => {
+    const checked = await checkTarget(tx, caller, id, "reset-password");
+    await disconnectAllApps(tx, checked.id);
+    return checked;
+  });
   const { username, password } = await resetPassword(deps.accounts, target.id);
   return { member: toTeamMember(target, { username }), username, password };
 }
 
 /**
  * Remove a person. `removedAt` comes first: it blocks the API and new tokens at once, even if disabling the account
- * then fails. Repeating the call keeps the original date and disables the account again.
+ * then fails. Repeating the call keeps the original date and disables the account again. Their apps are disconnected in
+ * the same transaction, and stay so when they are restored.
  */
 export async function removeMember(deps: TeamDeps, caller: Caller, id: string): Promise<TeamMember> {
   const removed = await serializable(deps.prisma, async (tx) => {
     const target = await checkTarget(tx, caller, id, "remove");
+    await disconnectAllApps(tx, target.id);
     if (target.removedAt) return target;
     const removedAt = new Date();
     await tx.member.update({ where: { id: target.id }, data: { removedAt } });

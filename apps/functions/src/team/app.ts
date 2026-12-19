@@ -38,13 +38,15 @@ export const TEAM_ROUTES: ApiRoute<TeamDeps>[] = [
     method: "GET",
     path: "/v1/me",
     guard: "signed-in",
+    apps: true,
     handler: (c) => {
       const caller = c.get("caller");
       return c.json({
         memberId: caller.id,
         householdId: caller.householdId,
         displayName: caller.displayName,
-        roleNames: caller.roles.map((role) => role.name),
+        // An app learns what it may do, not which roles the person has.
+        roleNames: caller.app ? [] : caller.roles.map((role) => role.name),
         permissions: caller.permissions,
       });
     },

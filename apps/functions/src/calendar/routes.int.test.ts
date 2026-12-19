@@ -1,20 +1,23 @@
-import { createPrismaClient } from "@maple/prisma";
+import { allowApp, createApp, createPrismaClient } from "@maple/prisma";
 import {
   AppointmentListResponseSchema,
   AppointmentResponseSchema,
+  APP_SCOPES,
   ApiErrorBodySchema,
   CalendarPeopleResponseSchema,
   type AppointmentContent,
 } from "@maple/schema";
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { testHouseholds } from "../automations/test-household.js";
 import { createApi } from "../shared/api.js";
+import { testIdentityOf } from "../shared/test-identity.js";
 import { CALENDAR_ROUTES } from "./routes.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("the calendar API (local Postgres)", () => {
   const prisma = createPrismaClient();
   const households = testHouseholds(prisma);
-  const app = createApi(CALENDAR_ROUTES, { prisma, memberIdOf: (c) => c.req.header("x-test-member") ?? null });
+  const app = createApi(CALENDAR_ROUTES, { prisma, identityOf: testIdentityOf });
   type Home = Awaited<ReturnType<typeof households.create>>;
 
   const send = (memberId: string, method: string, path: string, body?: unknown) =>
@@ -207,5 +210,75 @@ describe.skipIf(!process.env.DATABASE_URL)("the calendar API (local Postgres)", 
     const res = await send(home.parentId, "GET", "/v1/calendar/appointments?from=2026-01-01&to=2026-03-04");
     expect(res.status).toBe(400);
     expect((await errorOf(res)).details).toEqual([{ path: "to", message: "Ask for 62 days or fewer" }]);
+  });
+
+  describe("which app saved it", () => {
+    /** A household whose parent has allowed an app named Hearth, and a way to call as that app. */
+    async function withHearth() {
+      const home = await households.create();
+      const clientId = `client-${randomUUID()}`;
+      const hearth = await createApp(prisma, {
+        householdId: home.id,
+        name: "Hearth",
+        clientId,
+        redirectUrls: ["https://app.example/callback"],
+        scopes: [...APP_SCOPES],
+        createdById: home.parentId,
+      });
+      await allowApp(prisma, { appId: hearth.id, memberId: home.parentId, scopes: hearth.scopes });
+      const asHearth = (method: string, path: string, body?: unknown) =>
+        app.request(path, {
+          method,
+          headers: { "x-test-member": home.parentId, "x-test-app": clientId, "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      return { home, asHearth };
+    }
+    const savedByOf = async (res: Response) => AppointmentResponseSchema.parse(await res.json()).savedBy;
+
+    it("says the person and the app for an appointment added through an app", async () => {
+      const { home, asHearth } = await withHearth();
+      const added = await asHearth("POST", "/v1/calendar/appointments", dentist(home));
+      expect(added.status).toBe(201);
+      const body = AppointmentResponseSchema.parse(await added.json());
+      expect(body.savedBy).toEqual({ name: "parent", appName: "Hearth" });
+      const id = body.appointment.id;
+      expect(await savedByOf(await send(home.kidId, "GET", `/v1/calendar/appointments/${id}`))).toEqual({
+        name: "parent",
+        appName: "Hearth",
+      });
+    });
+
+    it("says no app for a person's own change to an app's appointment", async () => {
+      const { home, asHearth } = await withHearth();
+      const added = AppointmentResponseSchema.parse(
+        await (await asHearth("POST", "/v1/calendar/appointments", dentist(home))).json(),
+      ).appointment;
+      const path = `/v1/calendar/appointments/${added.id}`;
+      const changed = await send(home.parentId, "PUT", path, changeBody(dentist(home, { title: "Orthodontist" }), 1));
+      expect(changed.status).toBe(200);
+      expect(await savedByOf(changed)).toEqual({ name: "parent", appName: null });
+      expect(await savedByOf(await send(home.parentId, "GET", path))).toEqual({ name: "parent", appName: null });
+    });
+
+    it("says the app for a change made through it, and a person's added appointment has none", async () => {
+      const { home, asHearth } = await withHearth();
+      const mine = await add(home, dentist(home));
+      const path = `/v1/calendar/appointments/${mine.id}`;
+      expect(await savedByOf(await send(home.parentId, "GET", path))).toEqual({ name: "parent", appName: null });
+      const changed = await asHearth("PUT", path, changeBody(dentist(home, { title: "Orthodontist" }), 1));
+      expect(changed.status).toBe(200);
+      expect(await savedByOf(changed)).toEqual({ name: "parent", appName: "Hearth" });
+    });
+
+    it("keeps an app's stale change a 409", async () => {
+      const { home, asHearth } = await withHearth();
+      const mine = await add(home, dentist(home));
+      const path = `/v1/calendar/appointments/${mine.id}`;
+      expect((await send(home.parentId, "PUT", path, changeBody(dentist(home, { title: "Moved" }), 1))).status).toBe(200);
+      const stale = await asHearth("PUT", path, changeBody(dentist(home, { title: "Late" }), 1));
+      expect(stale.status).toBe(409);
+      expect((await errorOf(stale)).code).toBe("CONFLICT");
+    });
   });
 });

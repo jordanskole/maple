@@ -13,10 +13,5 @@
     "no-restricted-syntax": {
       "count": 4
     }
-  },
-  "src/shared/lambda.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }
