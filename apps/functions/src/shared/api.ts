@@ -9,12 +9,14 @@ import { ApiError, toErrorResponse } from "./errors.js";
 export type ApiRoute<D> = {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
-  /** Every permission the caller needs, or "signed-in" for a route any member may call. */
-  guard: readonly Permission[] | "signed-in";
-  /** Set on a "signed-in" route that connected apps may call too. Others refuse them. */
-  apps?: true;
   handler: (c: Context<AppEnv>, deps: D) => Response | Promise<Response>;
-};
+} & RouteGuard;
+
+type RouteGuard =
+  /** Every permission the caller needs. A connected app is held to the same list, so it has no mark. */
+  | { guard: readonly Permission[]; apps?: never }
+  /** Any member may call it. Connected apps are refused unless `apps` is set. */
+  | { guard: "signed-in"; apps?: true };
 
 /** The `:id` in the path, as sent. The logic answers 404 for one that isn't an id. */
 export const targetId = (c: Context<AppEnv>) => c.req.param("id") ?? "";

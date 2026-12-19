@@ -1,20 +1,20 @@
 // The AWS entry: the same app as locally, behind an API Gateway HTTP API. It checks each request's token itself.
 // The run log is not here: it has its own Lambda (`automations/runs-lambda.ts`).
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
-import { cognitoAccountStore, cognitoTokenVerifier, generatePassword, loadPrisma, prismaLinkStore } from "@maple/identity/aws";
+import { cognitoAccountStore, generatePassword, loadPrisma, prismaLinkStore } from "@maple/identity/aws";
 import type { AutomationDeps } from "../automations/automations.js";
 import { AUTOMATION_ROUTES } from "../automations/routes.js";
 import { awsSchedules, schedulerClient } from "../automations/schedules.js";
 import { CALENDAR_ROUTES } from "../calendar/routes.js";
 import { HOUSEHOLD_ROUTES } from "../household/routes.js";
 import { createApi } from "../shared/api.js";
-import { identityFrom, lambdaHandler, requireEnv } from "../shared/lambda.js";
+import { cognitoIdentity, lambdaHandler, requireEnv } from "../shared/lambda.js";
 import { TEAM_ROUTES } from "./app.js";
 import type { TeamDeps } from "./members.js";
 
 export const handler = lambdaHandler(async () => {
   const userPoolId = requireEnv("USER_POOL_ID");
-  const identityOf = identityFrom(cognitoTokenVerifier({ userPoolId, webClientId: requireEnv("WEB_CLIENT_ID") }));
+  const identityOf = cognitoIdentity();
   const starterArn = requireEnv("STARTER_ARN");
   const schedules = awsSchedules(schedulerClient(), {
     group: requireEnv("SCHEDULE_GROUP"),
