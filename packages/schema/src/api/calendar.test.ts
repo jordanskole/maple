@@ -114,4 +114,12 @@ describe("AppointmentListReadSchema", () => {
   it("still refuses malformed members", () => {
     expect(AppointmentListReadSchema.safeParse({ ...list([stored]), members: [{ id: "nope" }] }).success).toBe(false);
   });
+
+  it("still refuses a malformed zone", () => {
+    expect(AppointmentListReadSchema.safeParse({ ...list([stored]), timeZone: 5 }).success).toBe(false);
+  });
+
+  it("still refuses appointments that aren't a list", () => {
+    expect(AppointmentListReadSchema.safeParse({ ...list([]), appointments: {} }).success).toBe(false);
+  });
 });
