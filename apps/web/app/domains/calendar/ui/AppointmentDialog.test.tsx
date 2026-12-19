@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ChangeAppointmentRequestSchema, CreateAppointmentRequestSchema, type Appointment } from "@maple/schema";
+import { ChangeAppointmentRequestSchema, CreateAppointmentRequestSchema, type Appointment, type AppointmentResponse } from "@maple/schema";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KID_A, KID_B, ok, PARENT_A, refuse, renderCalendar, type Json, type TestReply, type TestRequest } from "./testApp";
@@ -35,11 +35,13 @@ function server({
   listed = [] as Appointment[],
   latest = listed[0],
   members = named(),
+  savedBy = SAVED_BY,
   reply,
 }: {
   listed?: Appointment[];
   latest?: Appointment;
   members?: ReturnType<typeof named>;
+  savedBy?: AppointmentResponse["savedBy"];
   reply?: (r: TestRequest) => TestReply | undefined;
 } = {}) {
   return (request: TestRequest): TestReply => {
@@ -50,7 +52,7 @@ function server({
       return ok({ id: "0190a000-0000-7000-8000-0000000000ff", name: "Placeholder", timeZone: DETROIT });
     if (method === "GET" && path.startsWith("/v1/calendar/appointments?"))
       return ok({ timeZone: DETROIT, appointments: listed as Json, members });
-    if (method === "GET" && path === `/v1/calendar/appointments/${ID}`) return ok({ appointment: latest as Json, members, savedBy: SAVED_BY });
+    if (method === "GET" && path === `/v1/calendar/appointments/${ID}`) return ok({ appointment: latest as Json, members, savedBy });
     if (method === "GET" && path === "/v1/calendar/people") return ok({ members: PEOPLE });
     throw new Error(`No answer for ${method} ${path}`);
   };
@@ -82,6 +84,44 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("who saved it", () => {
+  it.each([
+    [{ name: "Parent A", appName: "Hearth" }, "Saved by Parent A via Hearth"],
+    [{ name: "Parent A", appName: null }, "Saved by Parent A"],
+    [{ name: "<b>Parent A</b>", appName: "<i>Hearth</i>" }, "Saved by <b>Parent A</b> via <i>Hearth</i>"],
+  ])("shows %o", async (savedBy, text) => {
+    renderCalendar(server({ listed: [dentist()], savedBy }));
+    await openEdit();
+    expect((await screen.findByText(/^Saved by/)).textContent).toBe(text);
+  });
+
+  it.each([{ name: null, appName: null }, { name: null, appName: "Hearth" }])("shows nothing without a person's name: %o", async (savedBy) => {
+    const { requests } = renderCalendar(server({ listed: [dentist()], savedBy }));
+    await openEdit();
+    await waitFor(() => expect(requests.map((r) => r.path)).toContain(`/v1/calendar/appointments/${ID}`));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText(/Saved/)).toBeNull();
+  });
+
+  it("names nobody while the form shows an older version than the one they saved", async () => {
+    const theirs = dentist({ version: 2, title: "Dentist, moved" });
+    renderCalendar(
+      server({
+        listed: [dentist()],
+        latest: theirs,
+        savedBy: { name: "Parent B", appName: null },
+        reply: (r) => (r.method === "PUT" ? refuse(409, "CONFLICT", "Someone else changed this.") : undefined),
+      }),
+    );
+    await openEdit();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const load = await screen.findByRole("button", { name: "Load their version" });
+    expect(screen.queryByText(/Saved by/)).toBeNull();
+    fireEvent.click(load);
+    expect(await screen.findByText("Saved by Parent B")).toBeTruthy();
+  });
 });
 
 describe("AppointmentDialog", () => {

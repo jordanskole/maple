@@ -92,6 +92,8 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
   const change = useChangeAppointment();
   const latest = useAppointment(editing?.appointment.id ?? null);
   const saving = editing ? change : add;
+  // Only for the version in the form: the latest may be someone else's, saved since.
+  const savedBy = latest.data?.appointment.version === base?.version ? latest.data?.savedBy : undefined;
   // Not the read of the latest version: it runs in the background from the start, for Load their version.
   const pending = add.isPending || change.isPending;
   const fromServer = problemsOf(saving.error);
@@ -368,6 +370,12 @@ export default function AppointmentDialog({ target, timeZone, onClose }: { targe
                             Cancel appointment
                           </Button>
                         ))}
+
+                      {savedBy?.name && (
+                        <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere">
+                          {savedBy.appName ? `Saved by ${savedBy.name} via ${savedBy.appName}` : `Saved by ${savedBy.name}`}
+                        </Text>
+                      )}
                     </>
                   )}
                 </Stack>
