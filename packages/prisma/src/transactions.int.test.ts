@@ -1,6 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { createPrismaClient } from "./index.js";
+import { createPrismaClient, type PrismaClient } from "./index.js";
 import { serializable } from "./transactions.js";
+
+/** A client whose every commit takes this much longer, like a busy server's. */
+function slowToCommit(ms: number): PrismaClient {
+  const url = new URL(process.env.DATABASE_URL ?? "");
+  url.searchParams.set("options", `-c commit_delay=${ms * 1000} -c commit_siblings=0`);
+  return createPrismaClient(url.href);
+}
 
 describe.skipIf(!process.env.DATABASE_URL)("serializable (local Postgres)", () => {
   const prisma = createPrismaClient();
@@ -11,16 +18,18 @@ describe.skipIf(!process.env.DATABASE_URL)("serializable (local Postgres)", () =
     await prisma.$disconnect();
   });
 
-  it("retries a conflict that Postgres reports only at commit", async () => {
-    for (const name of ["on", "on"]) ids.push((await prisma.household.create({ data: { name } })).id);
+  /** Two transactions that each turn off the other's row if both are on: they conflict, but only at commit. */
+  async function conflict(client: PrismaClient) {
+    const pair: string[] = [];
+    for (const name of ["on", "on"]) pair.push((await prisma.household.create({ data: { name } })).id);
+    ids.push(...pair);
 
-    // Each turns off the other row if both are on. They write different rows, so nothing conflicts until commit.
     let attempts = 0;
     let release!: () => void;
     const bothHaveRead = new Promise<void>((resolve) => (release = resolve));
     const turnOff = (id: string) =>
-      serializable(prisma, async (tx) => {
-        const on = await tx.household.count({ where: { id: { in: ids }, name: "on" } });
+      serializable(client, async (tx) => {
+        const on = await tx.household.count({ where: { id: { in: pair }, name: "on" } });
         attempts += 1;
         if (attempts === 2) release();
         await bothHaveRead;
@@ -29,9 +38,28 @@ describe.skipIf(!process.env.DATABASE_URL)("serializable (local Postgres)", () =
         return true;
       });
 
-    const results = await Promise.all(ids.map(turnOff));
-    expect(results.sort()).toEqual([false, true]);
-    expect(attempts).toBe(3);
-    expect(await prisma.household.count({ where: { id: { in: ids }, name: "on" } })).toBe(1);
+    const results = await Promise.all(pair.map(turnOff));
+    const stillOn = await prisma.household.count({ where: { id: { in: pair }, name: "on" } });
+    return { results: results.sort(), attempts, stillOn };
+  }
+
+  it("retries a conflict that Postgres reports only at commit", async () => {
+    const { results, attempts, stillOn } = await conflict(prisma);
+    expect(results).toEqual([false, true]);
+    // Two first tries and at least one retry: a retry can meet the same conflict while the winner is still committing.
+    expect(attempts).toBeGreaterThanOrEqual(3);
+    expect(stillOn).toBe(1);
+  });
+
+  it("outlasts a winner that is slow to commit", async () => {
+    const slow = slowToCommit(40);
+    try {
+      expect(await slow.$queryRaw`SHOW commit_delay`).toEqual([{ commit_delay: "40000" }]);
+      const { results, stillOn } = await conflict(slow);
+      expect(results).toEqual([false, true]);
+      expect(stillOn).toBe(1);
+    } finally {
+      await slow.$disconnect();
+    }
   });
 });
