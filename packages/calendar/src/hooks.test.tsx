@@ -108,6 +108,18 @@ describe("@maple/calendar hooks", () => {
     expect(calls.map((c) => c.path).sort()).toEqual([`/v1/calendar/appointments/${APPOINTMENT}`, "/v1/calendar/people", "/v1/household"]);
   });
 
+  it.each([
+    ["Mars/Olympus_Mons", true],
+    ["America/Detroit", false],
+    [null, false],
+  ])("says when the household's zone isn't one this device knows: %s is %s", async (timeZone, timeZoneUnknown) => {
+    const { client } = fakeClient(() => ({ ...household, timeZone }));
+    const { wrapper } = setup(client);
+    const { result } = renderHook(() => useHousehold(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({ ...household, timeZone, timeZoneUnknown });
+  });
+
   it("asks for no appointment when there is no id", async () => {
     const { client, calls } = fakeClient(answers);
     const { wrapper } = setup(client);
