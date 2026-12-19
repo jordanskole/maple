@@ -12,7 +12,7 @@ import { useConnectedAppsClient } from "./context.js";
 export const REGISTERED_KEY = ["apps", "registered"] as const;
 export const CONNECTED_KEY = ["apps", "connected"] as const;
 
-/** The API refused (a 401 or 403 won't change on its own). Matched by name: this package imports only types from the client's. */
+/** The API answered, with an error. It isn't asked again by itself: the screen says what it said, and offers Retry where that can help. Matched by name: this package imports only types from the client's. */
 const isRefusal = (error: Error) => error.name === "ApiRequestError";
 
 /**
