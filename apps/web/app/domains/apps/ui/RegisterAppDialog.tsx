@@ -1,7 +1,7 @@
 import { Checkbox, Field, Fieldset, Text, Textarea } from "@chakra-ui/react";
 import { useRegisterApp } from "@maple/connected-apps";
 import { ApiRequestError } from "@maple/identity";
-import { APP_SCOPES, PERMISSIONS, RegisterAppRequestSchema, type AppScope } from "@maple/schema";
+import { APP_SCOPES, PERMISSIONS, RegisterAppRequestSchema, type AppScope, type RegisterAppRequest } from "@maple/schema";
 import { useState } from "react";
 import { useSession } from "~/domains/identity";
 import FormDialog from "~/lib/FormDialog";
@@ -10,7 +10,7 @@ import TextField from "~/lib/TextField";
 import { describeScope } from "../hooks/describeScope";
 import AppSecretDialog from "./AppSecretDialog";
 
-const FIELDS = ["name", "redirectUrls", "scopes"];
+const FIELDS = ["name", "redirectUrls", "scopes"] satisfies (keyof RegisterAppRequest)[];
 
 /** One address a line, exactly as typed but for the spaces around it. */
 const toAddresses = (text: string) =>
