@@ -45,7 +45,8 @@ export const TEAM_ROUTES: ApiRoute<TeamDeps>[] = [
         memberId: caller.id,
         householdId: caller.householdId,
         displayName: caller.displayName,
-        roleNames: caller.roles.map((role) => role.name),
+        // An app learns what it may do, not which roles the person has.
+        roleNames: caller.app ? [] : caller.roles.map((role) => role.name),
         permissions: caller.permissions,
       });
     },

@@ -125,11 +125,11 @@ describe.skipIf(!process.env.DATABASE_URL)("a caller that is an app (local Postg
     expect(await status(call(home.parentId, "/v1/household"))).toBe(200);
   });
 
-  it("gets its narrowed permissions from /v1/me", async () => {
+  it("gets its narrowed permissions from /v1/me, and not the person's roles", async () => {
     const { home, call } = await connected();
-    const permissionsOf = async (memberId: string) => MeSchema.parse(await (await call(memberId, "/v1/me")).json()).permissions;
-    expect(await permissionsOf(home.kidId)).toEqual([READ]);
-    expect(await permissionsOf(home.parentId)).toEqual([...APP_SCOPES]);
+    const me = async (memberId: string) => MeSchema.parse(await (await call(memberId, "/v1/me")).json());
+    expect(await me(home.kidId)).toMatchObject({ permissions: [READ], roleNames: [] });
+    expect(await me(home.parentId)).toMatchObject({ permissions: [...APP_SCOPES], roleNames: [] });
   });
 
   it("keeps the app when a write loads the caller again", async () => {

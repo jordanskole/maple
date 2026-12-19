@@ -10,7 +10,7 @@ import { ApiError } from "./errors.js";
  * when they call for themselves. With an app, `permissions` are already only what that app may do for them now.
  * Their `roles` are not narrowed, so never check access with those.
  */
-export type Caller = MemberWithRoles & { app: { id: string; name: string; clientId: string } | null };
+export type Caller = MemberWithRoles & { app: Grant["app"] | null };
 
 /** Tells Hono (and TypeScript) what `c.get("caller")` holds. */
 export type AppEnv = { Variables: { caller: Caller } };
