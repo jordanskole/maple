@@ -26,4 +26,6 @@ export interface InstanceStore {
   save(id: string, snapshot: unknown | null, status: AutomationInstanceStatus, error?: string | null): Promise<void>;
   get(id: string): Promise<{ status: AutomationInstanceStatus; snapshot: unknown | null; error: string | null } | null>;
   list(status?: AutomationInstanceStatus): Promise<InstanceRow[]>;
+  /** Whether the instance's automation is switched on now. */
+  isEnabled(id: string): Promise<boolean>;
 }

@@ -1,3 +1,4 @@
+import { scheduleFired } from "@maple/library";
 import { ACTION_FINISHED, defineAction, RUN_FINISHED, RUN_STARTED, type ActionDef, type AppointmentSummary, type AutomationConfig, type Registries } from "@maple/schema";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -470,5 +471,46 @@ describe("runReactor", () => {
       await new InMemoryRunner().run("log", (ctx) => runReactor(ctx, input, { instances, registries: TEST_REGISTRIES, recorder, executionName: "log", household }));
       expect(recorder.events).toHaveLength(4);
     });
+  });
+});
+
+describe("an automation switched off while its run waits", () => {
+  async function wakeUp({ enabled, manual }: { enabled: boolean; manual?: boolean }) {
+    let on = true;
+    const said: string[] = [];
+    const runner = new InMemoryRunner({ suspendWaitsFromMs: 60_000 });
+    const recorder = createMemoryRecorder();
+    const instances = createMemoryInstanceStore({ enabled: () => on });
+    const registries = registriesWith({ logNote: async ({ text }) => ({ logged: said.push(String(text)) > 0 }) });
+    const event = manual === undefined ? makeEvent() : makeEvent({ type: scheduleFired.type, data: { scheduledAt: "2026-12-18T13:00:00.000Z", manual } });
+    const trigger = { eventType: event.type, ...(manual !== undefined && { time: "07:00", timeZone: "America/Chicago" }) };
+    const input = reactorInputFor({ ...WAIT_1H, config: { ...WAIT_1H.config, trigger } }, event);
+    await runner.run("off", (ctx) => runReactor(ctx, input, { instances, registries, recorder, household, executionName: "off" }));
+    on = enabled;
+    return { run: await runner.resume("off"), said, recorder, instances };
+  }
+  const STOPPED = "Stopped: this automation was switched off while it was waiting";
+
+  it.each([undefined, false])("stops the run before the next action (by hand: %s)", async (manual) => {
+    const { run, said, recorder, instances } = await wakeUp({ enabled: false, manual });
+    expect(run.status).toBe("FAILED");
+    expect(said).toEqual([]);
+    expect(recorder.events.slice(1).map((event) => event.data)).toEqual([
+      expect.objectContaining({ actionType: "wait", status: "failed", error: STOPPED }),
+      { status: "failed", error: `Action 0 (wait) failed: ${STOPPED}` },
+    ]);
+    expect(await instances.list("failed")).toHaveLength(1);
+  });
+
+  it("carries on when it is on as the wait ends", async () => {
+    const { run, said } = await wakeUp({ enabled: true });
+    expect(run.status).toBe("SUCCEEDED");
+    expect(said).toEqual(["after an hour"]);
+  });
+
+  it("carries on when a person started the run, since that works while it is off", async () => {
+    const { run, said } = await wakeUp({ enabled: false, manual: true });
+    expect(run.status).toBe("SUCCEEDED");
+    expect(said).toEqual(["after an hour"]);
   });
 });
