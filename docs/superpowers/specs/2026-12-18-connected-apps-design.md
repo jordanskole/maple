@@ -162,6 +162,8 @@ Each Cognito client has:
 
 A grant always covers every scope the app was registered with. *My call:* a `scope` parameter on the request is ignored, because the registration already says what the app needs.
 
+**Another site can't frame the Allow page** and trick someone into pressing Allow. CloudFront's security headers policy sends `X-Frame-Options: SAMEORIGIN` with every page, and a test in `@maple/infra` keeps it there.
+
 **The Allow page can't be skipped.** The pre token generation trigger runs each time Cognito issues tokens. For a client with an `App` row it refuses unless the app isn't removed, the member isn't removed, both are in the same household, and a grant exists. An app that goes straight to Cognito gets nothing. If the person signs in at Cognito as someone else, that person's grant is what counts.
 
 The trigger changes from event version 1 to version 2, which can add claims to access tokens and needs the Essentials plan that the pool already has.
@@ -220,9 +222,15 @@ There is no Cognito locally. `local.ts` uses the in-memory `AppClientStore`, so 
 
 ### 9. Releasing it
 
+It takes two releases, so that the gateway, the Lambdas or both are checking tokens at every moment.
+
+**Release 1**
+
 1. The migration runs first, and only adds.
 2. `MapleIdentity` deploys next, with the trigger that answers both event versions.
-3. `MapleApi` deploys last and removes the gateway's authorizer in the same deploy that starts checking tokens in the Lambda. There must be no moment when neither checks. The plan must say how, such as shipping the Lambda check one release before removing the authorizer.
+3. `MapleApi` deploys last. Its Lambdas start checking tokens, and the gateway's authorizer stays, so both check.
+
+**Release 2**, once release 1 is live and signing in, refreshing and all three Lambdas are known to work: `MapleApi` removes the gateway's authorizer, and the web app gains the screens. Never do both steps in one deploy: there could be a moment when neither checks.
 
 ## Check first
 
