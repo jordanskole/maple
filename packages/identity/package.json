@@ -29,6 +29,7 @@
     "@aws-sdk/client-ssm": "^3.1187.0",
     "@maple/prisma": "*",
     "@maple/schema": "*",
+    "aws-jwt-verify": "^5.2.1",
     "oidc-client-ts": "^3.5.0",
     "zod": "^4.6.7"
   },
