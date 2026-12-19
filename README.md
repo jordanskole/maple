@@ -77,7 +77,7 @@ Optional; the rest of the app works without it, but nobody answers in the chat: 
 
 Another program can read and change the household's calendar for a person who allows it. It uses standard OAuth (authorization code, then refresh tokens), so an ordinary OAuth library works. It needs a server that can keep a secret: an app that runs only in a browser or on a phone can't connect. In the examples, `maple.example` is the web app, `login.example` the Cognito domain and `api.example` the API (the `MapleApi` stack's `ApiUrl`).
 
-1. **Register it.** A parent opens Apps, presses **Register an app**, and gives a name, its redirect addresses and what it may do. A redirect address is `https`, or `http` on `localhost`. Maple shows the client ID, the client secret and the two URLs below. **The secret is shown once:** if it's lost, remove the app and register it again.
+1. **Register it.** A parent opens Apps, presses **Register an app**, and gives a name, its redirect addresses and what it may do. A redirect address is `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`. Maple shows the client ID, the client secret and the two URLs below. **The secret is shown once:** if it's lost, remove the app and register it again.
 2. **Send the person to the authorize URL**, `https://maple.example/connect`, with no slash at the end:
 
    ```
@@ -92,14 +92,33 @@ Another program can read and change the household's calendar for a person who al
    curl https://api.example/v1/me -H "Authorization: Bearer <access token>"
    ```
 
-   `GET /v1/me` says whom the app acts for and what it may do now. `GET /v1/household` has the household's time zone. The rest is the calendar, under `/v1/calendar/` (shapes in `packages/schema/src/api/calendar.ts`).
+   `GET /v1/me` says whom the app acts for and what it may do now. `GET /v1/household` has the household's time zone. The rest is the calendar, below.
 
-What to plan for:
+### Adding and changing appointments
+
+Every field is required when adding (shapes in `packages/schema/src/api/calendar.ts`):
+
+```bash
+curl https://api.example/v1/calendar/appointments -H "Authorization: Bearer <access token>" -H "Content-Type: application/json" -d '{
+  "title": "Dentist", "description": null, "location": null, "url": null,
+  "timing": { "kind": "timed", "start": "2027-01-15T15:00", "end": null, "timeZone": "America/Detroit" },
+  "status": "confirmed", "memberIds": [], "extensions": {}
+}'
+```
+
+- Times are local to `timeZone` and **have no seconds**: `15:00:00` is a 400.
+- The answer's `appointment` has its `id` and `version`. **Remember the id:** adding one twice makes two.
+- **To change one,** `PUT /v1/calendar/appointments/<id>` with `{ "fromVersion": <the version you last read>, "content": { … } }`. `content` is the whole appointment as above without `extensions`, not only what changed.
+- **To cancel one,** send the same `PUT` with `"status": "cancelled"`. There is no `DELETE`.
+- **A 409 to a `PUT`** means someone changed it since that version: read it again (`GET` the same address), then retry from the new version.
+
+### What to plan for
 
 - **An access token lasts an hour and a refresh token a year.** Refresh at the token URL with `grant_type=refresh_token`. The refresh token stays the same. After a year, the person connects the app again.
-- **Disconnecting cuts an app off at its next request.** The person disconnects it, or a parent removes it, in Apps. Resetting the person's password or removing them disconnects it too. The API then answers 401 and the token URL refuses to refresh: ask the person to connect again.
+- **Disconnecting cuts an app off at its next request.** The person disconnects it, or a parent removes it, in Apps. Resetting the person's password or removing them disconnects it too. The API then answers 401 and the token URL refuses to refresh. After a disconnect or a password reset, the person connects the app again. A removed app must be registered again and given its new client ID and secret before anyone can connect it.
+- **A refused refresh isn't always a disconnect:** a fault in maple can refuse one too. Keep the refresh token and retry later before asking the person to connect again.
+- **The API's rate limit is shared with the family's own use** (10 requests a second, with short bursts of up to 20). On a 429, wait and retry.
 - **An app never does more than the person can.** Each request is limited to what the app was registered for and what the person may do at that moment, and anything else is a 403.
-- **Remember the id of each appointment you add.** Adding one twice makes two. To change or cancel one, send its id and the version you last read.
 
 There is no Cognito locally, so Allow saves the person's answer and stops there. To call the local API as an app they allowed, send both `x-maple-dev-member: <member id>` and `x-maple-dev-app: <client id>`.
 
