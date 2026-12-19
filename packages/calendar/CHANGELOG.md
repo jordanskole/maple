@@ -1,5 +1,12 @@
 # @maple/calendar
 
+## 0.13.2
+
+### Patch Changes
+
+- 2d3b301: `useHousehold` says when this device doesn't know the household's time zone (`timeZoneUnknown`)
+- @maple/schema@0.13.2
+
 ## 0.13.1
 
 ### Patch Changes

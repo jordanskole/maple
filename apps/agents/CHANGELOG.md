@@ -1,5 +1,14 @@
 # @maple/agents
 
+## 0.13.2
+
+### Patch Changes
+
+- @maple/chat@0.13.2
+  - @maple/datasets@0.13.2
+  - @maple/prisma@0.13.2
+  - @maple/schema@0.13.2
+
 ## 0.13.1
 
 ### Patch Changes
