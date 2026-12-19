@@ -5,6 +5,7 @@ import { createApiClient, type ApiClient, type IdentityProvider } from "@maple/i
 import { PERMISSION_DESCRIPTIONS, STARTER_ROLES, type ConnectedApp, type RegisteredApp } from "@maple/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { inspect } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "~/domains/identity";
 import AppsPage from "./AppsPage";
@@ -249,6 +250,50 @@ describe("disconnecting", () => {
     expect((await within(await mine()).findByRole("alert")).textContent).toContain("Something went wrong.");
     expect((await button("Disconnect Hearth")).disabled).toBe(false);
   });
+
+  /** Disconnects, and gets a 500. Waits until the list has been asked for again and has shown its answer. */
+  async function disconnectWithError({ takesEffect }: { takesEffect: boolean }) {
+    const { server } = setup();
+    const refreshed = later();
+    let failed = false;
+    server.reply = ({ method, path }) => {
+      if (method === "DELETE") {
+        failed = true;
+        return refuse(500, "INTERNAL_ERROR", "Something went wrong.");
+      }
+      return failed && path === "/v1/apps/connected" ? refreshed.promise : undefined;
+    };
+    await press("Disconnect Hearth");
+    await within(await mine()).findByRole("alert");
+    return { refresh: () => refreshed.resolve(ok({ apps: takesEffect ? [] : [connected({ name: "Hearth 2" })] })) };
+  }
+
+  it("moves the focus to the heading when it failed but took effect, once the app has left the list", async () => {
+    const { refresh } = await disconnectWithError({ takesEffect: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Disconnect Hearth" }));
+    refresh();
+    await screen.findByText(/You haven't allowed any apps/);
+    await hasFocus(heading);
+  });
+
+  it("keeps the focus on the button, beside the error, when it failed and the app is still there", async () => {
+    const { refresh } = await disconnectWithError({ takesEffect: false });
+    refresh();
+    const again = await button("Disconnect Hearth 2"); // the refreshed row
+    await aFewFrames();
+    expect(document.activeElement).toBe(again);
+    expect(within(await mine()).getByRole("alert")).toBeTruthy();
+  });
+
+  it("leaves the focus alone when the person has moved on before the app leaves the list", async () => {
+    const { refresh } = await disconnectWithError({ takesEffect: true });
+    const elsewhere = await button("Register an app");
+    elsewhere.focus();
+    refresh();
+    await screen.findByText(/You haven't allowed any apps/);
+    await aFewFrames();
+    expect(document.activeElement).toBe(elsewhere);
+  });
 });
 
 const REDIRECT = "http://localhost:8976/cb";
@@ -326,10 +371,22 @@ describe("registering", () => {
     server.reply = ({ method }) => (method === "POST" ? refuse(500, "INTERNAL_ERROR", "Something went wrong.") : undefined);
     await fillIn();
     submit();
-    expect((await screen.findByRole("alert")).textContent).toContain("It may have been registered.");
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toContain("It may have been registered. Close this and check the list.");
+    expect(alert).not.toContain("Ask someone");
     expect(document.querySelector("form input")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     await dialogGone();
+  });
+
+  it.each(["read:app@household", "remove:app@household"])("then sends someone without %s to whoever manages the apps", async (permission) => {
+    const { server } = setup({ permissions: without(permission) });
+    server.reply = ({ method }) => (method === "POST" ? refuse(500, "INTERNAL_ERROR", "Something went wrong.") : undefined);
+    await fillIn();
+    submit();
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toContain("It may have been registered. Ask someone who manages the household's apps");
+    expect(alert).not.toContain("check the list");
   });
 
   it("goes back to the button after Cancel", async () => {
@@ -399,7 +456,8 @@ describe("the secret", () => {
     await hasFocus(heading);
     await waitFor(() => expect(everything()).not.toContain(SECRET));
     expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
-    expect(JSON.stringify(logs.flatMap((log) => log.mock.calls.map((call) => call.map(String))))).not.toContain(SECRET);
+    // `inspect`, because a logged object would otherwise read "[object Object]".
+    expect(inspect(logs.map((log) => log.mock.calls), { depth: null, maxArrayLength: null, maxStringLength: null })).not.toContain(SECRET);
   });
 
   it("can't be lost by closing the form while it is on its way", async () => {

@@ -8,10 +8,10 @@ Connected apps: OAuth programs a parent registers and a person allows to act for
 - **The client secret** lives only in the mutation's result. `AppSecretDialog` shows it once and closes only with Done, which calls the mutation's `reset()`. Never copy it into state, a toast, a URL, a log or storage.
 - **The two addresses** an app is given come from `hooks/addresses.ts`: the authorize URL is our own `/connect`, with no trailing slash, and the token URL is on Cognito's domain. With the dev provider there is no token URL, and the dialog says so.
 - **Dialogs belong to `AppsPage`**, not a row, because the lists refresh under them. A removal can cut the app off and still fail: the app leaves the list, and the open dialog offers Retry, which sends the `DELETE` again.
-- **Registering** offers only the `APP_SCOPES` the person holds, and checks the form with `RegisterAppRequestSchema` before sending. A 409 is always the name, so it shows there. A failure that may have worked takes the form away, because the secret is lost and a second try would be refused or make a second app.
+- **Registering** offers only the `APP_SCOPES` the person holds, and checks the form with `RegisterAppRequestSchema` before sending. A 409 is always the name, so it shows there. A failure that may have worked takes the form away, because the secret is lost and a second try would be refused or make a second app. Someone who can't both see and remove the household's apps is sent to a person who can.
 - A connected app's `scopes` are what it can do for this person now. With none, the row says so.
 - **"Used in the last hour"** (`hooks/lastUsed.ts`) is no finer than that on purpose: the API writes `lastUsedAt` at most every 15 minutes.
-- **Focus** goes back to what opened a dialog, or to the page's heading (`hooks/appsHeading.ts`) when that may be gone: after Done, Remove, a removal that may have worked, and Disconnect.
+- **Focus** goes back to what opened a dialog, or to the page's heading (`hooks/appsHeading.ts`) when that may be gone: after Done, Remove, a removal that may have worked, and Disconnect. After a disconnect that failed, it stays on the button beside the error, and goes to the heading only if the refreshed list drops the row.
 
 ## The Allow page
 

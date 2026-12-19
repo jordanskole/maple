@@ -1,8 +1,9 @@
 import { Button, Stack, Text } from "@chakra-ui/react";
 import { useDisconnectApp } from "@maple/connected-apps";
 import type { ConnectedApp } from "@maple/schema";
+import { useEffect, useRef } from "react";
 import ErrorAlert from "~/lib/ErrorAlert";
-import { readError } from "~/lib/readError";
+import { mayHaveWorked, readError } from "~/lib/readError";
 import { appsHeading } from "../hooks/appsHeading";
 import { describeScope } from "../hooks/describeScope";
 import { lastUsed } from "../hooks/lastUsed";
@@ -11,6 +12,29 @@ import { lastUsed } from "../hooks/lastUsed";
 export default function ConnectedAppRow({ app }: { app: ConnectedApp }) {
   const disconnect = useDisconnectApp();
   const { message } = readError(disconnect.error);
+
+  // A disconnect can take effect and still fail. Then the refreshed list drops this row, and the button that had the
+  // focus goes with it. While the row is still here the focus stays on the button, next to the error.
+  const mayBeGone = useRef(false);
+  useEffect(
+    () => () => {
+      // Runs once the row is off the page. The body has the focus when nothing does, so nobody is moved from elsewhere.
+      if (mayBeGone.current && document.activeElement === document.body) appsHeading()?.focus();
+    },
+    [],
+  );
+
+  function submit() {
+    disconnect.mutate(
+      { id: app.id },
+      {
+        onSuccess: () => appsHeading()?.focus(),
+        onError: (error) => {
+          mayBeGone.current = mayHaveWorked(error);
+        },
+      },
+    );
+  }
 
   return (
     <Stack as="li" direction="column" gap="2" py="3" borderBottomWidth="1px">
@@ -35,7 +59,7 @@ export default function ConnectedAppRow({ app }: { app: ConnectedApp }) {
           flexShrink="0"
           aria-label={`Disconnect ${app.name}`}
           loading={disconnect.isPending}
-          onClick={() => disconnect.mutate({ id: app.id }, { onSuccess: () => appsHeading()?.focus() })}
+          onClick={submit}
         >
           Disconnect
         </Button>

@@ -1,7 +1,7 @@
 import { Checkbox, Field, Fieldset, Text, Textarea } from "@chakra-ui/react";
 import { useRegisterApp } from "@maple/connected-apps";
 import { ApiRequestError } from "@maple/identity";
-import { APP_SCOPES, RegisterAppRequestSchema, type AppScope } from "@maple/schema";
+import { APP_SCOPES, PERMISSIONS, RegisterAppRequestSchema, type AppScope } from "@maple/schema";
 import { useState } from "react";
 import { useSession } from "~/domains/identity";
 import FormDialog from "~/lib/FormDialog";
@@ -53,11 +53,16 @@ export default function RegisterAppDialog({ cognitoDomain, onClose }: { cognitoD
 
   // The app may exist, and its secret is lost, so there is no form to send again.
   if (mayHaveWorked(register.error)) {
+    const canCheck = can(PERMISSIONS.READ_APP_HOUSEHOLD) && can(PERMISSIONS.REMOVE_APP_HOUSEHOLD);
     return (
       <FormDialog
         title="Register an app"
         message={message}
-        messageDetail="It may have been registered. Close this and check the list. If it's there, remove it and register it again, because its secret can't be shown."
+        messageDetail={
+          canCheck
+            ? "It may have been registered. Close this and check the list. If it's there, remove it and register it again, because its secret can't be shown."
+            : "It may have been registered. Ask someone who manages the household's apps to look. If it's there, they need to remove it before you register it again, because its secret can't be shown."
+        }
         onClose={onClose}
       />
     );
