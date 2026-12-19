@@ -67,7 +67,7 @@ export const ConnectedAppSchema = z.object({
 });
 export type ConnectedApp = z.infer<typeof ConnectedAppSchema>;
 
-/** `GET /v1/me/apps`. */
+/** `GET /v1/apps/connected`. */
 export const ConnectedAppsResponseSchema = z.object({ apps: z.array(ConnectedAppSchema) });
 export type ConnectedAppsResponse = z.infer<typeof ConnectedAppsResponseSchema>;
 
