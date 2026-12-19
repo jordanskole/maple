@@ -13,8 +13,14 @@ export default function ConnectedAppRow({ app }: { app: ConnectedApp }) {
   const disconnect = useDisconnectApp();
   const { message } = readError(disconnect.error);
 
-  // A disconnect can take effect and still fail. Then the refreshed list drops this row, and the button that had the
-  // focus goes with it. While the row is still here the focus stays on the button, next to the error.
+  // While the request runs the button is disabled, and a browser soon moves the focus off a disabled button, to the body.
+  // After a failure it goes back to the button, next to the error, unless the person has put it somewhere else.
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (disconnect.isError && document.activeElement === document.body) button.current?.focus();
+  }, [disconnect.isError]);
+
+  // A disconnect can take effect and still fail. Then the refreshed list drops this row, and the button goes with it.
   const mayBeGone = useRef(false);
   useEffect(
     () => () => {
@@ -54,6 +60,7 @@ export default function ConnectedAppRow({ app }: { app: ConnectedApp }) {
           </Text>
         </Stack>
         <Button
+          ref={button}
           size="sm"
           variant="outline"
           flexShrink="0"

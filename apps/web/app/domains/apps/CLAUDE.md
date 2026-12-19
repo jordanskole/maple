@@ -11,7 +11,7 @@ Connected apps: OAuth programs a parent registers and a person allows to act for
 - **Registering** offers only the `APP_SCOPES` the person holds, and checks the form with `RegisterAppRequestSchema` before sending. A 409 is always the name, so it shows there. A failure that may have worked takes the form away, because the secret is lost and a second try would be refused or make a second app. Someone who can't both see and remove the household's apps is sent to a person who can.
 - A connected app's `scopes` are what it can do for this person now. With none, the row says so.
 - **"Used in the last hour"** (`hooks/lastUsed.ts`) is no finer than that on purpose: the API writes `lastUsedAt` at most every 15 minutes.
-- **Focus** goes back to what opened a dialog, or to the page's heading (`hooks/appsHeading.ts`) when that may be gone: after Done, Remove, a removal that may have worked, and Disconnect. After a disconnect that failed, it stays on the button beside the error, and goes to the heading only if the refreshed list drops the row.
+- **Focus** goes back to what opened a dialog, or to the page's heading (`hooks/appsHeading.ts`) when that may be gone: after Done, Remove, a removal that may have worked, and Disconnect. After a disconnect that failed, it goes back to the button beside the error (a browser takes it off the button while `loading` disables it; jsdom doesn't), and to the heading if the refreshed list drops the row. Neither takes it from another control.
 
 ## The Allow page
 

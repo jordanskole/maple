@@ -285,6 +285,62 @@ describe("disconnecting", () => {
     expect(within(await mine()).getByRole("alert")).toBeTruthy();
   });
 
+  /** Presses Disconnect, with the answer held back. A browser moves the focus off a disabled button; jsdom has to be told. */
+  async function disconnectSlowly() {
+    const { server } = setup();
+    const answer = later();
+    server.reply = ({ method }) => (method === "DELETE" ? answer.promise : undefined);
+    await press("Disconnect Hearth");
+    const pressed = screen.getByRole<HTMLButtonElement>("button", { name: "Disconnect Hearth" });
+    await waitFor(() => expect(pressed.disabled).toBe(true));
+    pressed.blur();
+    expect(document.activeElement).toBe(document.body);
+    return { server, pressed, answer };
+  }
+
+  it.each([
+    [500, "INTERNAL_ERROR"],
+    [403, "FORBIDDEN"],
+  ])("gives the button its focus back when a slow disconnect fails with a %i", async (status, code) => {
+    const { pressed, answer } = await disconnectSlowly();
+    answer.resolve(refuse(status, code, "It failed."));
+    await within(await mine()).findByRole("alert");
+    await hasFocus(() => pressed);
+    expect(pressed.disabled).toBe(false);
+  });
+
+  it("gives it back again when a second try fails too", async () => {
+    const { server, pressed, answer } = await disconnectSlowly();
+    answer.resolve(refuse(500, "INTERNAL_ERROR", "It failed."));
+    await hasFocus(() => pressed);
+    const second = later();
+    server.reply = ({ method }) => (method === "DELETE" ? second.promise : undefined);
+    fireEvent.click(pressed);
+    await waitFor(() => expect(pressed.disabled).toBe(true));
+    pressed.blur();
+    second.resolve(refuse(500, "INTERNAL_ERROR", "It failed again."));
+    await screen.findByText("It failed again.");
+    await hasFocus(() => pressed);
+  });
+
+  it("leaves the focus where the person put it while a slow disconnect was failing", async () => {
+    const { answer } = await disconnectSlowly();
+    const elsewhere = await button("Register an app");
+    elsewhere.focus();
+    answer.resolve(refuse(500, "INTERNAL_ERROR", "It failed."));
+    await within(await mine()).findByRole("alert");
+    await aFewFrames();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("moves the focus to the heading when a slow disconnect failed but took effect", async () => {
+    const { server, answer } = await disconnectSlowly();
+    server.connected = [];
+    answer.resolve(refuse(500, "INTERNAL_ERROR", "It failed."));
+    await screen.findByText(/You haven't allowed any apps/);
+    await hasFocus(heading);
+  });
+
   it("leaves the focus alone when the person has moved on before the app leaves the list", async () => {
     const { refresh } = await disconnectWithError({ takesEffect: true });
     const elsewhere = await button("Register an app");
