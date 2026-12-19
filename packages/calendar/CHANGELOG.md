@@ -1,5 +1,13 @@
 # @maple/calendar
 
+## 0.13.1
+
+### Patch Changes
+
+- 203e35f: `useAppointments` leaves out an appointment this device can't read and sets `unreadable`
+- Updated dependencies [9dde570]
+  - @maple/schema@0.13.1
+
 ## 0.13.0
 
 ### Patch Changes

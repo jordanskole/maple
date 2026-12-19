@@ -1,5 +1,16 @@
 # @maple/durable-functions
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [9dde570]
+  - @maple/schema@0.13.1
+  - @maple/chat@0.13.1
+  - @maple/datasets@0.13.1
+  - @maple/library@0.13.1
+  - @maple/prisma@0.13.1
+
 ## 0.13.0
 
 ### Minor Changes
