@@ -1,7 +1,7 @@
 # Gmail: connected mailboxes and two email actions
 
 - **Date:** 2026-12-18
-- **Status:** draft, for Jordan's approval
+- **Status:** approved by Jordan (2026-12-21)
 - **Builds on:** ADR 0003 (`read:mail@self`), ADR 0004 (member vaults), `2026-12-11-agents-design.md` (owners), `2026-12-12-automation-library-design.md`
 
 *My call* marks a choice made while writing this that Jordan has not made himself.
