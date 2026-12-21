@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { memoryAccountStore, memoryLinkStore, setUpAccount, type Accounts } from "@maple/identity/aws";
 import { createMember, createPrismaClient, ensureStarterRoles } from "@maple/prisma";
-import { ApiErrorBodySchema, MeSchema, PERMISSIONS, TeamMemberSchema } from "@maple/schema";
+import { ApiErrorBodySchema, MeSchema, STARTER_ROLES, TeamMemberSchema } from "@maple/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApi } from "../shared/api.js";
@@ -84,7 +84,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () =
     expect(res.status).toBe(200);
     const me = MeSchema.parse(await res.json());
     expect(me).toMatchObject({ memberId: parentId, householdId, displayName: "Parent A", roleNames: ["parent"] });
-    expect([...me.permissions].sort()).toEqual(Object.values(PERMISSIONS).sort());
+    expect([...me.permissions].sort()).toEqual([...STARTER_ROLES.parent].sort());
   });
 
   it("a role change applies on the next request", async () => {
