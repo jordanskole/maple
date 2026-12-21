@@ -8,7 +8,7 @@ Scopes, lowest to highest: `self` < `owner` < `kids` < `household`. A grant at a
 
 ## Adding a permission
 
-Add it to `PERMISSIONS` in `permissions.ts` with a one-line entry in `PERMISSION_DESCRIPTIONS`, then decide who holds it. Roles are database rows, so giving an existing role the new permission is a migration plus the same change to `STARTER_ROLES` in `roles.ts` (the template for new households and the seed). This catalog is the source; an identity provider is configured from it.
+Add it to `PERMISSIONS` in `permissions.ts` with a one-line entry in `PERMISSION_DESCRIPTIONS`, then decide who holds it. Roles are database rows, so giving an existing role the new permission is a migration plus the same change to `STARTER_ROLES` in `roles.ts` (the template for new households and the seed). `@owner` permissions never go in a starter role: they are only for agents. This catalog is the source; an identity provider is configured from it.
 
 ## App scopes
 

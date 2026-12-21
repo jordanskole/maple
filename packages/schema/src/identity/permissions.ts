@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   READ_APP_HOUSEHOLD: "read:app@household",
   CREATE_APP_HOUSEHOLD: "create:app@household",
   REMOVE_APP_HOUSEHOLD: "remove:app@household",
+  READ_MAIL_SELF: "read:mail@self",
+  READ_MAIL_OWNER: "read:mail@owner",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -39,4 +41,6 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "read:app@household": "See the apps registered in the household.",
   "create:app@household": "Register an app.",
   "remove:app@household": "Remove an app for everyone.",
+  "read:mail@self": "Connect your own mailbox, and use it in automations.",
+  "read:mail@owner": "For an agent: read its owner's connected mailboxes.",
 };
