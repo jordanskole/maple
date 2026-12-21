@@ -22,3 +22,5 @@ opened: 2026-12-07
 **Architect's revision (2026-12-07; not decided):** one Bridge container per parent (agrees with chief-of-staff): each parent's session, keychain and mail cache isolated, each collector reaching only its own Bridge, at a cost of a few hundred megabytes. The Bridge spike should start a second instance to confirm. The Bridge fallback is left open at Jordan's request; another home device with an Intel or AMD processor could host the official build.
 
 **Also to settle:** how the link is authenticated and limited, and whether the agent loop runs next to Bridge at home rather than calling in from AWS.
+
+**Update 2026-12-21 (deferred):** not needed for the first slice. School mail comes from a Gmail account through the Gmail API, so nothing waits on a Bridge host. This question stays open for when Proton mail is wanted again. See decisions.md, 2026-12-21.
