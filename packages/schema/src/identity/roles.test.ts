@@ -19,6 +19,11 @@ describe("starter roles", () => {
     expect(STARTER_ROLES.parent).not.toContain("read:mail@owner");
   });
 
+  it("describes the mail permissions", () => {
+    expect(PERMISSION_DESCRIPTIONS["read:mail@self"]).toBe("Connect your own mailbox, and use it in automations.");
+    expect(PERMISSION_DESCRIPTIONS["read:mail@owner"]).toBe("For an agent with one owner: read that owner's connected mailboxes.");
+  });
+
   it("never lets a kid read mail", () => {
     expect(STARTER_ROLES.kid).not.toContain("read:mail@self");
   });

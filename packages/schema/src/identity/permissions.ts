@@ -42,5 +42,5 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "create:app@household": "Register an app.",
   "remove:app@household": "Remove an app for everyone.",
   "read:mail@self": "Connect your own mailbox, and use it in automations.",
-  "read:mail@owner": "For an agent: read its owner's connected mailboxes.",
+  "read:mail@owner": "For an agent with one owner: read that owner's connected mailboxes.",
 };
