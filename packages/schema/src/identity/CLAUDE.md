@@ -12,7 +12,7 @@ Add it to `PERMISSIONS` in `permissions.ts` with a one-line entry in `PERMISSION
 
 ## App scopes
 
-An app's scopes are permissions from `APP_SCOPES` (`apps.ts`), currently reading and updating the calendar. `appPermissions` gives an app what its scopes, `APP_SCOPES` and the person's current permissions all allow. Adding a scope means checking every route that permission opens: an app that holds it reaches them all, as the person who allowed it. Never add a permission that manages people, roles, apps or the household.
+An app's scopes are permissions from `APP_SCOPES` (`apps.ts`), currently reading and updating the calendar. `appPermissions` gives an app what its scopes, `APP_SCOPES` and the person's current permissions all allow. Adding a scope means checking every route that permission opens: an app that holds it reaches them all, as the person who allowed it. Never add a permission that manages people, roles, apps or the household, and never a mail permission: connected apps never read anyone's mail, so `APP_SCOPES` holds none (`apps.test.ts` checks it).
 
 ## Roles and managing people
 
