@@ -175,12 +175,21 @@ export async function profileAddress(
   return (await readReply("profile", response, ProfileReply)).emailAddress;
 }
 
+/**
+ * Revoke the grant behind a token. A token Google already holds invalid (`invalid_token`: revoked at Google, or
+ * expired) counts as revoked, since there is nothing left to cut off; any other failure throws.
+ */
 export async function revoke(
   token: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const response = await postForm("revoke", REVOKE_URL, { token }, fetchImpl);
-  if (!response.ok) throw failed("revoke", response.status);
+  if (response.ok) return;
+  if (response.status === 400) {
+    const reply = ErrorReply.safeParse(await response.json().catch(() => null));
+    if (reply.success && reply.data.error === "invalid_token") return;
+  }
+  throw failed("revoke", response.status);
 }
 
 export async function listMessageIds(

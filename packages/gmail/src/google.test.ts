@@ -221,6 +221,28 @@ describe("revoke", () => {
       new URLSearchParams(String(requests[0]?.init?.body)).get("token"),
     ).toBe("tok");
   });
+  it("counts a token Google already holds invalid as revoked", async () => {
+    const { fetchImpl } = fakeFetch(
+      400,
+      JSON.stringify({
+        error: "invalid_token",
+        error_description: "Token expired or revoked",
+      }),
+    );
+    await expect(revoke("tok", fetchImpl)).resolves.toBeUndefined();
+  });
+  it("throws for any other refusal or failure", async () => {
+    await expect(
+      revoke(
+        "tok",
+        fakeFetch(400, JSON.stringify({ error: "invalid_request" })).fetchImpl,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      revoke("tok", fakeFetch(400, "not json").fetchImpl),
+    ).rejects.toThrow();
+    await expect(revoke("tok", fakeFetch(503, "").fetchImpl)).rejects.toThrow();
+  });
 });
 
 describe("pkce", () => {
