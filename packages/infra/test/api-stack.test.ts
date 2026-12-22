@@ -1,8 +1,9 @@
 import { CHAT_EVENTS_PREFIX } from "@maple/datasets";
+import { GOOGLE_CLIENT_PARAMETER, mailboxTokenName } from "@maple/gmail";
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack.js";
-import { CHAT_EVENTS_PREFIX as INFRA_CHAT_EVENTS_PREFIX } from "../lib/node-function.js";
+import { CHAT_EVENTS_PREFIX as INFRA_CHAT_EVENTS_PREFIX, GOOGLE_CLIENT_PARAMETER as INFRA_GOOGLE_CLIENT_PARAMETER, MEMBER_SECRETS_PREFIX } from "../lib/node-function.js";
 import { IdentityStack } from "../lib/identity-stack.js";
 import { RunnerStack } from "../lib/runner-stack.js";
 import { statementsFor, unbundledApp } from "./helpers.js";
@@ -59,6 +60,44 @@ it("keeps chat events where @maple/datasets does", () => {
   expect(INFRA_CHAT_EVENTS_PREFIX).toBe(CHAT_EVENTS_PREFIX);
 });
 
+it("keeps Gmail's secrets where @maple/gmail does", () => {
+  expect(INFRA_GOOGLE_CLIENT_PARAMETER).toBe(GOOGLE_CLIENT_PARAMETER);
+  expect(mailboxTokenName("m", "b").startsWith(MEMBER_SECRETS_PREFIX)).toBe(true);
+});
+
+const parameterArn = (name: string) => ({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:ssm:us-east-2:000000000000:parameter${name}`]] });
+const ssmActions = (statements: ReturnType<typeof statementsFor>) =>
+  statements.filter(({ actions }) => actions.some((a) => a.startsWith("ssm:")));
+
+describe("Gmail's secrets", () => {
+  it("only the API's main Lambda and the reactor can read member secrets, and only the API can write them", () => {
+    const members = parameterArn("/maple/members/*");
+    const google = parameterArn(GOOGLE_CLIENT_PARAMETER);
+    const forSecrets = (statements: ReturnType<typeof statementsFor>) =>
+      ssmActions(statements).filter(({ resource }) => JSON.stringify(resource) !== JSON.stringify(parameterArn("/maple/runner/database-url")));
+    expect(forSecrets(statementsFor(template, "Team"))).toEqual([
+      { actions: ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"], resource: members },
+      { actions: ["ssm:GetParameter"], resource: google },
+    ]);
+    expect(statementsFor(template, "Team")).toContainEqual({
+      actions: ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"],
+      resource: "*",
+      condition: { StringEquals: { "kms:ViaService": "ssm.us-east-2.amazonaws.com" } },
+    });
+    expect(forSecrets(statementsFor(runnerTemplate, "Reactor"))).toEqual([
+      { actions: ["ssm:GetParameter"], resource: members },
+      { actions: ["ssm:GetParameter"], resource: google },
+    ]);
+    for (const name of ["Runs", "Chat"]) expect(forSecrets(statementsFor(template, name))).toEqual([]);
+    for (const name of ["Dispatcher", "Starter"]) expect(forSecrets(statementsFor(runnerTemplate, name))).toEqual([]);
+  });
+
+  it("the API gets the web URLs", () => {
+    expect(withoutTokenCheck("Team").WEB_URLS).toBe(webUrls.join(","));
+    for (const name of ["Runs", "Chat"]) expect(withoutTokenCheck(name)).not.toHaveProperty("WEB_URLS");
+  });
+});
+
 describe("ApiStack", () => {
   it("leaves the token check to the functions", () => {
     const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")).map((route) => route.Properties);
@@ -110,8 +149,8 @@ describe("ApiStack", () => {
     const statements = statementsFor(template, "Team");
     const allows = (service: string) => statements.filter(({ actions }) => actions.some((action) => action.startsWith(`${service}:`)));
 
-    it("is Cognito, the database URL, schedules, their role and the starter, and nothing else", () => {
-      expect(statements).toHaveLength(6);
+    it("is Cognito, the database URL, schedules, their role, the starter and Gmail secrets, and nothing else", () => {
+      expect(statements).toHaveLength(9);
       for (const statement of readsTheDatabaseUrl) expect(statements).toContainEqual(statement);
     });
 
@@ -225,7 +264,7 @@ describe("ApiStack", () => {
     expect(imported(USER_POOL_ID)).toEqual({ Ref: idOf("AWS::Cognito::UserPool") });
     expect(SCHEDULE_GROUP).toEqual(expect.any(String));
     expect([STARTER_ARN, SCHEDULER_ROLE_ARN].map(imported)).not.toContain(undefined);
-    expect(rest).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url" });
+    expect(rest).toEqual({ DATABASE_URL_PARAMETER: "/maple/runner/database-url", WEB_URLS: webUrls.join(",") });
 
     expect(imported(WEB_CLIENT_ID)).toEqual({ Ref: webClientId() });
     const { DATASETS_BUCKET, ...others } = withoutTokenCheck("Runs");

@@ -9,7 +9,17 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as scheduler from "aws-cdk-lib/aws-scheduler";
 import type { Construct } from "constructs";
-import { CHAT_EVENTS_PREFIX, DATABASE_URL_PARAMETER, duckDbBundling, nodeFunctionDefaults, readDatabaseUrlStatements, RUN_RECORDS_PREFIX } from "./node-function.js";
+import {
+  CHAT_EVENTS_PREFIX,
+  DATABASE_URL_PARAMETER,
+  duckDbBundling,
+  GOOGLE_CLIENT_PARAMETER,
+  memberSecretsStatements,
+  nodeFunctionDefaults,
+  readDatabaseUrlStatements,
+  readParameterStatements,
+  RUN_RECORDS_PREFIX,
+} from "./node-function.js";
 
 export { DATABASE_URL_PARAMETER };
 export const LIVE_ALIAS = "live";
@@ -91,6 +101,9 @@ export class RunnerStack extends Stack {
       { RUNNER_TEST_ENTRIES: props.testEntries ? "on" : "off", DATASETS_BUCKET: this.datasets.bucketName },
       { bundling: duckDbBundling },
     );
+    // Gmail actions read a member's token and the Google client at run time; they never write either.
+    memberSecretsStatements(this, ["ssm:GetParameter"]).forEach((statement) => reactor.addToRolePolicy(statement));
+    readParameterStatements(this, GOOGLE_CLIENT_PARAMETER).forEach((statement) => reactor.addToRolePolicy(statement));
     reactor.addToRolePolicy(
       new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [this.datasets.arnForObjects(`${RUN_RECORDS_PREFIX}*`)] }),
     );

@@ -75,6 +75,31 @@ export function readParameterStatements(stack: Stack, name: string): iam.PolicyS
   ];
 }
 
+/** The SecureString parameter holding the Google OAuth client (`{"clientId","clientSecret"}`). `@maple/gmail` decides; a test checks that this matches. Written by `deploy:secrets`. */
+export const GOOGLE_CLIENT_PARAMETER = "/maple/google/oauth-client";
+
+/** Where members' own secrets (their mailbox tokens) are in Parameter Store. `@maple/gmail` decides; a test checks that this matches. */
+export const MEMBER_SECRETS_PREFIX = "/maple/members/";
+
+/**
+ * The given SSM actions on every member secret, and decryption (and encryption, when writing) through SSM only.
+ * Pass `["ssm:GetParameter"]` to read; add Put and Delete for the function that connects mailboxes.
+ */
+export function memberSecretsStatements(stack: Stack, actions: string[]): iam.PolicyStatement[] {
+  const writes = actions.includes("ssm:PutParameter");
+  return [
+    new iam.PolicyStatement({
+      actions,
+      resources: [stack.formatArn({ service: "ssm", resource: "parameter", resourceName: `${MEMBER_SECRETS_PREFIX.slice(1)}*` })],
+    }),
+    new iam.PolicyStatement({
+      actions: writes ? ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"] : ["kms:Decrypt"],
+      resources: ["*"],
+      conditions: { StringEquals: { "kms:ViaService": `ssm.${stack.region}.amazonaws.com` } },
+    }),
+  ];
+}
+
 /** Read access to DATABASE_URL_PARAMETER (and decryption through SSM only). */
 export function readDatabaseUrlStatements(stack: Stack): iam.PolicyStatement[] {
   return readParameterStatements(stack, DATABASE_URL_PARAMETER);
