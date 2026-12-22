@@ -32,6 +32,7 @@ describe("handler", () => {
     vi.stubEnv("SCHEDULE_GROUP", "group");
     vi.stubEnv("STARTER_ARN", "arn:starter");
     vi.stubEnv("SCHEDULER_ROLE_ARN", "arn:role");
+    vi.stubEnv("WEB_URLS", "http://localhost:3000/");
     // Never connected to: these requests are refused before any query.
     vi.stubEnv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none");
     vi.stubEnv("DATABASE_URL_PARAMETER", undefined);

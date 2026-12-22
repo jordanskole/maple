@@ -29,6 +29,8 @@ export function testHouseholds(prisma: PrismaClient) {
       await prisma.automationVersion.deleteMany({ where: { definition: where } });
       await prisma.automationDefinition.deleteMany({ where });
       await prisma.room.deleteMany({ where }); // its members go with it
+      await prisma.mailboxConnectAttempt.deleteMany({ where: { member: where } });
+      await prisma.mailbox.deleteMany({ where: { member: where } });
       await prisma.memberRole.deleteMany({ where: { member: where } });
       await prisma.member.deleteMany({ where });
       await prisma.principal.deleteMany({ where });

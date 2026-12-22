@@ -6,6 +6,7 @@ import type { ChatDeps } from "@maple/chat";
 import type { AppsDeps } from "../apps/apps.js";
 import type { AutomationDeps } from "../automations/automations.js";
 import type { RunsDeps } from "../automations/runs.js";
+import type { MailboxDeps } from "../mailboxes/mailboxes.js";
 import type { TeamDeps } from "./members.js";
 
 // Load the repo-root .env before anything reads DATABASE_URL.
@@ -16,11 +17,13 @@ const { memoryAccountStore, memoryAppClientStore, memoryLinkStore } = await impo
 const { createPrismaClient } = await import("@maple/prisma");
 const { createLocalStarter } = await import("@maple/durable-functions/local");
 const { localFileStore } = await import("@maple/datasets");
+const { fileSecretStore } = await import("@maple/gmail");
 const { APP_ROUTES } = await import("../apps/routes.js");
 const { AUTOMATION_ROUTES } = await import("../automations/routes.js");
 const { CHAT_ROUTES } = await import("../chat/routes.js");
 const { HOUSEHOLD_ROUTES } = await import("../household/routes.js");
 const { CALENDAR_ROUTES } = await import("../calendar/routes.js");
+const { MAILBOX_ROUTES } = await import("../mailboxes/routes.js");
 const { RUNS_ROUTES } = await import("../automations/runs-routes.js");
 const { createApi } = await import("../shared/api.js");
 const { TEAM_ROUTES } = await import("./app.js");
@@ -33,8 +36,14 @@ assertLoopback(host);
 const prisma = createPrismaClient();
 const store = localFileStore(path.resolve(import.meta.dirname, "../../../../.data/datasets"));
 const startLocalRun = createLocalStarter({ prisma, store });
+// Mailbox tokens in a gitignored folder. The dev Google client is a second Google project, so disconnecting here
+// never revokes the live site's access.
+const secrets = fileSecretStore(path.resolve(import.meta.dirname, "../../../../.data/secrets"));
+const devClientId = process.env.GOOGLE_DEV_CLIENT_ID;
+const devClientSecret = process.env.GOOGLE_DEV_CLIENT_SECRET;
+const devClient = devClientId && devClientSecret ? { clientId: devClientId, clientSecret: devClientSecret } : null;
 
-const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps>([
+const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps & MailboxDeps>([
   ...TEAM_ROUTES,
   ...AUTOMATION_ROUTES,
   ...RUNS_ROUTES,
@@ -42,8 +51,12 @@ const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps
   ...HOUSEHOLD_ROUTES,
   ...CALENDAR_ROUTES,
   ...APP_ROUTES,
+  ...MAILBOX_ROUTES,
 ], {
   prisma,
+  secrets,
+  google: async () => devClient,
+  webOrigins: ["http://localhost:3000"],
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
   accounts: { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => crypto.randomUUID() },
   // Registered apps get a client id and secret that no sign-in server knows.
