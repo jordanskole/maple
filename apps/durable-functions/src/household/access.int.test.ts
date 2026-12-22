@@ -45,15 +45,16 @@ function memorySecrets(): SecretStore & { values: Map<string, string> } {
 
 /**
  * Google's token and message-list endpoints. It trades only REFRESH_TOKEN, lists only for ACCESS_TOKEN, and keeps every
- * call. Set `refused` to answer `invalid_grant`, or `listStatus` to fail the list.
+ * call. Set `refused` to answer `invalid_grant`, `tokenStatus` to fail the token endpoint, or `listStatus` to fail the list.
  */
 function fakeGoogle() {
-  const state = { refused: false, listStatus: 200, ids: ["18c1a", "18c1b"], hasMore: false };
+  const state = { refused: false, tokenStatus: 200, listStatus: 200, ids: ["18c1a", "18c1b"], hasMore: false };
   const calls: URL[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     calls.push(url);
     if (url.href === "https://oauth2.googleapis.com/token") {
+      if (state.tokenStatus !== 200) return new Response(null, { status: state.tokenStatus });
       const form = new URLSearchParams(String(init?.body));
       if (state.refused || form.get("refresh_token") !== REFRESH_TOKEN) {
         return Response.json({ error: "invalid_grant", error_description: `Token has been expired or revoked for ${ADDRESS}` }, { status: 400 });
@@ -375,6 +376,16 @@ describe.skipIf(!process.env.DATABASE_URL)("createHouseholdAccess (local Postgre
       expect(t.google.calls).toEqual([]);
     });
 
+    it("doesn't mark the mailbox when Google fails for its own reasons", async () => {
+      const t = await setup();
+      const mailbox = await t.connect();
+      t.google.state.tokenStatus = 500;
+      await expect(t.access().searchMail(mailbox.id, SEARCH, 25)).rejects.toThrow();
+      t.google.state.tokenStatus = 200;
+      t.google.state.listStatus = 429;
+      await expect(t.access().searchMail(mailbox.id, SEARCH, 25)).rejects.toThrow();
+      expect(await prisma.mailbox.findUniqueOrThrow({ where: { id: mailbox.id } })).toMatchObject({ needsReconnect: false });
+    });
     it("says in fixed words that the token or Google client couldn't be read, keeping the store's error as the cause", async () => {
       const fault = Object.assign(new Error("User is not authorized to perform ssm:GetParameter on arn:aws:ssm:us-east-2:000000000000:parameter/maple/mail"), {
         name: "AccessDeniedException",

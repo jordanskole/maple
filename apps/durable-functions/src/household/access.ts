@@ -24,6 +24,7 @@ import {
   agendaWindow,
   hasPermission,
   isSafeSearch,
+  MailIdsSchema,
   MAX_MAIL_IDS,
   MAX_SEARCH_RESULTS,
   PERMISSIONS,
@@ -205,14 +206,14 @@ export function createHouseholdAccess(
       checkSearch(q);
       if (!Number.isInteger(max) || max < 1 || max > MAX_SEARCH_RESULTS) throw new Error(`Ask for 1 to ${MAX_SEARCH_RESULTS} emails`);
       const token = await mailToken(mailboxId);
-      return listMessageIds(token, { q, max }, fetchImpl);
+      return MailIdsSchema.parse(await listMessageIds(token, { q, max }, fetchImpl));
     },
 
     async newMail(mailboxId, q) {
       if (q !== undefined) checkSearch(q);
       const token = await mailToken(mailboxId);
       const { from, to } = await newMailPeriod();
-      return listMessageIds(token, { q: newMailQuery(q, from, to), max: MAX_MAIL_IDS }, fetchImpl);
+      return MailIdsSchema.parse(await listMessageIds(token, { q: newMailQuery(q, from, to), max: MAX_MAIL_IDS }, fetchImpl));
     },
   };
 }
