@@ -25,6 +25,7 @@
     "@aws/durable-execution-sdk-js": "^3.2.0",
     "@maple/chat": "*",
     "@maple/datasets": "*",
+    "@maple/gmail": "*",
     "@maple/library": "*",
     "@maple/prisma": "*",
     "@maple/schema": "*",

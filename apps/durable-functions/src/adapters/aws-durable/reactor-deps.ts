@@ -1,5 +1,7 @@
 import { S3Client } from "@aws-sdk/client-s3";
+import { SSMClient } from "@aws-sdk/client-ssm";
 import { appendRunEvent, s3FileStore } from "@maple/datasets";
+import { readGoogleClient, ssmSecretStore } from "@maple/gmail";
 import { createHouseholdAccess } from "../../household/access.js";
 import type { ReactorDeps } from "../../reactor.js";
 import { runnerLibraries } from "../../test-entries.js";
@@ -13,10 +15,13 @@ import { ENV, loadInstanceStore, loadPrisma, requireEnv } from "./config.js";
 export async function loadReactorDeps(): Promise<Omit<ReactorDeps, "executionName">> {
   const files = s3FileStore(new S3Client({}), requireEnv(ENV.datasetsBucket));
   const prisma = await loadPrisma();
+  // Mailbox tokens and the Google client, read only when a mail action asks.
+  const secrets = ssmSecretStore(new SSMClient({}));
+  const google = () => readGoogleClient(secrets);
   return {
     instances: await loadInstanceStore(),
     registries: runnerLibraries({ testEntries: process.env[ENV.testEntries] === "on" }),
     recorder: { append: (event, runStartedAt) => appendRunEvent(files, event, runStartedAt) },
-    household: (input) => createHouseholdAccess({ prisma, files }, input),
+    household: (input) => createHouseholdAccess({ prisma, files, secrets, google }, input),
   };
 }

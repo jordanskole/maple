@@ -93,4 +93,20 @@ describe("scenarios on the AWS SDK's local runner", () => {
     const execution = await runnerFor(registries).run({ payload: reactorInputFor(NOTES) });
     expect(execution.getError().errorMessage).toBe("Action 0 (logNote) failed: This automation can't post in that room");
   });
+
+  it("records a store's error in the run log by the action's fixed words only", async () => {
+    const fixed = "The mailbox's token couldn't be read.";
+    const registries = registriesWith({
+      logNote: async () => {
+        const fault = new Error("User is not authorized to perform ssm:GetParameter on arn:aws:ssm:us-east-2:000000000000:parameter/maple/mail");
+        throw new Error(fixed, { cause: fault });
+      },
+    });
+    const before = recorder.events.length;
+    const execution = await runnerFor(registries).run({ payload: reactorInputFor(NOTES) });
+    expect(execution.getError().errorMessage).toBe(`Action 0 (logNote) failed: ${fixed}`);
+    const logged = recorder.events.slice(before);
+    expect(logged.map((event) => (event.data as { error?: string | null }).error).filter(Boolean)).toEqual([fixed, `Action 0 (logNote) failed: ${fixed}`]);
+    expect(JSON.stringify(logged)).not.toContain("arn:aws");
+  });
 });

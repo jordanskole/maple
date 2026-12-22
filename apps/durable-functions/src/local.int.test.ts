@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { syncRooms } from "@maple/chat";
 import { latestRunEvents, localFileStore } from "@maple/datasets";
+import { fileSecretStore } from "@maple/gmail";
 import { createAutomation, createPrismaClient, upsertMember } from "@maple/prisma";
 import { foldChatEvents, PLACEHOLDER_HOUSEHOLD, PLACEHOLDER_MEMBERS } from "@maple/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,6 +16,8 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
   let dir: string;
   // Chosen here, not read back: Prisma takes an undefined id as "any", so a failed setup would have afterAll delete every row.
   const definitionId = randomUUID();
+  /** No Google client: these automations read no mail. */
+  const noMail = () => ({ secrets: fileSecretStore(path.join(dir, "secrets")), google: async () => null });
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "local-starter-test-"));
@@ -39,7 +42,7 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
 
   it("runs an automation by hand to the end, and records it", async () => {
     const store = localFileStore(dir);
-    await createLocalStarter({ prisma, store })({ automationId: definitionId, manualRunId: "01a252f3-3502-7000-8000-0000000000a2" });
+    await createLocalStarter({ prisma, store, ...noMail() })({ automationId: definitionId, manualRunId: "01a252f3-3502-7000-8000-0000000000a2" });
     expect(await prisma.automationInstance.findMany({ where: { definitionId } })).toMatchObject([{ status: "done" }]);
     const events = await latestRunEvents(store, { householdId, automationId: definitionId, limit: 10 });
     expect(events.map((event) => event.type)).toEqual(["Automation.Run.Started", "Automation.Action.Finished", "Automation.Run.Finished"]);
@@ -74,7 +77,7 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
 
     it("shows its message in the room", async () => {
       const store = localFileStore(dir);
-      await createLocalStarter({ prisma, store })({ automationId: ids.definition, manualRunId: "01a252f3-3502-7000-8000-0000000000a3" });
+      await createLocalStarter({ prisma, store, ...noMail() })({ automationId: ids.definition, manualRunId: "01a252f3-3502-7000-8000-0000000000a3" });
 
       const { rooms } = await syncRooms({ prisma, store }, { id: parent.id, kind: "member", householdId }, {});
       const room = rooms.find(({ id }) => id === roomId)!;
@@ -84,7 +87,7 @@ describe.skipIf(!process.env.DATABASE_URL)("createLocalStarter (local Postgres)"
     it("records in plain words that it can't post in a room it was taken out of", async () => {
       await prisma.roomMember.deleteMany({ where: { roomId, principalId } });
       const store = localFileStore(dir);
-      await createLocalStarter({ prisma, store })({ automationId: ids.definition, manualRunId: "01a252f3-3502-7000-8000-0000000000a4" });
+      await createLocalStarter({ prisma, store, ...noMail() })({ automationId: ids.definition, manualRunId: "01a252f3-3502-7000-8000-0000000000a4" });
 
       const events = await latestRunEvents(store, { householdId, automationId: ids.definition, limit: 1 });
       const refused = "This automation can't post in that room";
