@@ -17,7 +17,7 @@ export default function GmailReturnPage({ search, onDone }: { search: string; on
     const params = new URLSearchParams(search);
     const code = params.get("code");
     const state = params.get("state");
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(window.history.state, "", window.location.pathname);
     if (params.has("error") || !code || !state) return onDone(true);
     finish.mutateAsync({ code, state }).then(
       () => onDone(false),
