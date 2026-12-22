@@ -72,22 +72,24 @@ model Principal {
 }
 
 model Member {
-  id            String                     @id @db.Uuid
-  principal     Principal                  @relation(fields: [id], references: [id])
-  householdId   String                     @db.Uuid
-  household     Household                  @relation(fields: [householdId], references: [id])
-  displayName   String
+  id                     String                     @id @db.Uuid
+  principal              Principal                  @relation(fields: [id], references: [id])
+  householdId            String                     @db.Uuid
+  household              Household                  @relation(fields: [householdId], references: [id])
+  displayName            String
   // legacy: unread and unwritten by new code (roles are MemberRole rows); drop in the next release.
-  role          LegacyRole?
+  role                   LegacyRole?
   // A removed member keeps their row and history but can no longer sign in.
-  removedAt     DateTime?
-  createdAt     DateTime                   @default(now())
-  roles         MemberRole[]
-  identityLinks IdentityLink[]
+  removedAt              DateTime?
+  createdAt              DateTime                   @default(now())
+  roles                  MemberRole[]
+  identityLinks          IdentityLink[]
   // legacy: see AutomationDefinition.createdByMemberId
-  automations   AutomationDefinition[]
-  appointments  AppointmentVersionMember[]
-  appGrants     AppGrant[]
+  automations            AutomationDefinition[]
+  appointments           AppointmentVersionMember[]
+  appGrants              AppGrant[]
+  mailboxes              Mailbox[]
+  mailboxConnectAttempts MailboxConnectAttempt[]
 
   @@unique([householdId, displayName])
 }
@@ -379,5 +381,37 @@ model AppGrant {
   lastUsedAt DateTime?
 
   @@id([appId, memberId])
+  @@index([memberId])
+}
+
+// A mail account one person has connected. It belongs to that person, not the household.
+// Its token is in Parameter Store, never here.
+model Mailbox {
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  memberId       String    @db.Uuid
+  member         Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  // "gmail"
+  provider       String
+  // Lower case.
+  address        String
+  connectedAt    DateTime  @default(now())
+  // Set when Google refuses the token; cleared by reconnecting.
+  needsReconnect Boolean   @default(false)
+  // Set by disconnecting, when the token is deleted; cleared by connecting the same account again.
+  disconnectedAt DateTime?
+
+  @@unique([memberId, provider, address])
+  @@index([memberId])
+}
+
+// One trip to Google and back. Deleted when used; expired ones are deleted at the next start.
+model MailboxConnectAttempt {
+  stateHash    String   @id
+  memberId     String   @db.Uuid
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  codeVerifier String
+  returnUrl    String
+  expiresAt    DateTime
+
   @@index([memberId])
 }

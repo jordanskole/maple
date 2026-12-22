@@ -192,3 +192,8 @@
 ## 2026-12-19 — The Lambdas check tokens themselves; the gateway has no authorizer
 - **Why:** The gateway's Cognito JWT authorizer accepts a list of clients fixed at deploy, and connected apps are registered at any time, so it could never accept their tokens. Each Lambda now checks the Cognito token itself (`cognitoTokenVerifier`, the web app's ID token or an app's access token), and `MapleApi` has no authorizer. This supersedes the authorizer in "Roles are data, access is by permission only, and the team API is Hono on one Lambda per area" (2026-12-11); the rest of that entry stands.
 - **Decided by:** Jordan
+
+## 2026-12-21 — School mail comes from a Gmail account through the Gmail API; Proton Bridge is deferred
+- **Why:** A Gmail account already exists for school mail, so the first slice can read it through the Gmail API with no Bridge to host (`open-questions/proton-bridge-host.md`). Proton Bridge is deferred, not cancelled: Proton stays for personal mail, and Bridge returns when that is wanted. A mailbox belongs to whoever connects it, not to the household; an agent reads its owners' mailboxes only through `read:mail@owner`. The mail actions return message IDs only, and nothing stores mail content. Spec: `docs/superpowers/specs/2026-12-18-gmail-design.md`.
+- **Decided by:** Jordan
+- **Supersedes in part:** 2026-12-07, Keep Proton for mail; Proton Bridge runs somewhere in the system (for the first slice only)

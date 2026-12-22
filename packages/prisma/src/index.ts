@@ -6,6 +6,7 @@ export * from "./appointments.js";
 export * from "./apps.js";
 export * from "./automations.js";
 export * from "./households.js";
+export * from "./mailboxes.js";
 export * from "./members.js";
 export * from "./principals.js";
 export * from "./rooms.js";
