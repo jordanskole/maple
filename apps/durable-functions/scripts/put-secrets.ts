@@ -7,7 +7,7 @@ import { REGION } from "./env.js";
  * - NEON_DATABASE_URL (direct) → /maple/deploy/migrate-database-url, read by the deploy workflow for
  *   `prisma migrate deploy` (Prisma Migrate cannot run through Neon's pooler).
  * - GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET → /maple/google/oauth-client as JSON, read by the API and the reactor
- *   for Gmail. Written only when both are set. The dev client (GOOGLE_DEV_*) is never uploaded.
+ *   for Gmail. Written when both are set; setting only one is an error. The dev client (GOOGLE_DEV_*) is never uploaded.
  */
 const parameters = [
   { name: "/maple/runner/database-url", variable: "NEON_DATABASE_URL_POOLED" },
@@ -43,6 +43,8 @@ if (clientId && clientSecret) {
     }),
   );
   console.log("Wrote /maple/google/oauth-client (SecureString, standard tier).");
+} else if (clientId || clientSecret) {
+  throw new Error("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither: /maple/google/oauth-client was not written.");
 } else {
-  console.log("Skipped /maple/google/oauth-client: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not both set.");
+  console.log("Skipped /maple/google/oauth-client: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set.");
 }
