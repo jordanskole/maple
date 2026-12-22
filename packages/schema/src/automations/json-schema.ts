@@ -37,7 +37,8 @@ export function jsonSchemaOf(schema: z.ZodType, io: "input" | "output"): JsonSch
  * The names of the top-level fields whose `.meta({ format })` is `format`. Throws when JSON Schema can't describe the
  * schema, or when the format is anywhere else in it (under `anyOf` for a nullable field, inside a union of params, a
  * list or a nested object): an answer that left such a field out would let a check built on it (who owns a mailbox)
- * pass for a field it never saw.
+ * pass for a field it never saw. It reads the input side, which is what the settings form shows and what is saved:
+ * a format given only on the output side of a pipe or codec isn't seen, so put a setting's format on what it accepts.
  */
 export function fieldsWithFormat(params: z.ZodType, format: SettingFormat): string[] {
   let schema: JsonSchemaNode;
