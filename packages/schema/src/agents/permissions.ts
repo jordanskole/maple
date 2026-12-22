@@ -3,32 +3,32 @@ import { hasPermission } from "../identity/scopes.js";
 
 const MESSAGE_SELF = PERMISSIONS.CREATE_MESSAGE_SELF;
 /**
- * Never copied to a new agent. An agent with several owners, or one owned by someone
- * other than its creator, would carry one person's mail to another, so
- * `read:mail@owner` reaches an agent only by an explicit grant (once the one-owner
- * check exists).
+ * Mail, which no agent gets yet: not by the copy rule, and not by a grant. An agent
+ * with several owners, or one owned by someone other than its creator, would carry
+ * one person's mail to another. `read:mail@owner` is granted explicitly once the
+ * one-owner check exists, with agent mail tools.
  */
-const NEVER_COPIED: readonly string[] = [PERMISSIONS.READ_MAIL_SELF];
+const AGENT_MAIL: ReadonlySet<string> = new Set([PERMISSIONS.READ_MAIL_SELF, PERMISSIONS.READ_MAIL_OWNER]);
 
 /**
  * A granter may only hand out what it holds itself (at the same or a higher scope).
  * This gates edits that add a permission to an existing agent. It does not gate
  * creating an agent: the copy rule widens `@self` to `@owner`, which ranks above
  * `@self`, so a per-permission `canGrant` would reject every copied agent. Use
- * `canCreateWith` on create.
+ * `canCreateWith` on create. Mail is refused (see `AGENT_MAIL`).
  */
 export function canGrant(granterPermissions: readonly string[], permission: string): boolean {
-  return hasPermission(granterPermissions, permission);
+  return !AGENT_MAIL.has(permission) && hasPermission(granterPermissions, permission);
 }
 
 /**
  * A new agent gets the creator's permissions, with `@self` widened to `@owner`
- * (except posting, which is copied as is). Mail (`read:mail@self`) is dropped: it is
- * neither widened nor copied.
+ * (except posting, which is copied as is). Mail (`read:mail@self` and
+ * `read:mail@owner`) is dropped: it is neither widened nor copied.
  */
 export function permissionsForNewAgent(creatorPermissions: readonly string[]): string[] {
   return creatorPermissions
-    .filter((permission) => !NEVER_COPIED.includes(permission))
+    .filter((permission) => !AGENT_MAIL.has(permission))
     .map((permission) =>
       permission.endsWith("@self") && permission !== MESSAGE_SELF
         ? `${permission.slice(0, -"@self".length)}@owner`

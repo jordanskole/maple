@@ -31,6 +31,11 @@ describe("permissionsForNewAgent", () => {
       expect(canCreateWith(parent, ["read:mail@self"])).toBe(false);
       expect(canCreateWith(parent, ["read:mail@owner"])).toBe(false);
     });
+    it("does not pass read:mail@owner from an agent to an agent it creates", () => {
+      expect(permissionsForNewAgent(["read:mail@owner"])).toEqual([]);
+      expect(canCreateWith(["read:mail@owner"], ["read:mail@owner"])).toBe(false);
+      expect(canCreateWith(["read:mail@owner"], ["read:mail@self"])).toBe(false);
+    });
   });
 });
 
@@ -40,6 +45,10 @@ describe("canGrant", () => {
   });
   it("refuses what it does not", () => {
     expect(canGrant(["create:message@self"], "create:automation@household")).toBe(false);
+  });
+  it("refuses mail to an agent, even from someone who holds it", () => {
+    expect(canGrant(["read:mail@self"], "read:mail@self")).toBe(false);
+    expect(canGrant(["read:mail@owner"], "read:mail@owner")).toBe(false);
   });
 });
 
