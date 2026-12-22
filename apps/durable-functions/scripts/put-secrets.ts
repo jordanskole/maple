@@ -16,6 +16,10 @@ const parameters = [
 
 const missing = parameters.filter((p) => !process.env[p.variable]).map((p) => p.variable);
 if (missing.length > 0) throw new Error(`Not set in .env: ${missing.join(", ")}. Nothing was written.`);
+const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env;
+if (Boolean(clientId) !== Boolean(clientSecret)) {
+  throw new Error("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither. Nothing was written.");
+}
 
 const ssm = new SSMClient({ region: REGION });
 for (const { name, variable } of parameters) {
@@ -31,7 +35,6 @@ for (const { name, variable } of parameters) {
   console.log(`Wrote ${name} (SecureString, standard tier).`);
 }
 
-const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env;
 if (clientId && clientSecret) {
   await ssm.send(
     new PutParameterCommand({
@@ -43,8 +46,6 @@ if (clientId && clientSecret) {
     }),
   );
   console.log("Wrote /maple/google/oauth-client (SecureString, standard tier).");
-} else if (clientId || clientSecret) {
-  throw new Error("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither: /maple/google/oauth-client was not written.");
 } else {
   console.log("Skipped /maple/google/oauth-client: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set.");
 }
