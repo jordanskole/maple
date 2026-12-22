@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS } from "../identity/permissions.js";
+import { STARTER_ROLES } from "../identity/roles.js";
 import { canCreateWith, canGrant, missingOwnerTwins, permissionsForNewAgent } from "./permissions.js";
 
 describe("permissionsForNewAgent", () => {
@@ -7,6 +8,29 @@ describe("permissionsForNewAgent", () => {
     expect(
       permissionsForNewAgent(["create:message@self", "read:calendar@self", "read:automation@household"]),
     ).toEqual(["create:message@self", "read:calendar@owner", "read:automation@household"]);
+  });
+
+  describe("mail", () => {
+    const parent = STARTER_ROLES.parent;
+    const holdsMail = (permissions: readonly string[]) => permissions.some((p) => p.startsWith("read:mail@"));
+
+    it("gives an agent created by a parent no mail permission, though the parent reads their own", () => {
+      expect(parent).toContain("read:mail@self");
+      expect(holdsMail(permissionsForNewAgent(parent))).toBe(false);
+    });
+    it("drops read:mail@self rather than widening or copying it", () => {
+      expect(permissionsForNewAgent(["read:mail@self", "read:calendar@self"])).toEqual(["read:calendar@owner"]);
+    });
+    // The copy rule reads only the creator's permissions, so the owners never add mail:
+    // these cases name the two the drop exists for.
+    it("gives an agent that both parents will own no mail", () => {
+      expect(holdsMail(permissionsForNewAgent(parent))).toBe(false);
+      expect(canCreateWith(parent, ["read:mail@owner"])).toBe(false);
+    });
+    it("gives no mail to an agent a parent creates for someone else to own", () => {
+      expect(canCreateWith(parent, ["read:mail@self"])).toBe(false);
+      expect(canCreateWith(parent, ["read:mail@owner"])).toBe(false);
+    });
   });
 });
 
@@ -38,7 +62,7 @@ describe("missingOwnerTwins", () => {
   it("reports a self permission without an owner twin", () => {
     expect(missingOwnerTwins(["read:calendar@self"])).toEqual(["read:calendar@self"]);
   });
-  it("finds none in the real catalog", () => {
+  it("finds none in the real catalog, where mail keeps its @owner twin for an explicit grant", () => {
     expect(missingOwnerTwins(Object.values(PERMISSIONS))).toEqual([]);
   });
 });

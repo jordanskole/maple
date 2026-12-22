@@ -1,6 +1,14 @@
+import { PERMISSIONS } from "../identity/permissions.js";
 import { hasPermission } from "../identity/scopes.js";
 
-const MESSAGE_SELF = "create:message@self";
+const MESSAGE_SELF = PERMISSIONS.CREATE_MESSAGE_SELF;
+/**
+ * Never copied to a new agent. An agent with several owners, or one owned by someone
+ * other than its creator, would carry one person's mail to another, so
+ * `read:mail@owner` reaches an agent only by an explicit grant (once the one-owner
+ * check exists).
+ */
+const NEVER_COPIED: readonly string[] = [PERMISSIONS.READ_MAIL_SELF];
 
 /**
  * A granter may only hand out what it holds itself (at the same or a higher scope).
@@ -13,13 +21,19 @@ export function canGrant(granterPermissions: readonly string[], permission: stri
   return hasPermission(granterPermissions, permission);
 }
 
-/** A new agent gets the creator's permissions, with `@self` widened to `@owner` (except posting). */
+/**
+ * A new agent gets the creator's permissions, with `@self` widened to `@owner`
+ * (except posting, which is copied as is). Mail (`read:mail@self`) is dropped: it is
+ * neither widened nor copied.
+ */
 export function permissionsForNewAgent(creatorPermissions: readonly string[]): string[] {
-  return creatorPermissions.map((permission) =>
-    permission.endsWith("@self") && permission !== MESSAGE_SELF
-      ? `${permission.slice(0, -"@self".length)}@owner`
-      : permission,
-  );
+  return creatorPermissions
+    .filter((permission) => !NEVER_COPIED.includes(permission))
+    .map((permission) =>
+      permission.endsWith("@self") && permission !== MESSAGE_SELF
+        ? `${permission.slice(0, -"@self".length)}@owner`
+        : permission,
+    );
 }
 
 /**
