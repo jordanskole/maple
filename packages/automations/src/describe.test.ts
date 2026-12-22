@@ -61,3 +61,9 @@ it.each([
 ])("writes a post with its room's name and no card JSON: %j", (params, line) => {
   expect(describeParams({ type: "postMessage", ...params }, (id) => (id === ROOM ? "Family" : undefined))).toBe(line);
 });
+
+it("writes a mail step without its mailbox's id or address", () => {
+  const mailbox = "01a252f3-3507-7000-8000-000000000001";
+  expect(describeParams({ type: "getNewEmail", mailbox })).toBe("a mailbox");
+  expect(describeParams({ type: "searchEmail", mailbox, query: "from:school.example", max: 25 })).toBe("a mailbox, from:school.example, 25");
+});

@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { postMessage, registries, scheduleFired, ScheduleSettingsSchema, type ScheduleSettings } from "@maple/library";
-import { createAutomation, type Prisma, type PrismaClient } from "@maple/prisma";
+import { createAutomation, findOwnMailbox, type Prisma, type PrismaClient } from "@maple/prisma";
 import {
   AutomationConfigSchema,
   AutomationInstanceStatusSchema,
   canReadRoom,
+  fieldsWithFormat,
+  SETTING_FORMATS,
   validateAutomationConfig,
   type ActionRegistry,
   type AutomationConfig,
@@ -139,11 +141,30 @@ async function roomsToJoin(prisma: PrismaClient, caller: Caller, config: Automat
   return [...readable];
 }
 
+/**
+ * Refuses, naming every such step, unless each mailbox a step reads is the caller's own and not disconnected: the
+ * runner reads it as them. Someone else's, and one that doesn't exist, get the same words, which name no address.
+ */
+async function assertOwnMailboxes(prisma: PrismaClient, caller: Caller, config: AutomationConfig, actions: ActionRegistry): Promise<void> {
+  const refused: string[] = [];
+  for (const { order, action } of config.actions) {
+    const params = actions.get(action.type)?.params;
+    for (const name of params ? fieldsWithFormat(params, SETTING_FORMATS.mailbox) : []) {
+      // An id that isn't a UUID can't be one of their mailboxes: the same refusal.
+      const id = z.uuid().safeParse(action[name]);
+      const mailbox = id.success ? await findOwnMailbox(prisma, caller.id, id.data) : null;
+      if (mailbox === null || mailbox.disconnectedAt !== null) refused.push(`Action at order ${order} (${action.type}): choose one of your own mailboxes`);
+    }
+  }
+  if (refused.length > 0) throw notValid(refused);
+}
+
 export async function saveAutomation(deps: AutomationDeps, caller: Caller, input: SaveAutomationRequest): Promise<SaveAutomationResponse> {
   const result = validateAutomationConfig(input.config, registries);
   if (!result.ok) throw notValid(result.issues);
   assertMayUse(caller, result.config, registries.actions);
 
+  await assertOwnMailboxes(deps.prisma, caller, result.config, registries.actions);
   const roomIds = await roomsToJoin(deps.prisma, caller, result.config);
   const row = await createAutomation(deps.prisma, {
     householdId: caller.householdId,

@@ -162,6 +162,60 @@ describe.skipIf(!process.env.DATABASE_URL)("the automations API (local Postgres)
     });
   });
 
+  describe("saving one that reads mail", () => {
+    const reading = (...mailboxes: string[]) => ({
+      name: "School mail",
+      config: {
+        ...CONFIG,
+        actions: mailboxes.map((mailbox, order) =>
+          order % 2 === 0 ? { order, action: { type: "getNewEmail", mailbox } } : { order, action: { type: "searchEmail", mailbox, query: "from:school.example" } },
+        ),
+      },
+    });
+    const mailbox = async (memberId: string, disconnected = false) =>
+      (
+        await prisma.mailbox.create({
+          data: { memberId, provider: "gmail", address: `${randomUUID()}@example.com`, disconnectedAt: disconnected ? new Date() : null },
+        })
+      ).id;
+    const refusal = (order: number, type: string) => ({ path: "config", message: `Action at order ${order} (${type}): choose one of your own mailboxes` });
+
+    it("saves with the saver's own connected mailbox, one that needs reconnecting included", async () => {
+      const own = await mailbox(home.parentId);
+      const stale = await prisma.mailbox.update({ where: { id: await mailbox(home.parentId) }, data: { needsReconnect: true } });
+      const res = await send("POST", "/v1/automations", reading(own, stale.id));
+      expect(res.status).toBe(201);
+    });
+
+    it("refuses saving with someone else's mailbox, in the same words as a missing one", async () => {
+      const other = await households.create();
+      const before = await prisma.automationDefinition.count({ where: { householdId: home.id } });
+      const kids = await mailbox(home.kidId);
+      const theirs = await mailbox(other.parentId);
+      const own = await mailbox(home.parentId);
+      const gone = await mailbox(home.parentId, true);
+      const res = await send("POST", "/v1/automations", reading(kids, own, theirs, randomUUID(), gone));
+      expect(res.status).toBe(400);
+      expect(await errorOf(res)).toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: [refusal(0, "getNewEmail"), refusal(2, "getNewEmail"), refusal(3, "searchEmail"), refusal(4, "getNewEmail")],
+      });
+      // Nothing in the refusal says whose it was, or its address.
+      expect(JSON.stringify(await errorOf(await send("POST", "/v1/automations", reading(theirs))))).not.toMatch(/example\.com|parent|kid/i);
+      expect(await prisma.automationDefinition.count({ where: { householdId: home.id } })).toBe(before);
+      expect(putSchedule).not.toHaveBeenCalled();
+    });
+
+    it("a kid can't save a mail step", async () => {
+      expect((await send("POST", "/v1/automations", reading(await mailbox(home.kidId)), home.kidId)).status).toBe(403);
+      // Nor can someone who may make automations but not read mail, even with a mailbox of their own.
+      const role = await prisma.role.create({ data: { householdId: home.id, name: "mail-less maker", permissions: ["create:automation@household"] } });
+      const maker = (await createMember(prisma, { householdId: home.id, displayName: "Mail-less maker", roleIds: [role.id] })).id;
+      expect((await send("POST", "/v1/automations", reading(await mailbox(maker)), maker)).status).toBe(403);
+      expect((await send("POST", "/v1/automations", { name: "Morning weather", config: CONFIG }, maker)).status).toBe(201);
+    });
+  });
+
   describe("switching", () => {
     it("on: sets the schedule, then the row", async () => {
       putSchedule.mockRejectedValueOnce(new Error("refused"));

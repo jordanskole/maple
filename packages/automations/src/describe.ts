@@ -1,7 +1,7 @@
 import { describeSchedule, postMessage, registries, scheduleFired, ScheduleSettingsSchema, waitUntil } from "@maple/library";
 import type { AutomationConfig, AutomationRun } from "@maple/schema";
 import { describeDuration } from "./durations.js";
-import { cardFields, durationFields, fieldNames, roomFields } from "./settingsFields.js";
+import { cardFields, durationFields, fieldNames, mailboxFields, roomFields } from "./settingsFields.js";
 
 /** What people call a trigger or action: its label, or its type when the libraries don't have it. */
 export function labelOf(kind: "event" | "action", type: string): string {
@@ -33,7 +33,10 @@ function describeCard(card: { blocks?: object[] } | null): string {
   return `a card with ${count} ${count === 1 ? "block" : "blocks"}`;
 }
 
-/** An action's settings on one line: `Chicago, IL, fahrenheit`, or `1 minute` for a wait. `roomName` gives a chat room's name, if it is known. */
+/**
+ * An action's settings on one line: `Chicago, IL, fahrenheit`, or `1 minute` for a wait. `roomName` gives a chat room's
+ * name, if it is known. A mailbox is only "a mailbox": its address is its owner's alone, and others see this line too.
+ */
 export function describeParams(
   { type, ...params }: AutomationConfig["actions"][number]["action"],
   roomName: (id: string) => string | undefined = () => undefined,
@@ -45,6 +48,7 @@ export function describeParams(
   const schema = registries.actions.get(type)?.params;
   const durations = schema ? durationFields(schema) : [];
   const rooms = schema ? roomFields(schema) : [];
+  const mailboxes = schema ? mailboxFields(schema) : [];
   const cards = schema ? cardFields(schema) : [];
   // In the form's order, whichever was filled in first.
   const names = new Set([...(schema ? fieldNames(schema) : []), ...Object.keys(params)]);
@@ -54,6 +58,7 @@ export function describeParams(
       const value = params[name];
       if (durations.includes(name) && typeof value === "number") return describeDuration(value);
       if (rooms.includes(name)) return roomName(String(value)) ?? "a chat room";
+      if (mailboxes.includes(name)) return "a mailbox";
       if (cards.includes(name) && typeof value === "object") return describeCard(value);
       return typeof value === "object" ? JSON.stringify(value) : String(value);
     })
