@@ -15,6 +15,6 @@ describe("appPermissions", () => {
   });
 
   it("never lets apps manage people, roles, apps or the household", () => {
-    for (const scope of APP_SCOPES) expect(scope).not.toMatch(/:(member|role|app|household)@/);
+    for (const scope of APP_SCOPES) expect(scope).not.toMatch(/:(member|role|app|household|mail)@/);
   });
 });

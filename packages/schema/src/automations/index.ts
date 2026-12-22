@@ -9,3 +9,4 @@ export * from "./result-value.js";
 export * from "./json-schema.js";
 export * from "./placeholders.js";
 export * from "./results.js";
+export * from "./mail-search.js";

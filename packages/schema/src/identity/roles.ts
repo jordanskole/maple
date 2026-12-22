@@ -13,7 +13,8 @@ export type StarterRoleName = "parent" | "kid";
 
 /** The roles every household starts with. The seed writes these as rows. */
 export const STARTER_ROLES: Record<StarterRoleName, readonly Permission[]> = {
-  parent: Object.values(PERMISSIONS),
+  // `@owner` permissions are only for agents, so no person's role holds one.
+  parent: Object.values(PERMISSIONS).filter((permission) => !permission.endsWith("@owner")),
   kid: [PERMISSIONS.CREATE_MESSAGE_SELF, PERMISSIONS.READ_CALENDAR_HOUSEHOLD],
 };
 

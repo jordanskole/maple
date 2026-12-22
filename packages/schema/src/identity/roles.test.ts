@@ -9,9 +9,23 @@ describe("starter roles", () => {
     expect(effectivePermissions([{ permissions: ["a:b", "c:d"] }, { permissions: ["c:d"] }])).toEqual(["a:b", "c:d"]);
   });
 
-  it("gives the parent starter role the whole catalog, and the kid chat and the calendar to read", () => {
-    expect([...STARTER_ROLES.parent].sort()).toEqual([...allPermissions].sort());
+  it("gives the parent starter role every permission except the agents' @owner ones, and the kid chat and the calendar to read", () => {
+    expect([...STARTER_ROLES.parent].sort()).toEqual(allPermissions.filter((p) => !p.endsWith("@owner")).sort());
     expect(STARTER_ROLES.kid).toEqual(["create:message@self", "read:calendar@household"]);
+  });
+
+  it("gives the parent mail to read for themselves, never the agents' @owner twin", () => {
+    expect(STARTER_ROLES.parent).toContain("read:mail@self");
+    expect(STARTER_ROLES.parent).not.toContain("read:mail@owner");
+  });
+
+  it("describes the mail permissions", () => {
+    expect(PERMISSION_DESCRIPTIONS["read:mail@self"]).toBe("Connect your own mailbox, and use it in automations.");
+    expect(PERMISSION_DESCRIPTIONS["read:mail@owner"]).toBe("For an agent with one owner: read that owner's connected mailboxes.");
+  });
+
+  it("never lets a kid read mail", () => {
+    expect(STARTER_ROLES.kid).not.toContain("read:mail@self");
   });
 
   it("lets a parent change the household's settings", () => {
@@ -50,6 +64,8 @@ describe("PERMISSIONS", () => {
       READ_APP_HOUSEHOLD: "read:app@household",
       CREATE_APP_HOUSEHOLD: "create:app@household",
       REMOVE_APP_HOUSEHOLD: "remove:app@household",
+      READ_MAIL_SELF: "read:mail@self",
+      READ_MAIL_OWNER: "read:mail@owner",
     });
   });
 
