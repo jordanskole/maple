@@ -1,5 +1,45 @@
 # @maple/functions
 
+## 0.16.0
+
+### Minor Changes
+
+- 32f6dc1: feat: Search email and Get new email, a new `mail` library. Each reads one of your own connected Gmail mailboxes (with `read:mail@self`) and gives only how many emails matched and their ids, never what they say. Get new email finds what arrived since the automation last ran without a problem. The builder has a Mailbox setting (`SETTING_FORMATS.mailbox`) that lists your own mailboxes, a search with unclosed brackets or quotes is refused when it is saved, and the API refuses a mailbox that isn't yours and connected
+- 8232fd3: feat: the mailbox API. `GET /v1/mailboxes` lists your own mailboxes, `POST /v1/mailboxes/gmail/start` and `/finish` connect a Gmail account (with `read:mail@self`), and `DELETE /v1/mailboxes/:id` disconnects one, revoking maple's access at Google only when nobody else has the address connected. Removing a person disconnects their mailboxes. The request and response shapes are in `@maple/schema` (`api/mailboxes.ts`)
+
+### Patch Changes
+
+- 6bfd050: feat: an automation run can read mail. `HouseholdAccess` gains `searchMail` and `newMail`, which return message IDs from a mailbox of whoever saved the automation's version, only while they are still in the household, hold `read:mail@self` and have it connected. "New" means since the start of the automation's last successful run, or the past day on its first. A token Google refuses, or one that is missing, marks the mailbox "Needs reconnecting". Runs started from the local API use its mailbox tokens and dev Google client
+- d2836fb: fix: `GET /v1/mailboxes` reads the Google client only for someone with `read:mail@self`, and a failed read counts as Gmail not being available instead of failing the list. The client is kept for the container once read
+- 8232fd3: fix: disconnecting a mailbox deletes its token only after Google accepts the revoke (or when none is needed because another connected mailbox has the address). If the revoke fails, the mailbox stays disconnected, the token is kept and the API answers with an error, so trying again revokes with the kept token; a crash before the delete is repeated the same way. Removing a person logs a failed revoke and leaves that token stored. The start request's `origin` is capped at 2048 characters and the start response's `url` must be a URL.
+- 32f6dc1: refactor: `fieldsWithFormat` finds the fields of a given setting format; a mailbox id that isn't a UUID is refused as not your mailbox
+- Updated dependencies [32f6dc1]
+- Updated dependencies [1d7ebbe]
+- Updated dependencies [8232fd3]
+- Updated dependencies [cfae6cf]
+- Updated dependencies [736f58e]
+- Updated dependencies [6bfd050]
+- Updated dependencies [14c5567]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [8232fd3]
+- Updated dependencies [c9e162f]
+- Updated dependencies [6bfd050]
+- Updated dependencies [157e2cc]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [6bfd050]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+  - @maple/schema@0.16.0
+  - @maple/library@0.16.0
+  - @maple/prisma@0.16.0
+  - @maple/gmail@0.16.0
+  - @maple/durable-functions@0.16.0
+  - @maple/chat@0.16.0
+  - @maple/datasets@0.16.0
+  - @maple/identity@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

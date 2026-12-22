@@ -1,5 +1,11 @@
 # @maple/infra
 
+## 0.16.0
+
+### Minor Changes
+
+- 14c5567: feat: Gmail's secrets in Parameter Store. The API's main Lambda may read, write and delete members' mailbox tokens and read the Google client, and gets `WEB_URLS`; the reactor may read both. `deploy:secrets` also uploads the live Google client (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) when both are set, and never the dev one
+
 ## 0.15.0
 
 ### Minor Changes
