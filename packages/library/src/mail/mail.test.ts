@@ -87,6 +87,7 @@ describe("the mail actions", () => {
       expect(save(type, "(a OR b) has:attachment")).toMatchObject({ ok: true });
       // "Insert a result" puts in a placeholder, which a search can't use: said in its own words, once.
       expect(save(type, "from:{{trigger.time}}")).toEqual({ ok: false, issues: [`Action at order 0 (${type}): query: A search can't use results from earlier steps.`] });
+      expect(save(type, "{from:a.example from:b.example}")).toEqual({ ok: false, issues: [`Action at order 0 (${type}): query: Use OR rather than curly braces in a search.`] });
     }
   });
 

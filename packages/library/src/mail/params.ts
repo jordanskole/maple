@@ -7,19 +7,21 @@ export const MailboxParam = z.uuid().meta({ title: "Mailbox", format: SETTING_FO
 const ABOUT_SEARCH =
   "What you would type in Gmail's search box, such as from:school.example has:attachment. Google's list of what it understands: " +
   "https://support.google.com/mail/answer/7190. Unlike Gmail itself, it doesn't match your other addresses (aliases) or search " +
-  "whole conversations, and a plain date such as after:2026/12/01 means midnight Pacific time. " +
+  "whole conversations, and a plain date such as after:2026/12/01 means midnight Pacific time. Use OR rather than curly braces. " +
   "People who can see this automation can read the search.";
 
 /**
  * A Gmail search, trimmed so a blank one is refused, and refused at save as at run when its brackets or quotes don't close. Curly braces are refused first,
- * in their own words: the Search field offers "Insert a result", which puts in `{{…}}`, and a search is never filled.
+ * in their own words: the Search field offers "Insert a result", which puts in `{{…}}`, and a search is never filled. Gmail's own
+ * `{a b}` (either of) is refused too, since `isSafeSearch` doesn't read braces; OR does the same.
  */
 const Search = z
   .string()
   .trim()
   .min(1, "Enter a search")
   .max(500)
-  .refine((q) => !q.includes("{") && !q.includes("}"), { message: "A search can't use results from earlier steps.", abort: true })
+  .refine((q) => !q.includes("{{") && !q.includes("}}"), { message: "A search can't use results from earlier steps.", abort: true })
+  .refine((q) => !q.includes("{") && !q.includes("}"), { message: "Use OR rather than curly braces in a search.", abort: true })
   .refine(isSafeSearch, "Check the brackets and quotes in this search");
 
 export const SearchParam = Search.meta({ title: "Search", description: ABOUT_SEARCH });

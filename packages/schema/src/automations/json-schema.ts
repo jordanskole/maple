@@ -45,8 +45,8 @@ export function fieldsWithFormat(params: z.ZodType, format: SettingFormat): stri
   try {
     schema = jsonSchemaOf(params, "input");
     everywhere = countFormat(ResultValueSchema.parse(schema), format);
-  } catch {
-    throw new Error("The settings of this schema can't be read as JSON Schema");
+  } catch (error: unknown) {
+    throw new Error("The settings of this schema can't be read as JSON Schema", { cause: error });
   }
   const names = Object.entries(schema.properties ?? {}).flatMap(([name, property]) => (property.format === format ? [name] : []));
   if (names.length !== everywhere) throw new Error("A setting with this format is nested where it can't be read");
