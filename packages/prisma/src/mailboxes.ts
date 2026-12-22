@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "./generated/client.js";
+import { Prisma, type PrismaClient } from "./generated/client.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -92,10 +92,18 @@ export async function saveConnectAttempt(
   await db.mailboxConnectAttempt.create({ data });
 }
 
-/** Delete and return an attempt in one statement, so it can be used once, even under a race. */
+/**
+ * Delete and return an attempt in one statement, so it can be used once, even under a
+ * race: whoever loses the race finds no row (P2025) and gets `null`.
+ */
 export async function takeConnectAttempt(db: Db, stateHash: string): Promise<ConnectAttempt | null> {
-  const rows = await db.$queryRaw<ConnectAttempt[]>`
-    DELETE FROM "MailboxConnectAttempt" WHERE "stateHash" = ${stateHash}
-    RETURNING "memberId", "codeVerifier", "returnUrl", "expiresAt"`;
-  return rows[0] ?? null;
+  try {
+    return await db.mailboxConnectAttempt.delete({
+      where: { stateHash },
+      select: { memberId: true, codeVerifier: true, returnUrl: true, expiresAt: true },
+    });
+  } catch (error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return null;
+    throw error;
+  }
 }
