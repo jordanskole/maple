@@ -3,6 +3,7 @@ import type { SettingsField, SettingValue } from "@maple/automations";
 import type { AvailableResults } from "@maple/schema";
 import { useShownProblem } from "../hooks/useShownProblem";
 import DurationInput from "./DurationInput";
+import MailboxInput from "./MailboxInput";
 import ResultTextInput from "./ResultTextInput";
 import RoomInput from "./RoomInput";
 
@@ -28,7 +29,7 @@ export default function SettingInput({
   results: AvailableResults;
   onChange: (value: SettingValue | undefined) => void;
 }) {
-  const { title, description, input, options = [] } = field;
+  const { title, description, input, options = [], required } = field;
   const { shown, visit: onBlur } = useShownProblem(problem, value === undefined || value === "");
   // The checkboxes are never left half filled in, so there is no need to wait.
   const error = input === "multiSelect" ? problem : shown;
@@ -70,10 +71,12 @@ export default function SettingInput({
         results={results}
         problem={problem}
         help={description}
-        onChange={onChange}
+        // An empty input is undefined, so an optional text that was cleared is left out rather than saved empty.
+        onChange={(next) => onChange(next === "" && !required ? undefined : next)}
       />
     );
   }
+  if (input === "mailbox") return <MailboxInput title={title} description={description} value={text} error={error} onChange={onChange} onBlur={onBlur} />;
   if (input === "room") return <RoomInput title={title} description={description} value={text} error={error} onChange={onChange} onBlur={onBlur} />;
 
   const choices = input === "timeZone" ? timeZones(text) : options;

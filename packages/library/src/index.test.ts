@@ -15,6 +15,8 @@ describe("the libraries Maple ships", () => {
     expect(registries.actions.get("getForecast")?.label).toBe("Get the forecast");
     expect(registries.actions.get("wait")?.label).toBe("Wait");
     expect(registries.actions.get("waitUntil")?.label).toBe("Wait until");
+    expect(registries.actions.get("searchEmail")?.label).toBe("Search email");
+    expect(registries.actions.get("getNewEmail")?.label).toBe("Get new email");
   });
 
   it("give every result a title, since people pick them from a menu", () => {
@@ -40,12 +42,19 @@ describe("the libraries Maple ships", () => {
     const used = new Set(settings.flatMap((schema) => formatsIn(jsonSchemaOf(schema, "input"))));
     // Each known one is in use, so this also shows that the walk reaches inside a card.
     expect([...used].sort()).toEqual(Object.values(SETTING_FORMATS).sort());
+    expect(used).toContain("mailbox");
   });
 
   it("include the chat and calendar actions, and no calendar trigger", () => {
     expect(registries.actions.get("postMessage")).toMatchObject({ label: "Post a message", permission: "create:message@self" });
     expect(registries.actions.get("getAppointments")).toMatchObject({ label: "Get the day's appointments", permission: "read:calendar@household" });
     expect([...registries.events.keys()]).toEqual(["Core.Schedule.Fired"]);
+  });
+
+  it("include the mail actions, each reading only the saver's own mail", () => {
+    expect(libraries.map((library) => library.name)).toContain("mail");
+    expect(registries.actions.get("searchEmail")).toMatchObject({ label: "Search email", permission: "read:mail@self" });
+    expect(registries.actions.get("getNewEmail")).toMatchObject({ label: "Get new email", permission: "read:mail@self" });
   });
 
   it("accept the morning brief: a forecast and the day's appointments, posted as a card", () => {

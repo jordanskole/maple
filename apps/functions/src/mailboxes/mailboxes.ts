@@ -25,7 +25,15 @@ import {
   type MailboxRow,
   type PrismaClient,
 } from "@maple/prisma";
-import type { FinishGmailConnectRequest, ListMailboxesResponse, Mailbox, MailboxResponse, StartGmailConnectResponse } from "@maple/schema";
+import {
+  hasPermission,
+  PERMISSIONS,
+  type FinishGmailConnectRequest,
+  type ListMailboxesResponse,
+  type Mailbox,
+  type MailboxResponse,
+  type StartGmailConnectResponse,
+} from "@maple/schema";
 import type { Caller } from "../shared/caller.js";
 import { ApiError } from "../shared/errors.js";
 
@@ -56,6 +64,15 @@ const failedAfterGoogle = (cause: Error | undefined) =>
 const revokeFailed = (cause: Error | undefined) =>
   new ApiError("INTERNAL_ERROR", "Gmail couldn't be disconnected. Try again.", undefined, { cause });
 
+/**
+ * Reads the Google client once per container: a client found is kept, while none (not set up yet) or a failed read
+ * is read again next time, so setting Gmail up or a passing SSM fault needs no redeploy.
+ */
+export function cachedGoogleClient(read: () => Promise<GoogleClient | null>): () => Promise<GoogleClient | null> {
+  let found: GoogleClient | null = null;
+  return async () => (found ??= await read());
+}
+
 /** The stack's comma-separated web URLs (`WEB_URLS`), as origins. */
 export function webOriginsFrom(list: string): string[] {
   return list
@@ -75,10 +92,24 @@ function toMailbox(row: MailboxRow): Mailbox {
   };
 }
 
-/** The caller's own mailboxes, disconnected ones included, and whether connecting is possible at all. */
+/**
+ * Whether the caller could connect Gmail now. The Google client is read only for someone who may connect mail, and a
+ * failed read counts as "not set up", so the list (and Disconnect) never depends on it. The log names the call only.
+ */
+async function gmailAvailableTo(deps: MailboxDeps, caller: Caller): Promise<boolean> {
+  if (!hasPermission(caller.permissions, PERMISSIONS.READ_MAIL_SELF)) return false;
+  try {
+    return (await deps.google()) !== null;
+  } catch {
+    console.error("Reading the Google client for the mailbox list failed");
+    return false;
+  }
+}
+
+/** The caller's own mailboxes, disconnected ones included, and whether they can connect one now. */
 export async function listOwnMailboxes(deps: MailboxDeps, caller: Caller): Promise<ListMailboxesResponse> {
-  const [client, rows] = await Promise.all([deps.google(), listMailboxes(deps.prisma, caller.id)]);
-  return { gmailAvailable: client !== null, mailboxes: rows.map(toMailbox) };
+  const [gmailAvailable, rows] = await Promise.all([gmailAvailableTo(deps, caller), listMailboxes(deps.prisma, caller.id)]);
+  return { gmailAvailable, mailboxes: rows.map(toMailbox) };
 }
 
 /** Where Google sends the browser back: the calling page's origin, if it is one of the web app's, and the return path. */

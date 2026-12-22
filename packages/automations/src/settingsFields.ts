@@ -1,4 +1,4 @@
-import { hasType, jsonSchemaOf, SETTING_FORMATS, type JsonSchemaNode, type ResultValue, type SettingFormat } from "@maple/schema";
+import { fieldsWithFormat, hasType, jsonSchemaOf, SETTING_FORMATS, type JsonSchemaNode, type ResultValue, type SettingFormat } from "@maple/schema";
 import type { z } from "zod";
 
 /** A setting's value, as JSON can hold it: the same shape as a step's result. */
@@ -21,7 +21,7 @@ export type SettingsField = {
 export type SettingsProblem = { path: string; message: string };
 
 /** The formats of a text; a card is an object. */
-const TEXT_FORMATS = [SETTING_FORMATS.room, SETTING_FORMATS.markdown, SETTING_FORMATS.markdownList] as const;
+const TEXT_FORMATS = [SETTING_FORMATS.room, SETTING_FORMATS.mailbox, SETTING_FORMATS.markdown, SETTING_FORMATS.markdownList] as const;
 
 function inputFor(name: string, property: JsonSchemaNode): Pick<SettingsField, "input" | "options"> {
   if (property.input === "time" || property.input === "timeZone") return { input: property.input };
@@ -56,6 +56,13 @@ export const fieldNames = (schema: z.ZodType) => namesWhere(schema, () => true);
 export const durationFields = (schema: z.ZodType) => namesWhere(schema, (property) => property.input === "duration" && isNumber(property));
 /** The fields that hold a chat room's id. Never throws. */
 export const roomFields = (schema: z.ZodType) => namesWhere(schema, (property) => property.format === SETTING_FORMATS.room);
+/**
+ * The fields that hold the id of one of the saver's mailboxes. Unlike the others, it throws (`fieldsWithFormat`) when
+ * JSON Schema can't describe the schema or a mailbox is nested inside a field, because the API's ownership check relies
+ * on the same answer. A test checks it never throws for any trigger or action Maple ships, so `describeParams` and
+ * `settingsProblems`, which read only registered schemas, can call it freely.
+ */
+export const mailboxFields = (schema: z.ZodType) => fieldsWithFormat(schema, SETTING_FORMATS.mailbox);
 /** The fields that hold a card. Never throws. */
 export const cardFields = (schema: z.ZodType) => namesWhere(schema, (property) => property.format === SETTING_FORMATS.card);
 
@@ -97,9 +104,11 @@ function inWords(issue: z.core.$ZodRawIssue): string | undefined {
 /** What is wrong with the settings, in order. */
 export function settingsProblems(schema: z.ZodType, values: SettingsValues): SettingsProblem[] {
   const rooms = roomFields(schema);
+  const mailboxes = mailboxFields(schema);
+  const missing = (name: string) => (rooms.includes(name) ? "Choose a room" : mailboxes.includes(name) ? "Choose a mailbox" : "Enter a value");
   return (schema.safeParse(values, { error: inWords }).error?.issues ?? []).map(({ path, message }) => {
     const name = String(path[0] ?? "");
-    if (values[name] === undefined) return { path: name, message: rooms.includes(name) ? "Choose a room" : "Enter a value" };
+    if (values[name] === undefined) return { path: name, message: missing(name) };
     return { path: path.map(String).join("."), message };
   });
 }

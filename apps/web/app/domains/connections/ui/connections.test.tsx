@@ -11,6 +11,8 @@ const server = vi.hoisted(() => ({
   calls: [] as { method: string; path: string; body?: object }[],
   handle: (_call: { method: string; path: string; body?: object }): object | Error => ({}),
 }));
+const held = vi.hoisted(() => ({ permissions: ["read:mail@self"] }));
+vi.mock("~/domains/identity", () => ({ useSession: () => ({ can: (permission: string) => held.permissions.includes(permission) }) }));
 vi.mock("~/lib/api", () => ({
   getApiClient: () => ({
     request: async (method: string, path: string, { schema, body }: { schema: { parse(data: object): object }; body?: object }) => {
@@ -38,6 +40,7 @@ const assign = vi.fn<(url: string) => void>();
 
 beforeEach(() => {
   server.calls = [];
+  held.permissions = ["read:mail@self"];
   vi.stubGlobal("location", { origin: "http://localhost:3000", pathname: "/connections/gmail", assign });
 });
 afterEach(() => {
@@ -76,6 +79,18 @@ describe("ConnectionsPage", () => {
     expect(screen.getByText("Needs reconnecting")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Reconnect/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Reconnect old@example.com" })).toBeTruthy();
+  });
+
+  it("offers no Connect or Reconnect without read:mail@self, but still Disconnect", async () => {
+    held.permissions = [];
+    server.handle = () => list(true, [box({ address: "old@example.com", status: "needsReconnect" })]);
+    renderIn(<ConnectionsPage />);
+    expect(await screen.findByRole("button", { name: "Disconnect old@example.com" })).toBeTruthy();
+    expect(screen.getByText("Needs reconnecting")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Reconnect/ })).toBeNull();
+    // Not set up isn't theirs to know: the API says unavailable to anyone who can't connect.
+    expect(screen.queryByText("Gmail isn't set up for this household yet.")).toBeNull();
   });
 
   it("Connect Gmail posts the origin and goes to the address it gets", async () => {
