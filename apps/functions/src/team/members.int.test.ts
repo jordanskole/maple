@@ -5,6 +5,7 @@ import { allowApp, createApp, createMember, createPrismaClient, ensureStarterRol
 import { ApiErrorBodySchema, CredentialsResponseSchema, PERMISSIONS, TeamMemberSchema, type TeamMember } from "@maple/schema";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { memorySecrets } from "../mailboxes/test-secrets.js";
 import { createApi } from "../shared/api.js";
 import { loadCaller } from "../shared/caller.js";
 import { testIdentityOf } from "../shared/test-identity.js";
@@ -48,7 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)("changing the team (local Postgres)",
       links,
       generatePassword: () => `Secret-for-tests-${(passwords += 1)}`,
     };
-    const deps = { prisma: client, accounts };
+    const deps = { prisma: client, accounts, secrets: memorySecrets().store };
     const app = createApi(TEAM_ROUTES, { ...deps, identityOf: testIdentityOf });
 
     const person = async (displayName: string, roleIds: string[], username?: string) => {

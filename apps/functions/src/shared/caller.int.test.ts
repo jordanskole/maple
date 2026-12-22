@@ -9,6 +9,7 @@ import { testHouseholds } from "../automations/test-household.js";
 import { CALENDAR_ROUTES, type CalendarDeps } from "../calendar/routes.js";
 import { CHAT_ROUTES } from "../chat/routes.js";
 import { HOUSEHOLD_ROUTES } from "../household/routes.js";
+import { memorySecrets } from "../mailboxes/test-secrets.js";
 import { TEAM_ROUTES } from "../team/app.js";
 import { renameMember, type TeamDeps } from "../team/members.js";
 import { createApi } from "./api.js";
@@ -37,7 +38,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a caller that is an app (local Postg
     createApi<TeamDeps & CalendarDeps & Parameters<(typeof CHAT_ROUTES)[number]["handler"]>[1]>(
       [...TEAM_ROUTES, ...HOUSEHOLD_ROUTES, ...CALENDAR_ROUTES, ...CHAT_ROUTES],
       // Nothing here may reach the store, so it points nowhere.
-      { prisma: client, accounts, store: localFileStore("/nowhere"), identityOf: testIdentityOf },
+      { prisma: client, accounts, secrets: memorySecrets().store, store: localFileStore("/nowhere"), identityOf: testIdentityOf },
     );
   const api = apiOn(prisma);
 
@@ -138,7 +139,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a caller that is an app (local Postg
     const again = () => serializable(prisma, (tx) => loadCaller(tx, identityOfCaller(caller)));
     expect(await again()).toMatchObject({ app: { id: app.id, name: app.name, clientId }, permissions: [...APP_SCOPES] });
     // The parent may rename the kid; the app acting for them may not, though only the write's own check says so here.
-    await expect(renameMember({ prisma, accounts }, caller, home.kidId, "New name")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(renameMember({ prisma, accounts, secrets: memorySecrets().store }, caller, home.kidId, "New name")).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     await disconnectApp(prisma, app.id, home.parentId);
     await expect(again()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });

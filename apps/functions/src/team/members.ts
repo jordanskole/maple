@@ -34,10 +34,12 @@ import {
   type TeamMember,
 } from "@maple/schema";
 import { z } from "zod";
+import { disconnectAllMailboxes, type DisconnectDeps } from "../mailboxes/mailboxes.js";
 import { assertHolds, identityOfCaller, loadCaller, type Caller } from "../shared/caller.js";
 import { ApiError } from "../shared/errors.js";
 
-export type TeamDeps = { prisma: PrismaClient; accounts: Accounts };
+/** `secrets` and `fetchImpl` are for disconnecting a removed person's mailboxes. */
+export type TeamDeps = { prisma: PrismaClient; accounts: Accounts } & DisconnectDeps;
 
 type Tx = Prisma.TransactionClient;
 
@@ -269,6 +271,8 @@ export async function removeMember(deps: TeamDeps, caller: Caller, id: string): 
     return { ...target, removedAt };
   });
   await disableAccount(deps.accounts, removed.id);
+  // After restoring, they connect them again themselves. Each failure is logged and doesn't undo the removal.
+  await disconnectAllMailboxes(deps, removed.id);
   return withAccount(deps, removed);
 }
 

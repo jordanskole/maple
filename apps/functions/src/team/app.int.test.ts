@@ -4,6 +4,7 @@ import { createMember, createPrismaClient, ensureStarterRoles } from "@maple/pri
 import { ApiErrorBodySchema, MeSchema, STARTER_ROLES, TeamMemberSchema } from "@maple/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { memorySecrets } from "../mailboxes/test-secrets.js";
 import { createApi } from "../shared/api.js";
 import { testIdentityOf } from "../shared/test-identity.js";
 import { TEAM_ROUTES } from "./app.js";
@@ -11,7 +12,7 @@ import { TEAM_ROUTES } from "./app.js";
 describe.skipIf(!process.env.DATABASE_URL)("the team API (local Postgres)", () => {
   const prisma = createPrismaClient();
   const accounts: Accounts = { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => "Pw-for-tests-1" };
-  const app = createApi(TEAM_ROUTES, { prisma, accounts, identityOf: testIdentityOf });
+  const app = createApi(TEAM_ROUTES, { prisma, accounts, secrets: memorySecrets().store, identityOf: testIdentityOf });
   const householdIds: string[] = [];
 
   let householdId: string;
