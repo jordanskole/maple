@@ -150,6 +150,8 @@ async function assertOwnMailboxes(prisma: PrismaClient, caller: Caller, config: 
   for (const { order, action } of config.actions) {
     const params = actions.get(action.type)?.params;
     for (const name of params ? fieldsWithFormat(params, SETTING_FORMATS.mailbox) : []) {
+      // Left empty: the params have already said whether it may be. Nothing to own.
+      if (action[name] === undefined || action[name] === null) continue;
       // An id that isn't a UUID can't be one of their mailboxes: the same refusal.
       const id = z.uuid().safeParse(action[name]);
       const mailbox = id.success ? await findOwnMailbox(prisma, caller.id, id.data) : null;
