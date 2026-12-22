@@ -226,6 +226,19 @@ describe.skipIf(!process.env.DATABASE_URL)("the mailbox API (local Postgres)", (
     expect(t.google.revoked).toEqual([]);
   });
 
+  it("doesn't revoke when Google's profile can't be read", async () => {
+    const t = await setUp();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    t.google.state.address = "";
+    const { state } = await t.stateOf(await t.start(t.home.parentId));
+
+    expect((await t.finish(t.home.parentId, state)).status).toBe(500);
+    expect(t.secrets.values.size).toBe(0);
+    expect(await t.rows(t.home.parentId)).toEqual([]);
+    // Without the address there is no telling whether another mailbox shares Google's grant.
+    expect(t.google.revoked).toEqual([]);
+  });
+
   it("refuses an origin that isn't one of the web app's", async () => {
     const t = await setUp();
     for (const origin of ["https://evil.example", "http://localhost:3001", "https://maple.example.evil.example", "not an address", "null"]) {
