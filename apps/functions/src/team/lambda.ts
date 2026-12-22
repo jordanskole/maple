@@ -11,7 +11,7 @@ import { AUTOMATION_ROUTES } from "../automations/routes.js";
 import { awsSchedules, schedulerClient } from "../automations/schedules.js";
 import { CALENDAR_ROUTES } from "../calendar/routes.js";
 import { HOUSEHOLD_ROUTES } from "../household/routes.js";
-import { webOriginsFrom, type MailboxDeps } from "../mailboxes/mailboxes.js";
+import { cachedGoogleClient, webOriginsFrom, type MailboxDeps } from "../mailboxes/mailboxes.js";
 import { MAILBOX_ROUTES } from "../mailboxes/routes.js";
 import { createApi } from "../shared/api.js";
 import { cognitoIdentity, lambdaHandler, requireEnv } from "../shared/lambda.js";
@@ -35,7 +35,7 @@ export const handler = lambdaHandler(async () => {
   return createApi<TeamDeps & AutomationDeps & AppsDeps & MailboxDeps>(routes, {
     prisma,
     secrets,
-    google: () => readGoogleClient(secrets),
+    google: cachedGoogleClient(() => readGoogleClient(secrets)),
     webOrigins,
     accounts: { store: cognitoAccountStore({ userPoolId }), links: prismaLinkStore(prisma), generatePassword },
     appClients: cognitoAppClientStore({ userPoolId }),

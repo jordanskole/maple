@@ -16,7 +16,7 @@ import { createApi } from "../shared/api.js";
 import { loadCaller } from "../shared/caller.js";
 import { testIdentityOf } from "../shared/test-identity.js";
 import { removeMember } from "../team/members.js";
-import { webOriginsFrom } from "./mailboxes.js";
+import { cachedGoogleClient, webOriginsFrom } from "./mailboxes.js";
 import { MAILBOX_ROUTES } from "./routes.js";
 import { memorySecrets } from "./test-secrets.js";
 
@@ -72,6 +72,22 @@ describe("webOriginsFrom", () => {
   });
 });
 
+describe("cachedGoogleClient", () => {
+  it("keeps a client found, and reads again after none or a failure", async () => {
+    const read = vi
+      .fn<() => Promise<typeof CLIENT | null>>()
+      .mockRejectedValueOnce(new Error("AccessDeniedException"))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(CLIENT);
+    const google = cachedGoogleClient(read);
+    await expect(google()).rejects.toThrow("AccessDeniedException");
+    expect(await google()).toBeNull();
+    expect(await google()).toEqual(CLIENT);
+    expect(await google()).toEqual(CLIENT);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("the mailbox routes and connected apps", () => {
   // Review Focus 3, without a database: no route is marked for apps, and no app scope is a mail permission.
   it("a connected app can't reach any mailbox route", () => {
@@ -100,7 +116,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the mailbox API (local Postgres)", (
   });
 
   /** A household with a second parent, the routes on a fake Google and a memory store, and calls to them. */
-  async function setUp({ withClient = true }: { withClient?: boolean } = {}) {
+  async function setUp({ withClient = true, readClient }: { withClient?: boolean; readClient?: () => Promise<typeof CLIENT | null> } = {}) {
     const home = await households.create();
     const parentRole = await prisma.role.findUniqueOrThrow({ where: { householdId_name: { householdId: home.id, name: "parent" } } });
     const otherParentId = (await createMember(prisma, { householdId: home.id, displayName: "parent B", roleIds: [parentRole.id] })).id;
@@ -112,7 +128,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the mailbox API (local Postgres)", (
     const deps = {
       prisma,
       secrets: secrets.store,
-      google: async () => (withClient ? CLIENT : null),
+      google: readClient ?? (async () => (withClient ? CLIENT : null)),
       webOrigins: [WEB, "https://maple.example"],
       fetchImpl: google.fetchImpl,
     };
@@ -262,6 +278,34 @@ describe.skipIf(!process.env.DATABASE_URL)("the mailbox API (local Postgres)", (
     expect(await t.errorOf(response)).toEqual({ code: "CONFLICT", message: NOT_SET_UP });
     expect(await t.list(t.home.parentId)).toEqual({ gmailAvailable: false, mailboxes: [] });
     expect(await prisma.mailboxConnectAttempt.count({ where: { memberId: t.home.parentId } })).toBe(0);
+  });
+
+  it("reads the Google client for the list only for someone who may connect mail", async () => {
+    const read = vi.fn(async () => CLIENT);
+    const t = await setUp({ readClient: read });
+    expect(await t.list(t.home.kidId)).toEqual({ gmailAvailable: false, mailboxes: [] });
+    expect(read).not.toHaveBeenCalled();
+    expect(await t.list(t.home.parentId)).toEqual({ gmailAvailable: true, mailboxes: [] });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("still lists, and disconnects, when the Google client can't be read", async () => {
+    let failing = false;
+    const fault = "AccessDeniedException: not allowed on arn:aws:ssm:us-east-2:000000000000:parameter/maple/google/oauth-client";
+    const t = await setUp({ readClient: async () => (failing ? Promise.reject(new Error(fault)) : CLIENT) });
+    const mailbox = await t.connect(t.home.parentId);
+    failing = true;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await t.call(t.home.parentId, "GET", "/v1/mailboxes");
+    expect(response.status).toBe(200);
+    expect(ListMailboxesResponseSchema.parse(await response.json())).toEqual({ gmailAvailable: false, mailboxes: [mailbox] });
+    // The call is named; the fault (and its ARN) is not.
+    expect(logged).toHaveBeenCalledWith("Reading the Google client for the mailbox list failed");
+    expect(inspect(logged.mock.calls)).not.toContain("arn:aws");
+
+    expect((await t.disconnect(t.home.parentId, mailbox.id)).status).toBe(200);
+    expect((await t.list(t.home.parentId)).mailboxes).toEqual([{ ...mailbox, status: "disconnected" }]);
   });
 
   it("connecting the same address again keeps the mailbox id", async () => {

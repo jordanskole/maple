@@ -17,7 +17,10 @@ export const MailboxSchema = z.object({
 });
 export type Mailbox = z.infer<typeof MailboxSchema>;
 
-/** `GET /v1/mailboxes`: the caller's own, disconnected ones included. `gmailAvailable` is false when no Google client is set up. */
+/**
+ * `GET /v1/mailboxes`: the caller's own, disconnected ones included. `gmailAvailable` is whether the caller can connect
+ * Gmail now: false without `read:mail@self`, and when no Google client is set up or it couldn't be read.
+ */
 export const ListMailboxesResponseSchema = z.object({ gmailAvailable: z.boolean(), mailboxes: z.array(MailboxSchema) });
 export type ListMailboxesResponse = z.infer<typeof ListMailboxesResponseSchema>;
 

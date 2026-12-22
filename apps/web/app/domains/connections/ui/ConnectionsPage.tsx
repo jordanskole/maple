@@ -1,6 +1,7 @@
 import { Alert, Button, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
-import type { Mailbox } from "@maple/schema";
+import { PERMISSIONS, type Mailbox } from "@maple/schema";
 import { useState } from "react";
+import { useSession } from "~/domains/identity";
 import ErrorAlert from "~/lib/ErrorAlert";
 import { readError } from "~/lib/readError";
 import { useMailboxes, useStartGmail } from "../api/mailboxes";
@@ -18,9 +19,16 @@ function isGoogleSignIn(address: string): boolean {
   }
 }
 
-/** The person's mail accounts. `failedNotice` is set when they came back from Google without connecting anything. */
+/**
+ * The person's mail accounts. `failedNotice` is set when they came back from Google without connecting anything.
+ * Connect and Reconnect need `read:mail@self`; anyone may disconnect what they have.
+ */
 export default function ConnectionsPage({ failedNotice = false }: { failedNotice?: boolean }) {
+  const { can } = useSession();
   const { mailboxes, gmailAvailable, isPending, isFailed, refetch } = useMailboxes();
+  const mayConnect = can(PERMISSIONS.READ_MAIL_SELF);
+  const canConnect = mayConnect && gmailAvailable;
+  const notSetUp = mayConnect && !gmailAvailable;
   const start = useStartGmail();
   const [disconnecting, setDisconnecting] = useState<Mailbox | null>(null);
   const [badAddress, setBadAddress] = useState(false);
@@ -54,7 +62,7 @@ export default function ConnectionsPage({ failedNotice = false }: { failedNotice
           <Heading as="h2" size="md" id="gmail-heading">
             Gmail
           </Heading>
-          {gmailAvailable && (
+          {canConnect && (
             <Button loading={start.isPending} onClick={connect}>
               Connect Gmail
             </Button>
@@ -69,8 +77,8 @@ export default function ConnectionsPage({ failedNotice = false }: { failedNotice
             </Button>
           </ErrorAlert>
         )}
-        {!isPending && !isFailed && !gmailAvailable && <Text color="fg.muted">Gmail isn't set up for this household yet.</Text>}
-        {!isPending && !isFailed && gmailAvailable && shown.length === 0 && <Text color="fg.muted">No Gmail account is connected.</Text>}
+        {!isPending && !isFailed && notSetUp && <Text color="fg.muted">Gmail isn't set up for this household yet.</Text>}
+        {!isPending && !isFailed && !notSetUp && shown.length === 0 && <Text color="fg.muted">No Gmail account is connected.</Text>}
         {shown.length > 0 && (
           <Stack as="ul" listStyleType="none" direction="column" gap="0" borderTopWidth="1px">
             {shown.map((mailbox) => (
@@ -82,7 +90,7 @@ export default function ConnectionsPage({ failedNotice = false }: { failedNotice
                   </Text>
                 </Stack>
                 <Stack direction="row" gap="2">
-                  {mailbox.status === "needsReconnect" && gmailAvailable && (
+                  {mailbox.status === "needsReconnect" && canConnect && (
                     <Button size="sm" variant="outline" aria-label={`Reconnect ${mailbox.address}`} loading={start.isPending} onClick={connect}>
                       Reconnect
                     </Button>
