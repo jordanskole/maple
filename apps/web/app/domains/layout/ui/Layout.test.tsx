@@ -8,6 +8,7 @@ import Layout from "./Layout";
 vi.mock("~/domains/identity", () => ({ useSession: () => ({ can: () => true }), SignedInAs: () => null }));
 const unread = vi.hoisted(() => ({ count: 0 }));
 vi.mock("~/domains/chat", () => ({ useUnread: () => unread.count }));
+vi.mock("~/domains/connections", () => ({ useMailboxes: () => ({ mailboxes: [] }) }));
 vi.mock("~/lib/colorMode", () => ({ ColorModeButton: () => null }));
 
 afterEach(() => {
