@@ -35,13 +35,15 @@ assertLoopback(host);
 
 const prisma = createPrismaClient();
 const store = localFileStore(path.resolve(import.meta.dirname, "../../../../.data/datasets"));
-const startLocalRun = createLocalStarter({ prisma, store });
 // Mailbox tokens in a gitignored folder. The dev Google client is a second Google project, so disconnecting here
 // never revokes the live site's access.
 const secrets = fileSecretStore(path.resolve(import.meta.dirname, "../../../../.data/secrets"));
 const devClientId = process.env.GOOGLE_DEV_CLIENT_ID;
 const devClientSecret = process.env.GOOGLE_DEV_CLIENT_SECRET;
 const devClient = devClientId && devClientSecret ? { clientId: devClientId, clientSecret: devClientSecret } : null;
+const google = async () => devClient;
+// Runs read mail with the same tokens and client as the API.
+const startLocalRun = createLocalStarter({ prisma, store, secrets, google });
 
 const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps & MailboxDeps>([
   ...TEAM_ROUTES,
@@ -55,7 +57,7 @@ const app = createApi<TeamDeps & AutomationDeps & RunsDeps & ChatDeps & AppsDeps
 ], {
   prisma,
   secrets,
-  google: async () => devClient,
+  google,
   webOrigins: ["http://localhost:3000"],
   // In-memory accounts: nothing reaches AWS, and usernames are forgotten on restart.
   accounts: { store: memoryAccountStore(), links: memoryLinkStore(), generatePassword: () => crypto.randomUUID() },

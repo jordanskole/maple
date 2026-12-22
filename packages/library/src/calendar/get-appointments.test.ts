@@ -15,6 +15,8 @@ function run(day: "today" | "tomorrow", time: string, { timeZone = "America/Detr
       timeZone: async () => timeZone,
       listAppointments: async (date) => appointments[date] ?? [],
       postMessage: async () => Promise.reject(new Error("It only reads")),
+      searchMail: async () => Promise.reject(new Error("It reads no mail")),
+      newMail: async () => Promise.reject(new Error("It reads no mail")),
     },
   };
   return getAppointments.run!({ day }, ctx);

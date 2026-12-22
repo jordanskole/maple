@@ -23,4 +23,18 @@ export type HouseholdAccess = {
   postMessage(roomId: string, message: { body: string; card?: Card }, idempotencyKey: string): Promise<{ messageId: string }>;
   /** Confirmed and tentative, on `day` (YYYY-MM-DD) of the household's clock: all-day first, then time TBD, then timed, each by start. */
   listAppointments(day: string): Promise<AppointmentSummary[]>;
+  /** Message IDs from a mailbox of whoever saved this version, at most `max` (1 to MAX_SEARCH_RESULTS). Throws a person-readable Error naming no address or search. */
+  searchMail(mailboxId: string, q: string, max: number): Promise<MailIds>;
+  /** As searchMail, for the period since this automation's last successful run (docs/superpowers/specs/2026-12-18-gmail-design.md §5), at most MAX_MAIL_IDS. */
+  newMail(mailboxId: string, q: string | undefined): Promise<MailIds>;
 };
+
+/** The most message ids one search returns. The run log's 32 KB output limit depends on it. */
+export const MAX_MAIL_IDS = 500;
+
+/** Gmail message IDs, in the order Gmail lists them, at most MAX_MAIL_IDS; `hasMore` when the search matched more than were returned. */
+export const MailIdsSchema = z.object({ ids: z.array(z.string()).max(MAX_MAIL_IDS), hasMore: z.boolean() });
+export type MailIds = z.infer<typeof MailIdsSchema>;
+
+/** The most a `searchEmail` step may ask for, and `searchMail` accepts. */
+export const MAX_SEARCH_RESULTS = 100;

@@ -31,6 +31,8 @@ function setup() {
       householdId: PLACEHOLDER_HOUSEHOLD.id,
       timeZone: async () => null,
       listAppointments: async () => [],
+      searchMail: async () => Promise.reject(new Error("It reads no mail")),
+      newMail: async () => Promise.reject(new Error("It reads no mail")),
       async postMessage(...args) {
         posted.push(args);
         return { messageId: MESSAGE_ID };
