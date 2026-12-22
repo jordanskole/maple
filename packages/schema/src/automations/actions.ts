@@ -10,7 +10,7 @@ export const ACTION_TYPE_PATTERN = /^[a-z][A-Za-z0-9]*$/;
  * What an action is given besides its params. An action can run more than once (a
  * retry, or a re-run when its result was not saved). `idempotencyKey` is the same
  * every time the same action of the same run runs, so an action with side effects
- * can pass it on to the service it calls. `household` reaches the household's chat and calendar.
+ * can pass it on to the service it calls. `household` reaches the household's chat and calendar, and the connected mailboxes of whoever saved the automation.
  */
 export type ActionContext = { event: CloudEvent; idempotencyKey: string; household: HouseholdAccess };
 
