@@ -21,6 +21,8 @@ import { Route as LayoutAutomationsIdRouteImport } from './routes/_layout.automa
 import { Route as LayoutAutomationsNewRouteImport } from './routes/_layout.automations.new'
 import { Route as LayoutChatIndexRouteImport } from './routes/_layout.chat.index'
 import { Route as LayoutChatRoomIdRouteImport } from './routes/_layout.chat.$roomId'
+import { Route as LayoutConnectionsIndexRouteImport } from './routes/_layout.connections.index'
+import { Route as LayoutConnectionsGmailRouteImport } from './routes/_layout.connections.gmail'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -81,6 +83,16 @@ const LayoutChatRoomIdRoute = LayoutChatRoomIdRouteImport.update({
   path: '/$roomId',
   getParentRoute: () => LayoutChatRoute,
 } as any)
+const LayoutConnectionsIndexRoute = LayoutConnectionsIndexRouteImport.update({
+  id: '/connections/',
+  path: '/connections/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutConnectionsGmailRoute = LayoutConnectionsGmailRouteImport.update({
+  id: '/connections/gmail',
+  path: '/connections/gmail',
+  getParentRoute: () => LayoutRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -92,8 +104,10 @@ export interface FileRoutesByFullPath {
   '/automations/$id': typeof LayoutAutomationsIdRoute
   '/automations/new': typeof LayoutAutomationsNewRoute
   '/chat/$roomId': typeof LayoutChatRoomIdRoute
+  '/connections/gmail': typeof LayoutConnectionsGmailRoute
   '/automations/': typeof LayoutAutomationsIndexRoute
   '/chat/': typeof LayoutChatIndexRoute
+  '/connections/': typeof LayoutConnectionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
@@ -104,8 +118,10 @@ export interface FileRoutesByTo {
   '/automations/$id': typeof LayoutAutomationsIdRoute
   '/automations/new': typeof LayoutAutomationsNewRoute
   '/chat/$roomId': typeof LayoutChatRoomIdRoute
+  '/connections/gmail': typeof LayoutConnectionsGmailRoute
   '/automations': typeof LayoutAutomationsIndexRoute
   '/chat': typeof LayoutChatIndexRoute
+  '/connections': typeof LayoutConnectionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -119,8 +135,10 @@ export interface FileRoutesById {
   '/_layout/automations/$id': typeof LayoutAutomationsIdRoute
   '/_layout/automations/new': typeof LayoutAutomationsNewRoute
   '/_layout/chat/$roomId': typeof LayoutChatRoomIdRoute
+  '/_layout/connections/gmail': typeof LayoutConnectionsGmailRoute
   '/_layout/automations/': typeof LayoutAutomationsIndexRoute
   '/_layout/chat/': typeof LayoutChatIndexRoute
+  '/_layout/connections/': typeof LayoutConnectionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -134,8 +152,10 @@ export interface FileRouteTypes {
     | '/automations/$id'
     | '/automations/new'
     | '/chat/$roomId'
+    | '/connections/gmail'
     | '/automations/'
     | '/chat/'
+    | '/connections/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/connect'
@@ -146,8 +166,10 @@ export interface FileRouteTypes {
     | '/automations/$id'
     | '/automations/new'
     | '/chat/$roomId'
+    | '/connections/gmail'
     | '/automations'
     | '/chat'
+    | '/connections'
   id:
     | '__root__'
     | '/_layout'
@@ -160,8 +182,10 @@ export interface FileRouteTypes {
     | '/_layout/automations/$id'
     | '/_layout/automations/new'
     | '/_layout/chat/$roomId'
+    | '/_layout/connections/gmail'
     | '/_layout/automations/'
     | '/_layout/chat/'
+    | '/_layout/connections/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -255,6 +279,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutChatRoomIdRouteImport
       parentRoute: typeof LayoutChatRoute
     }
+    '/_layout/connections/': {
+      id: '/_layout/connections/'
+      path: '/connections'
+      fullPath: '/connections/'
+      preLoaderRoute: typeof LayoutConnectionsIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/connections/gmail': {
+      id: '/_layout/connections/gmail'
+      path: '/connections/gmail'
+      fullPath: '/connections/gmail'
+      preLoaderRoute: typeof LayoutConnectionsGmailRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
@@ -280,7 +318,9 @@ interface LayoutRouteChildren {
   LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutAutomationsIdRoute: typeof LayoutAutomationsIdRoute
   LayoutAutomationsNewRoute: typeof LayoutAutomationsNewRoute
+  LayoutConnectionsGmailRoute: typeof LayoutConnectionsGmailRoute
   LayoutAutomationsIndexRoute: typeof LayoutAutomationsIndexRoute
+  LayoutConnectionsIndexRoute: typeof LayoutConnectionsIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -291,7 +331,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutIndexRoute: LayoutIndexRoute,
   LayoutAutomationsIdRoute: LayoutAutomationsIdRoute,
   LayoutAutomationsNewRoute: LayoutAutomationsNewRoute,
+  LayoutConnectionsGmailRoute: LayoutConnectionsGmailRoute,
   LayoutAutomationsIndexRoute: LayoutAutomationsIndexRoute,
+  LayoutConnectionsIndexRoute: LayoutConnectionsIndexRoute,
 }
 
 const LayoutRouteWithChildren =

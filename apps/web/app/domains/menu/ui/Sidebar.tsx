@@ -1,14 +1,17 @@
 import { Badge, Button, Stack, VisuallyHidden } from "@chakra-ui/react";
 import { PERMISSIONS } from "@maple/schema";
 import { Link } from "@tanstack/react-router";
-import { IconApps, IconCalendar, IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
+import { IconApps, IconCalendar, IconPlugConnected, IconMessage, IconTopologyStar3, IconUsers } from "@tabler/icons-react";
 import { useUnread } from "~/domains/chat";
+import { useMailboxes } from "~/domains/connections";
 import { useSession } from "~/domains/identity";
 
 /** `onNavigate` runs when a link is chosen. */
 export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const { can } = useSession();
   const unread = useUnread();
+  const { mailboxes } = useMailboxes();
+  const showConnections = can(PERMISSIONS.READ_MAIL_SELF) || mailboxes.some((mailbox) => mailbox.status !== "disconnected");
 
   return (
     <Stack as="nav" direction="column" gap="1" p="2" w="52" h="full" borderRightWidth="1px">
@@ -45,6 +48,14 @@ export default function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           <Link to="/team" onClick={onNavigate}>
             <IconUsers />
             Team
+          </Link>
+        </Button>
+      )}
+      {showConnections && (
+        <Button asChild variant="ghost" justifyContent="flex-start">
+          <Link to="/connections" onClick={onNavigate}>
+            <IconPlugConnected />
+            Connections
           </Link>
         </Button>
       )}
