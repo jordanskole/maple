@@ -77,6 +77,7 @@ Optional. Maple is open source, so each household makes its own Google Cloud pro
 2. Set up the consent screen with audience **External**, then publish it to **production**. It stays unverified: people click through an "unverified app" warning, and the project can have 100 users over its lifetime. In Testing, sign-ins expire after 7 days.
 3. Add the one scope maple asks for, `https://www.googleapis.com/auth/gmail.readonly`.
 4. Create an OAuth client of type **Web application** with the redirect address `https://<web domain>/connections/gmail` (live project) or `http://localhost:3000/connections/gmail` (development project).
+   The live client needs `http://localhost:3000/connections/gmail` as a second redirect address: the live API also accepts the web app on `localhost:3000` (its `WEB_URLS`), so a local web app pointed at the live API connects through the live client.
 
 Put the clients in the root `.env`: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the live project, `GOOGLE_DEV_CLIENT_ID` and `GOOGLE_DEV_CLIENT_SECRET` from the development one (the local API uses these; leave them unset to run without Gmail). `npm run deploy:secrets -w @maple/durable-functions` uploads only the live pair, to `/maple/google/oauth-client`, and skips it when either is unset.
 
