@@ -64,7 +64,7 @@ Two permissions join the catalog:
 - `STARTER_ROLES.parent` is every permission in the catalog today. It becomes every permission except `@owner` ones, which are only for agents.
 - **Shared agents.** `packages/schema/src/agents/CLAUDE.md` says mail is never given through `@owner`, because an agent owned by both parents would carry one's mail to the other. Jordan wants mail to use the normal `@owner` shape. *My call, to satisfy both:* `read:mail@owner` works only for an agent with exactly **one** owner, and that owner must be a member. An agent with several gets no mail through it. This design changes that rule's text; the check is written when agents get mail tools.
 - **An automation reads mail for whoever saved its version**, the person `postMessage` already checks. It isn't an agent and holds no permission of its own.
-- A connected app can never be given a mail permission. That work (`docs/connected-apps-design` branch) isn't on `main`, and this design doesn't wait for it: whichever lands second adds the test.
+- A connected app can never be given a mail permission. Connected apps are on `main` (`APP_SCOPES` holds no mail permission), so this work adds the test that no mailbox route is reachable by an app.
 
 **The shared school account.** Each parent who wants it in their automations connects it themselves, and each gets their own mailbox record for the same address.
 
@@ -106,7 +106,7 @@ In the builder, both actions have a **Mailbox** setting that lists only your own
 - The only Google scope is `gmail.readonly`. `gmail.metadata` can't search.
 - The request asks for offline access and always shows Google's consent page, so a refresh token comes back every time.
 - **The return address** is the calling page's origin plus `/connections/gmail`. The API accepts only an origin in the stack's `webUrls`, the list CORS already uses, which it now gets as a setting. So the live site and a local web app both work. It is saved with the attempt, because Google wants the same address again when the code is exchanged.
-- **The sign-in code needs a change first.** On every page load, `CognitoIdentityProvider.finishRedirect` takes any address with `code` (or `error`) and `state` as the return from maple's own sign-in, and removes them before a page is shown. It must do so only at Cognito's own redirect path. Otherwise connecting works with the dev sign-in and fails on the live site.
+- **The sign-in code must leave Google's return alone.** `CognitoIdentityProvider.finishRedirect` used to take any address with `code` (or `error`) and `state` as the return from maple's own sign-in. It now acts only at Cognito's own redirect path (#149, on `main`), so `/connections/gmail` keeps its `code`, `error` and `state`.
 - Connecting an address you already have replaces its token and keeps the mailbox's id, so automations keep working. That is also how Reconnect works.
 
 **Disconnecting** deletes the token and marks the row disconnected. The row stays, with its address, so connecting the same account again brings back the same id and its automations work again. *My call:* automations can't be edited yet, so a new id would mean rebuilding them. It also revokes maple's access at Google, unless another connected mailbox has the same address: revoking may cut off every token maple holds for that Google account, including the other parent's. A failed revoke is logged and does not stop the disconnect.
