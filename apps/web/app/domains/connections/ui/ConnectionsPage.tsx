@@ -8,15 +8,33 @@ import DisconnectMailboxDialog from "./DisconnectMailboxDialog";
 
 const connectedOn = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+/** Only Google's own sign-in page is somewhere to send the browser: the API's answer is checked, not trusted. */
+function isGoogleSignIn(address: string): boolean {
+  try {
+    const url = new URL(address);
+    return url.protocol === "https:" && url.hostname === "accounts.google.com";
+  } catch {
+    return false;
+  }
+}
+
 /** The person's mail accounts. `failedNotice` is set when they came back from Google without connecting anything. */
 export default function ConnectionsPage({ failedNotice = false }: { failedNotice?: boolean }) {
   const { mailboxes, gmailAvailable, isPending, isFailed, refetch } = useMailboxes();
   const start = useStartGmail();
   const [disconnecting, setDisconnecting] = useState<Mailbox | null>(null);
+  const [badAddress, setBadAddress] = useState(false);
+  const startMessage = badAddress ? "Gmail couldn't be connected. Try again." : start.isError ? readError(start.error).message : null;
   const shown = mailboxes.filter((mailbox) => mailbox.status !== "disconnected");
 
   function connect() {
-    start.mutate(window.location.origin, { onSuccess: ({ url }) => window.location.assign(url) });
+    setBadAddress(false);
+    start.mutate(window.location.origin, {
+      onSuccess: ({ url }) => {
+        if (isGoogleSignIn(url)) window.location.assign(url);
+        else setBadAddress(true);
+      },
+    });
   }
 
   return (
@@ -42,7 +60,7 @@ export default function ConnectionsPage({ failedNotice = false }: { failedNotice
             </Button>
           )}
         </Stack>
-        {start.isError && readError(start.error).message && <ErrorAlert message={readError(start.error).message!} />}
+        {startMessage && <ErrorAlert message={startMessage} />}
         {isPending && <Spinner aria-label="Loading connections" />}
         {isFailed && (
           <ErrorAlert message="Maple couldn't load your connections.">

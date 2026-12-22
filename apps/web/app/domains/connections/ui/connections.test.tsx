@@ -79,11 +79,22 @@ describe("ConnectionsPage", () => {
   });
 
   it("Connect Gmail posts the origin and goes to the address it gets", async () => {
-    server.handle = ({ path }) => (path.endsWith("/start") ? { url: "https://accounts.example/auth" } : list(true, []));
+    server.handle = ({ path }) => (path.endsWith("/start") ? { url: "https://accounts.google.com/o/oauth2/v2/auth" } : list(true, []));
     renderIn(<ConnectionsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Connect Gmail" }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.example/auth"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth"));
     expect(server.calls).toContainEqual({ method: "POST", path: "/v1/mailboxes/gmail/start", body: { origin: "http://localhost:3000" } });
+  });
+
+  it("doesn't go to an address that isn't Google's sign-in, and shows an error", async () => {
+    for (const url of ["https://evil.example/auth", "http://accounts.google.com/auth", "https://accounts.google.com.evil.example/auth"]) {
+      server.handle = ({ path }) => (path.endsWith("/start") ? { url } : list(true, []));
+      renderIn(<ConnectionsPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "Connect Gmail" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("Gmail couldn't be connected. Try again.");
+      expect(assign).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
   it("asks before disconnecting, and keeps the mailbox with Retry when it fails", async () => {
@@ -122,7 +133,7 @@ describe("GmailReturnPage", () => {
     expect(server.calls.filter((call) => call.path.endsWith("/finish"))).toEqual([
       { method: "POST", path: "/v1/mailboxes/gmail/finish", body: { code: "abc", state: "xyz" } },
     ]);
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/connections/gmail");
+    expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/connections/gmail");
     replaceState.mockRestore();
   });
 
