@@ -69,6 +69,17 @@ The comments in `apps/web/.env.example` say which stack output each value is.
 - **The app opens on port 3001:** something else has port 3000. The dev picker still works there; Cognito only accepts `http://localhost:3000`.
 - **Usernames you set in Team are gone:** the local API keeps sign-in accounts in memory, so restarting it forgets them. The people stay.
 
+### Gmail
+
+Optional. Maple is open source, so each household makes its own Google Cloud projects. Make **two**, one for the live app and one for local development: revoking access acts on a whole project, so with one project, pressing Disconnect locally could cut off the live mailbox. In each project:
+
+1. Enable the Gmail API.
+2. Set up the consent screen with audience **External**, then publish it to **production**. It stays unverified: people click through an "unverified app" warning, and the project can have 100 users over its lifetime. In Testing, sign-ins expire after 7 days.
+3. Add the one scope maple asks for, `https://www.googleapis.com/auth/gmail.readonly`.
+4. Create an OAuth client of type **Web application** with the redirect address `https://<web domain>/connections/gmail` (live project) or `http://localhost:3000/connections/gmail` (development project).
+
+Put the clients in the root `.env`: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the live project, `GOOGLE_DEV_CLIENT_ID` and `GOOGLE_DEV_CLIENT_SECRET` from the development one (the local API uses these; leave them unset to run without Gmail). `npm run deploy:secrets -w @maple/durable-functions` uploads only the live pair, to `/maple/google/oauth-client`, and skips it when either is unset.
+
 ### Agents in the chat
 
 Optional; the rest of the app works without it, but nobody answers in the chat: a message that should get an answer says the agent couldn't. The agent runner (port 3100) calls a model on AWS, so start it in its own terminal with your profile: `AWS_PROFILE=<profile> AWS_REGION=<region> npm run dev -w @maple/agents`. Under the root `npm run dev` it starts, but Turborepo doesn't pass `AWS_PROFILE` on.

@@ -12,8 +12,11 @@ import {
   CHAT_EVENTS_PREFIX,
   DATABASE_URL_PARAMETER,
   duckDbBundling,
+  GOOGLE_CLIENT_PARAMETER,
+  memberSecretsStatements,
   nodeFunctionDefaults,
   readDatabaseUrlStatements,
+  readParameterStatements,
   repoRoot,
   RUN_RECORDS_PREFIX,
 } from "./node-function.js";
@@ -66,12 +69,16 @@ export class ApiStack extends Stack {
       environment: {
         ...tokenCheck,
         DATABASE_URL_PARAMETER,
+        WEB_URLS: props.webUrls.join(","),
         SCHEDULE_GROUP: scheduleGroup.scheduleGroupName,
         STARTER_ARN: starter.functionArn,
         SCHEDULER_ROLE_ARN: schedulerRole.roleArn,
       },
     });
     readDatabaseUrlStatements(this).forEach((statement) => team.addToRolePolicy(statement));
+    // Connecting a Gmail mailbox: its token is a member secret (written, read, deleted), and the Google client is read.
+    memberSecretsStatements(this, ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]).forEach((statement) => team.addToRolePolicy(statement));
+    readParameterStatements(this, GOOGLE_CLIENT_PARAMETER).forEach((statement) => team.addToRolePolicy(statement));
     // Switching an automation on or off: its schedule, in the runner's group only, running as the one role.
     team.addToRolePolicy(
       new iam.PolicyStatement({
