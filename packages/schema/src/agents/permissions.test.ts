@@ -42,9 +42,3 @@ describe("missingOwnerTwins", () => {
     expect(missingOwnerTwins(Object.values(PERMISSIONS))).toEqual([]);
   });
 });
-
-describe("the shipped catalog", () => {
-  it("has every @owner twin", () => {
-    expect(missingOwnerTwins(Object.values(PERMISSIONS))).toEqual([]);
-  });
-});
