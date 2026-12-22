@@ -28,10 +28,11 @@ const NOT_SET_UP = "Gmail isn't set up for this household yet.";
 
 /**
  * Google, as far as connecting goes. Each code exchange hands out a new refresh token; `address` and `scope` are what
- * the next one grants. `revoked` lists the tokens revoked, and `failRevoke` makes revoking fail.
+ * the next one grants. `revoked` lists the tokens revoked, `failRevoke` makes revoking fail, and `invalidAtGoogle` answers
+ * as Google does for a token already revoked there (or expired).
  */
 function fakeGoogle(address: string) {
-  const state = { address, scope: GMAIL_READONLY, failRevoke: false, issued: 0 };
+  const state = { address, scope: GMAIL_READONLY, failRevoke: false, invalidAtGoogle: false, issued: 0 };
   const exchanges: URLSearchParams[] = [];
   const revoked: string[] = [];
   const addressOf = new Map<string, string>(); // access token -> address
@@ -56,6 +57,7 @@ function fakeGoogle(address: string) {
     }
     if (url === "https://oauth2.googleapis.com/revoke") {
       if (state.failRevoke) return json({ error: "server_error" }, 500);
+      if (state.invalidAtGoogle) return json({ error: "invalid_token", error_description: "Token expired or revoked" }, 400);
       revoked.push(form.get("token") ?? "");
       return json({});
     }
@@ -348,6 +350,17 @@ describe.skipIf(!process.env.DATABASE_URL)("the mailbox API (local Postgres)", (
     expect(response.status).toBe(200);
     expect(MailboxResponseSchema.parse(await response.json()).mailbox).toMatchObject({ id: mailbox.id, status: "disconnected" });
     expect(t.google.revoked).toEqual(["refresh-token-1-SECRET"]);
+    expect(t.secrets.values.size).toBe(0);
+  });
+
+  it("disconnects a mailbox whose access was already removed at Google, and deletes its token", async () => {
+    const t = await setUp();
+    const mailbox = await t.connect(t.home.parentId);
+    t.google.state.invalidAtGoogle = true;
+
+    const response = await t.disconnect(t.home.parentId, mailbox.id);
+    expect(response.status).toBe(200);
+    expect(MailboxResponseSchema.parse(await response.json()).mailbox).toMatchObject({ id: mailbox.id, status: "disconnected" });
     expect(t.secrets.values.size).toBe(0);
   });
 
