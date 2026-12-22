@@ -146,7 +146,8 @@ export function createHouseholdAccess(
 
   /**
    * This run's start and the last successful one's, or a day before this one's on the first run. A run's start is its
-   * instance's `createdAt`, so a retried step asks for the same period.
+   * instance's `createdAt`, so a retried step ends its period at the same time. Its start can move later if an
+   * overlapping run finishes between attempts; that only narrows the period, and the overlapping run read the rest.
    */
   async function newMailPeriod(): Promise<{ from: Date; to: Date }> {
     const definitionId = input.definition.id;
