@@ -213,7 +213,8 @@ export async function disconnectOwnMailbox(deps: DisconnectDeps, caller: Caller,
 
 /**
  * Every mailbox of a removed person. It never throws: each failure is logged and the rest go on. A mailbox whose revoke
- * failed keeps its token, so the grant at Google can still be revoked later.
+ * failed keeps its token, but nothing retries it yet: the removed person can't press Retry. A sweep that retries kept
+ * tokens is a follow-up.
  */
 export async function disconnectAllMailboxes(deps: DisconnectDeps, memberId: string): Promise<void> {
   const mailboxes = await listMailboxes(deps.prisma, memberId).catch((error: unknown) => {
