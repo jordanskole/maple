@@ -1,5 +1,38 @@
 # @maple/web
 
+## 0.16.0
+
+### Minor Changes
+
+- 32f6dc1: feat: Search email and Get new email, a new `mail` library. Each reads one of your own connected Gmail mailboxes (with `read:mail@self`) and gives only how many emails matched and their ids, never what they say. Get new email finds what arrived since the automation last ran without a problem. The builder has a Mailbox setting (`SETTING_FORMATS.mailbox`) that lists your own mailboxes, a search with unclosed brackets or quotes is refused when it is saved, and the API refuses a mailbox that isn't yours and connected
+- 8390f34: feat: a Connections page where people connect their Gmail account, reconnect one that stopped working and disconnect it. It is in the sidebar for people who may connect mail or still have a mailbox.
+
+### Patch Changes
+
+- d2836fb: fix: Connect Gmail and Reconnect show only to someone with `read:mail@self`; anyone can still disconnect a mailbox they have
+- cc376fa: fix: the Connections page only goes to Google's own sign-in address and shows an error otherwise, and the Gmail return page keeps the router's history state when it clears the address
+- 32f6dc1: fix: the builder's Mailbox setting says "(needs reconnecting)" after a mailbox that needs it
+- Updated dependencies [32f6dc1]
+- Updated dependencies [1d7ebbe]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [157e2cc]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+  - @maple/schema@0.16.0
+  - @maple/library@0.16.0
+  - @maple/automations@0.16.0
+  - @maple/calendar@0.16.0
+  - @maple/connected-apps@0.16.0
+  - @maple/identity@0.16.0
+  - @maple/team@0.16.0
+
 ## 0.15.0
 
 ### Minor Changes

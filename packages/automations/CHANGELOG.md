@@ -1,5 +1,30 @@
 # @maple/automations
 
+## 0.16.0
+
+### Minor Changes
+
+- 32f6dc1: feat: Search email and Get new email, a new `mail` library. Each reads one of your own connected Gmail mailboxes (with `read:mail@self`) and gives only how many emails matched and their ids, never what they say. Get new email finds what arrived since the automation last ran without a problem. The builder has a Mailbox setting (`SETTING_FORMATS.mailbox`) that lists your own mailboxes, a search with unclosed brackets or quotes is refused when it is saved, and the API refuses a mailbox that isn't yours and connected
+
+### Patch Changes
+
+- 32f6dc1: refactor: `fieldsWithFormat` finds the fields of a given setting format; a mailbox id that isn't a UUID is refused as not your mailbox
+- Updated dependencies [32f6dc1]
+- Updated dependencies [1d7ebbe]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [157e2cc]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+  - @maple/schema@0.16.0
+  - @maple/library@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

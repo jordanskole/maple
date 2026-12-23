@@ -1,5 +1,30 @@
 # @maple/library
 
+## 0.16.0
+
+### Minor Changes
+
+- 32f6dc1: feat: Search email and Get new email, a new `mail` library. Each reads one of your own connected Gmail mailboxes (with `read:mail@self`) and gives only how many emails matched and their ids, never what they say. Get new email finds what arrived since the automation last ran without a problem. The builder has a Mailbox setting (`SETTING_FORMATS.mailbox`) that lists your own mailboxes, a search with unclosed brackets or quotes is refused when it is saved, and the API refuses a mailbox that isn't yours and connected
+
+### Patch Changes
+
+- 32f6dc1: fix: a search made only of spaces is refused, and a search is saved without its surrounding spaces
+- 32f6dc1: fix: saving an automation whose step settings can't be read as JSON Schema now fails instead of skipping the mailbox ownership check. The mail actions check what the household returns with `MailIdsSchema`, and a `searchEmail` step may ask for at most `MAX_SEARCH_RESULTS` (100), the most the household's `searchMail` accepts
+- 157e2cc: fix: a search with Gmail's curly-brace "either of" is refused with "Use OR rather than curly braces in a search." instead of being told it can't use earlier steps' results, and the search description says so. `fieldsWithFormat` keeps the underlying error as its `cause`
+- 32f6dc1: fix: a mail search that holds a result from an earlier step (`{{…}}`) is refused with "A search can't use results from earlier steps." rather than a message about brackets
+- 32f6dc1: refactor: Get new email's cap is `MAX_MAIL_IDS` from `@maple/schema`, the most email ids one search returns
+- Updated dependencies [32f6dc1]
+- Updated dependencies [1d7ebbe]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [8232fd3]
+- Updated dependencies [6bfd050]
+- Updated dependencies [157e2cc]
+- Updated dependencies [32f6dc1]
+  - @maple/schema@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

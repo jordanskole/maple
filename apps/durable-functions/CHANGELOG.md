@@ -1,5 +1,39 @@
 # @maple/durable-functions
 
+## 0.16.0
+
+### Minor Changes
+
+- 6bfd050: feat: an automation run can read mail. `HouseholdAccess` gains `searchMail` and `newMail`, which return message IDs from a mailbox of whoever saved the automation's version, only while they are still in the household, hold `read:mail@self` and have it connected. "New" means since the start of the automation's last successful run, or the past day on its first. A token Google refuses, or one that is missing, marks the mailbox "Needs reconnecting". Runs started from the local API use its mailbox tokens and dev Google client
+- 14c5567: feat: Gmail's secrets in Parameter Store. The API's main Lambda may read, write and delete members' mailbox tokens and read the Google client, and gets `WEB_URLS`; the reactor may read both. `deploy:secrets` also uploads the live Google client (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) when both are set, and never the dev one
+
+### Patch Changes
+
+- 6bfd050: fix: `MailIds` comes from a Zod schema, `MailIdsSchema`, which refuses more than `MAX_MAIL_IDS` (500) ids, the most one search returns. The most `searchMail` accepts is a shared constant, `MAX_SEARCH_RESULTS` (100)
+- 6bfd050: fix: when Parameter Store won't give a mailbox's token or the Google client (access denied, throttling), the step fails with "The mailbox's token couldn't be read." or "Gmail's settings couldn't be read." instead of the store's own message, which names ARNs, so the household's run log never shows it
+- Updated dependencies [32f6dc1]
+- Updated dependencies [1d7ebbe]
+- Updated dependencies [8232fd3]
+- Updated dependencies [cfae6cf]
+- Updated dependencies [736f58e]
+- Updated dependencies [6bfd050]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [8232fd3]
+- Updated dependencies [c9e162f]
+- Updated dependencies [6bfd050]
+- Updated dependencies [157e2cc]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+- Updated dependencies [32f6dc1]
+  - @maple/schema@0.16.0
+  - @maple/library@0.16.0
+  - @maple/prisma@0.16.0
+  - @maple/gmail@0.16.0
+  - @maple/chat@0.16.0
+  - @maple/datasets@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

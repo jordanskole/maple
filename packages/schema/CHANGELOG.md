@@ -1,5 +1,28 @@
 # @maple/schema
 
+## 0.16.0
+
+### Minor Changes
+
+- 32f6dc1: feat: Search email and Get new email, a new `mail` library. Each reads one of your own connected Gmail mailboxes (with `read:mail@self`) and gives only how many emails matched and their ids, never what they say. Get new email finds what arrived since the automation last ran without a problem. The builder has a Mailbox setting (`SETTING_FORMATS.mailbox`) that lists your own mailboxes, a search with unclosed brackets or quotes is refused when it is saved, and the API refuses a mailbox that isn't yours and connected
+- 1d7ebbe: feat: two mail permissions. `read:mail@self` lets a person connect their own mailbox and use it in automations; parents have it and kids do not. `read:mail@owner` is for agents, to read their owner's connected mailboxes, and no starter role holds it
+
+  feat: `isSafeSearch` checks that a mail search is safe to wrap in a group of our own: parentheses balance, every quoted phrase closes, and there are no curly braces. Brackets inside a quoted phrase must balance within the phrase, so `subject:"(no subject)"` is accepted and `"(" a) OR (b ")"` is refused
+
+  feat: no agent gets mail yet. `permissionsForNewAgent` drops `read:mail@self` and `read:mail@owner` instead of widening or copying them, so `canCreateWith` refuses mail on create, and `canGrant` refuses mail too. `read:mail@owner` stays in the catalog, to be granted explicitly once the one-owner check exists
+
+- 8232fd3: feat: the mailbox API. `GET /v1/mailboxes` lists your own mailboxes, `POST /v1/mailboxes/gmail/start` and `/finish` connect a Gmail account (with `read:mail@self`), and `DELETE /v1/mailboxes/:id` disconnects one, revoking maple's access at Google only when nobody else has the address connected. Removing a person disconnects their mailboxes. The request and response shapes are in `@maple/schema` (`api/mailboxes.ts`)
+- 6bfd050: feat: an automation run can read mail. `HouseholdAccess` gains `searchMail` and `newMail`, which return message IDs from a mailbox of whoever saved the automation's version, only while they are still in the household, hold `read:mail@self` and have it connected. "New" means since the start of the automation's last successful run, or the past day on its first. A token Google refuses, or one that is missing, marks the mailbox "Needs reconnecting". Runs started from the local API use its mailbox tokens and dev Google client
+
+### Patch Changes
+
+- 32f6dc1: fix: saving an automation whose step settings can't be read as JSON Schema now fails instead of skipping the mailbox ownership check. The mail actions check what the household returns with `MailIdsSchema`, and a `searchEmail` step may ask for at most `MAX_SEARCH_RESULTS` (100), the most the household's `searchMail` accepts
+- 32f6dc1: fix: `fieldsWithFormat` throws when the format it is asked for sits anywhere but on a top-level field (a nullable field under `anyOf`, a union of params, a list or a nested object), so the mailbox ownership check can't pass a mailbox it never saw
+- 8232fd3: fix: disconnecting a mailbox deletes its token only after Google accepts the revoke (or when none is needed because another connected mailbox has the address). If the revoke fails, the mailbox stays disconnected, the token is kept and the API answers with an error, so trying again revokes with the kept token; a crash before the delete is repeated the same way. Removing a person logs a failed revoke and leaves that token stored. The start request's `origin` is capped at 2048 characters and the start response's `url` must be a URL.
+- 6bfd050: fix: `MailIds` comes from a Zod schema, `MailIdsSchema`, which refuses more than `MAX_MAIL_IDS` (500) ids, the most one search returns. The most `searchMail` accepts is a shared constant, `MAX_SEARCH_RESULTS` (100)
+- 157e2cc: fix: a search with Gmail's curly-brace "either of" is refused with "Use OR rather than curly braces in a search." instead of being told it can't use earlier steps' results, and the search description says so. `fieldsWithFormat` keeps the underlying error as its `cause`
+- 32f6dc1: refactor: `fieldsWithFormat` finds the fields of a given setting format; a mailbox id that isn't a UUID is refused as not your mailbox
+
 ## 0.15.0
 
 ### Patch Changes
